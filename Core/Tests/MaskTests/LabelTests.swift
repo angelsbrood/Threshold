@@ -75,13 +75,32 @@ import Testing
 
     /// A surname before the name, letters with a space between them, and a name in an address of the web.
     @Test func aNameWrittenAnotherWayIsHidden() async throws {
-        let key = key("Message Dawn Field and Seo-yeon O that I'm late.", notes: ["Pål Nowak, Ji-ho Nowak and Éric Nowak are coming."], Knowing(names: ["field"]))
+        let key = key("Message Dawn Field and Seo-yeon O that I'm late.", notes: ["Pål Nowak, Ji-ho Nowak, Min-jun Nowak and Éric Nowak are coming."], Knowing(names: ["field", "min", "min-jun", "june"]))
         _ = try await key.told()
-        let its = try await shown(key, ["Field, Dawn", "O, Seo-yeon", "D a w n", "S e o - y e o n", "?user=%C3%89ric&page=2", "pål liked this", "ji-ho liked this", "B o h d a n", "A B C", "S m a l l", "100%25 wool"])
-        #expect(its[0].wholeMatch(of: /\[name \d+\], \[name \d+\]/) != nil && its[1].wholeMatch(of: /\[initial \d+\], \[name \d+\]/) != nil, "\(its)")
-        #expect(its[2...3].allSatisfy { $0.wholeMatch(of: /\[name \d+\]/) != nil } && its[4].wholeMatch(of: /\?user=\[name \d+\]&page=2/) != nil && its[5...6].allSatisfy { $0.wholeMatch(of: /\[name \d+\] liked this/) != nil } && its[7].wholeMatch(of: /\[name \d+\]/) != nil, "\(its)")
-        #expect(Array(its[8...]) == ["A B C", "S m a l l", "100%25 wool"])
-        #expect(try await key.real(its[2], for: nil) == "D a w n")
+        func isAll(_ lines: [String], _ form: Regex<AnyRegexOutput>, _ at: SourceLocation = #_sourceLocation) async throws {
+            let its = try await shown(key, lines)
+            #expect(its.allSatisfy { $0.wholeMatch(of: form) != nil }, "\(its)", sourceLocation: at)
+        }
+        try await isAll(["Field, Dawn", "Field, June"], Regex(/\[name \d+\], \[name \d+\]/))
+        try await isAll(["O, Seo-yeon"], Regex(/\[initial \d+\], \[name \d+\]/))
+        try await isAll(["Seo-yeon O's coat"], Regex(/\[name \d+\] \[initial \d+\]'s coat/))
+        try await isAll(["D a w n", "S e o - y e o n", "B o h d a n", "Dawn", "Ji-ho", "min-jun"], Regex(/\[name \d+\]/))
+        try await isAll(["pål liked this", "ji-ho liked this"], Regex(/\[name \d+\] liked this/))
+        try await isAll(["?user=%C3%89ric&page=2"], Regex(/\?user=\[name \d+\]&page=2/))
+        let theirs = ["A B C", "X y z", "S m a l l", "100%25 wool"]
+        #expect(try await shown(key, theirs) == theirs)
+        #expect(try await key.real(shown(key, ["D a w n"])[0], for: nil) == "D a w n")
+    }
+
+    /// A word that's the site's in one line is somebody's in a list of names; and letters over a name are theirs either way round.
+    @Test func aSurnameInAListIsAskedAboutThere() async throws {
+        struct ByLine: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { Set(things.indices.filter { question.kind == .isName && things[$0].contains("Field, Dawn") }) } }
+        let key = Key(Errand(ask: "Message Dawn that I'm late.", site: "Fernleigh Books", today: .now), picker: ByLine(), draw: Seeded(5))
+        _ = try await key.told()
+        #expect(try await shown(key, ["The Field Guide to Birds"]) == ["The Field Guide to Birds"])
+        #expect(try await shown(key, ["Field, Dawn"])[0].wholeMatch(of: /\[name \d+\], \[name \d+\]/) != nil)
+        let its = try await shown(key, ["芳王", "王 芳"])
+        #expect(!its.joined().contains { "芳王".contains($0) }, "\(its)")
     }
 
     /// What's beside it in a list has a label too, or what's missing would say which it is. "None of these" stands for itself.

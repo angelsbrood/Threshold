@@ -31,7 +31,7 @@ enum People {
             // "Seo-yeon" and "al-Masri": with the other half of a name. "Kelowna-based" has none.
             func whole(_ index: Int) -> String {
                 func isHalf(_ one: Int, _ next: Int) -> Bool { words.indices.contains(one) && words.indices.contains(next) && piece[words[one].range.upperBound..<words[next].range.lowerBound] == "-" }
-                func isAName(_ word: Word) -> Bool { word.isLetters && !word.isCapitalized && (!Lexicon.isOrdinary(word.folded) || Lexicon.given.contains(word.folded) || Lexicon.isDay(word.folded) || word.text.count < 4 && !Lexicon.isBetween(word, in: piece)) }
+                func isAName(_ word: Word) -> Bool { word.isLetters && !word.isCapitalized && (!Lexicon.isOrdinary(word.folded) || Lexicon.given.contains(word.folded) || word.text.count < 4 && !Lexicon.isBetween(word, in: piece)) }
                 let from = isHalf(index - 1, index) && particles.contains(words[index - 1].folded) ? index - 1 : index, to = isHalf(index, index + 1) && isAName(words[index + 1]) ? index + 1 : index
                 return String(piece[words[from].range.lowerBound..<words[to].range.upperBound])
             }
