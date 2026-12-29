@@ -16,7 +16,7 @@ private final class Menu: SitePage {
             return Page(title: "Menu", lines: Self.dishes.enumerated().flatMap { [Line(.link, $1.0, place: 2 * $0), Line(.text, $1.1, place: 2 * $0 + 1)] } + [Line(.choice, "Cash", question: "Pay with", group: 1, isOn: false, place: 9)])
         }
         return Page(title: Self.dishes[dish].0, lines: [Line(.heading, Self.dishes[dish].0, place: 0)]
-            + ["Mild", "Medium", "Hot"].enumerated().map { Line(.choice, $1, question: "How hot?", group: 1, isOn: heat == $0 + 1, place: 1 + $0) } + [Line(.button, "Send the order", place: 4)])
+            + ["Mild", "Medium", "Hot"].enumerated().map { Line(.choice, $1, question: "How hot?", group: 1, isOn: heat == $0 + 1, place: 1 + $0) } + [Line(.button, "Send the order", place: 4), Line(.text, Self.dishes[dish].1.components(separatedBy: " · ")[0], place: 5)])
     }
 
     func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
@@ -47,7 +47,7 @@ private final class Cook: PickMasking, Filling, @unchecked Sendable {
             return cases.lazy.compactMap { one in self.says[note]?[one].map { $0 == .unsure ? .unsure : .wrong(one) } }.first ?? .none
         }
     }
-    func picked(_ block: [Line], among others: [[Line]]) async { hidden += block.map(\.words) }
+    func picked(_ block: [Line], among others: [[Line]]) async { hidden += block.flatMap { $0.words.components(separatedBy: " · ") } }
     private func hide(_ words: String) -> String { hidden.enumerated().reduce(words) { $0.replacingOccurrences(of: $1.element, with: "[text \($1.offset + 1)]") } }
     func told() async throws -> String { "Get a curry" }
     func shown(_ page: Page) async throws -> Page {
