@@ -91,6 +91,14 @@ struct PageScriptTests {
         #expect(lines.filter { $0["kind"] as? String == "text" }.map { $0["words"] as? String } == ["Not yet", "Shirt | ×2"])
     }
 
+    @Test func aBoxKeepsItsHintAsItsNameOnceSomethingIsWritten() async throws {
+        let view = await view("<input id=a placeholder='Search the menu'><input id=b placeholder='SLIPPED' value='there before'>")
+        #expect(try await read(view).map { $0["words"] as? String } == ["Search the menu", ""])
+        _ = try await view.evaluateJavaScript("a.value = 'prawn balti'; true")
+        let after = try await read(view)
+        #expect(after.map { $0["words"] as? String } == ["Search the menu", ""] && after[0]["holds"] as? String == "prawn balti")
+    }
+
     @Test func aPictureWithoutWordsIsAPicture() async throws {
         #expect(try await words("<canvas width=200 height=100></canvas><a href='/x'><canvas width=60 height=60></canvas></a>") == ["picture: ", "link: "])
     }

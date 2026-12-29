@@ -143,7 +143,14 @@ enum PageScript {
             return parts.join('').split('\n').map(squeezed).filter(Boolean).join('\n');
           };
           const named = e => squeezed((e.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean).map(within).join(' '));
-          const labelOf = e => squeezed([...(e.labels ?? [])].map(within).join(' ')) || named(e) || (['textarea', 'input'].includes(e.localName) && !e.value ? squeezed(e.placeholder) : '');
+          // The grey hint in an empty box. What's written there hides it, but whoever wrote it has read it, so it stays the box's name.
+          const hints = new WeakMap();
+          const hintOf = e => {
+            if (!['textarea', 'input'].includes(e.localName)) return '';
+            if (!e.value) hints.set(e, squeezed(e.placeholder));
+            return hints.get(e) ?? '';
+          };
+          const labelOf = e => squeezed([...(e.labels ?? [])].map(within).join(' ')) || named(e) || hintOf(e);
           const isDrawn = e => isSeen(e) || [...(e.labels ?? [])].some(l => isSeen(l));
 
           let changedAt = performance.now();
