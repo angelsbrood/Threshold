@@ -117,7 +117,7 @@ struct OfferTests {
             let first = dish.name.words[0].text, item = dish.about.contains("tomato") ? "tomato" : dish.about.words.first { $0.text.count > 6 }!.text
             return [
                 page("Order · \(isAt)", [(.heading, "Your order"), (.text, "\(dish.name) · \(heat) | ×1 | £\(dish.price)"), (.text, "Total | £\(dish.price)"), (.button, "Remove \(dish.name)"), (.link, "Go on")]),
-                page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "In all \(dish.price)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"),
+                page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "In all \(dish.price)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"), (.text, "You collect \(Int(Double(dish.price)!)) points"),
                                           (.text, "Tarka dal goes well with it. £8.50"), (.button, "Pay £\(dish.price)")]),
                 page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-1890).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
                 page("Thank you", [(.text, "Your \(dish.name.lowercased()) is on its way."), (.text, "\(dish.name)\n\(dish.about)\n£\(dish.price)")]),

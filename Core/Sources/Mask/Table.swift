@@ -36,6 +36,12 @@ struct Table: Sendable {
         byFirst[real[0]] = held
     }
 
+    /// Of a word that turns out to be something else than it was taken for. What it was called stays its label where it stood.
+    mutating func remove(_ text: String) {
+        let real = Self.key(text)
+        byFirst[real.first ?? ""]?.removeAll { $0.words == real }
+    }
+
     func pair(_ words: [String]) -> Pair? { byFirst[words.first ?? ""]?.first { $0.words == words }.map { pairs[$0.pair] } }
 
     /// Where entries stand in `text`, and which.
