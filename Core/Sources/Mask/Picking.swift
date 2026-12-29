@@ -6,11 +6,13 @@ import Synchronization
 public protocol Picking: Sendable {
     /// The places in `things` of those that `question` asks for. Throws when it can't say, and then the key covers.
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int>
+    /// For each of `notes`, which of its own cases it says is so.
+    func cases(_ question: Question, in notes: [Note]) async throws -> [Case]
 }
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -114,6 +116,23 @@ public struct Question: Sendable {
         Question(kind: .isLike, context: "A list on a website offers \"\(word)\", and these beside it.", each: "Is this another thing of the same kind as \"\(word)\", and not an answer such as none, any, other or not sure?", least: 0.3)
     }
 
+    /// Which of the cases Claude wrote a note says is so. `least`: by how much the likeliest has to lead for the quick model to be sure, where
+    /// a careful one can be asked.
+    static func isSo(of thing: String, for ask: String) -> Question {
+        Question(kind: .isSo, context: "Somebody asked their assistant: \(ask)\nThey're about to get this: \(thing)",
+                 each: "Which one of these cases does their note say is so, for whoever this is for? None of them if the note is about somebody or something else, or says nothing of the kind.", least: 0.4)
+    }
+    /// The same with the note it's asked of.
+    func with(_ note: String) -> Question { Question(kind: kind, context: context + "\n" + Self.noted(note), each: each, least: least) }
+    static func noted(_ note: String) -> String { "Earlier they had noted this: \(note)" }
+    static let noCase = "None of these: their note says nothing of the kind, or it's about somebody or something else."
+
+    /// Whether a note is only about somebody the ask has nothing to do with.
+    static func isElses(than ask: String) -> Question {
+        Question(kind: .isElses, context: "Somebody asked their assistant: \(ask)\nThese are notes they had written earlier, about their own life and other people's.",
+                 each: "Is this note only about somebody else than whoever this is for, such as a relative, a neighbour or a friend?", least: 0.8)
+    }
+
     /// `site`: what it's for, which everybody knows.
     static func givesAway(_ facts: [(real: String, label: String)], on site: String) -> Question {
         let secrets = facts.map { "\"\($0.real)\"" }.joined(separator: " or "), instead = facts.map { "\"\($0.label)\"" }.joined(separator: " or ")
@@ -175,22 +194,44 @@ public struct Clef: Picking {
     private static let most = 48
 
     private func answers(to question: Question, of things: [String]) async throws -> [Double] {
-        guard !things.isEmpty else { return [] }
-        let questions = Dictionary(uniqueKeysWithValues: things.enumerated().map { ("q\($0)", ["type": "noul", "instructions": "\(question.each)\n\($1)"]) })
+        try await asked(question.context, things.map { ["type": "noul", "instructions": "\(question.each)\n\($0)"] }).map { answer in
+            guard let likely = (answer["noul"] as? NSNumber)?.doubleValue, 0...1 ~= likely else { throw Failure(description: "the local model left a question out") }
+            return likely
+        }
+    }
+
+    /// One choice for each note among its cases, and "none of these".
+    public func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
+        let answers = try await asked(question.context, notes.map { note in
+            ["type": "choice", "instructions": Question.noted(note.words) + "\n" + question.each,
+             "criteria": Dictionary(uniqueKeysWithValues: note.cases.enumerated().map { (Self.line($0), $1) } + [("none", Question.noCase)])]
+        })
+        return try zip(notes, answers).map { note, answer in
+            guard let likely = answer["probabilities"] as? [String: NSNumber], let none = likely["none"]?.doubleValue, case let own = note.cases.indices.compactMap({ likely[Self.line($0)]?.doubleValue }), own.count == note.cases.count else { throw Failure(description: "the local model left a question out") }
+            guard let most = own.max(), most > none else { return .none }
+            return .one(own.firstIndex(of: most)!)
+        }
+    }
+    /// Two digits, so that they're read in their order.
+    private static func line(_ index: Int) -> String { "line" + (index < 9 ? "0" : "") + "\(index + 1)" }
+
+    private func asked(_ state: String, _ questions: [[String: Any]]) async throws -> [[String: Any]] {
+        guard !questions.isEmpty else { return [] }
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 90)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(try key())", forHTTPHeaderField: "Authorization")
         // Without it oMLX keeps the prompt on the disk.
         request.setValue("off", forHTTPHeaderField: "X-oMLX-Cache-Store")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": "clef-oQ4e", "state": question.context, "questions": questions], options: [.sortedKeys, .withoutEscapingSlashes])
+        let named = Dictionary(uniqueKeysWithValues: questions.enumerated().map { ("q\($0)", $1) })
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["model": "clef-oQ4e", "state": state, "questions": named], options: [.sortedKeys, .withoutEscapingSlashes])
         let (data, response) = try await send(request)
         guard (response as? HTTPURLResponse)?.statusCode == 200, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any], let answers = object["answers"] as? [String: [String: Any]] else {
             throw Failure(description: "the local model gave no answer (\((response as? HTTPURLResponse)?.statusCode ?? 0))")
         }
-        return try things.indices.map { index in
-            guard let likely = (answers["q\(index)"]?["noul"] as? NSNumber)?.doubleValue, 0...1 ~= likely else { throw Failure(description: "the local model left a question out") }
-            return likely
+        return try questions.indices.map { index in
+            guard let one = answers["q\(index)"] else { throw Failure(description: "the local model left a question out") }
+            return one
         }
     }
 }
@@ -200,6 +241,8 @@ final class Remembering: Picking {
     private let model: any Picking
     private let answers = Mutex<[[String]: Task<Set<Int>, any Error>]>([:])
     init(_ model: any Picking) { self.model = model }
+
+    func cases(_ question: Question, in notes: [Note]) async throws -> [Case] { try await model.cases(question, in: notes) }
 
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         let key = ["\(question.kind)", "\(question.least)", question.context, question.each] + things

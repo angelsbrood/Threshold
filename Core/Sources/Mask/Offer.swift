@@ -1,0 +1,112 @@
+import Foundation
+
+/// The things home picked one of, and what the pages said of each. Claude knows them all, so from then on no page may tell it which it
+/// was: each has a label, and so has whatever only some of them have, a word, a price or a day.
+struct Offer: Sendable {
+    /// What the picked one is called.
+    let name: String
+    /// All of the things' names, and what else says which is which, each with its sign.
+    private(set) var table = Table()
+    private(set) var days: Set<Day> = []
+    /// The pages Claude saw before, but for those about one of the things alone.
+    private let seen: [Page]
+    /// Where on such a page they stand, by the words of their lines.
+    private let own: Set<String>, titles: [String]
+    /// Every line of those pages.
+    private let common: Set<String>
+
+    /// `blocks`: each thing with what the page said of it, the picked one first. `known`: what Claude knows without any page.
+    init?(_ blocks: [[Line]], seen pages: [Page], known: String, labels: inout Labels) {
+        let texts = blocks.map { $0.flatMap { $0.words.split(whereSeparator: \.isNewline).map(String.init) } }
+        // What it's called is the first that not each of them says: "Add to basket" stands with all.
+        let names = texts.map { its in its.first { text in !texts.allSatisfy { $0.contains(text) } } }
+        guard let first = names[0] else { return nil }
+        // Of "Thursday 21 January, 10:00" and "Thursday 21 January, 14:30" it's all of it.
+        let short = names.map { $0.map(Self.title) }
+        func title(_ name: String) -> String { let title = Self.title(name); return short.count { $0?.folded == title.folded } > 1 ? name : title }
+        name = title(first)
+        // In their own order the picked one would have the first number.
+        let order = blocks.indices.filter { names[$0] != nil }.sorted { names[$0]!.folded < names[$1]!.folded }, titles = order.map { title(names[$0]!) }
+        let lines = Set(blocks.joined().map(\.words))
+        func isAboutOne(_ page: Page) -> Bool { let heads = ([page.title] + page.lines.filter { $0.kind == .heading }.map(\.words)); return titles.contains { title in heads.contains { $0.has(title) } } && !titles.allSatisfy { title in page.texts.contains { $0.has(title) } } }
+        (seen, own, self.titles) = (pages.filter { !isAboutOne($0) }, lines, titles)
+        common = Set(seen.flatMap { $0.texts.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) } })
+
+        for (index, title) in zip(order, titles) { for text in [title, names[index]!] { table.add(Pair(kind: .text, real: text, sign: labels.sign("thing", text, sameAs: title))) } }
+        // Whatever stands elsewhere on the site too says nothing of them: "delivery".
+        var elsewhere = Set(Self.tokens(in: known).map(\.folded))
+        for page in seen {
+            let at = page.lines.indices.filter { lines.contains(page.lines[$0].words) }, list = at.isEmpty ? 0..<0 : at.min()!..<(at.max()! + 1)
+            for index in page.lines.indices where !list.contains(index) && !titles.contains(where: page.lines[index].words.has) { elsewhere.formUnion(Self.tokens(in: page.lines[index].words).map(\.folded)) }
+        }
+        let tokens = texts.map { Set(Self.tokens(in: $0.joined(separator: "\n")).map(\.folded)) }
+        for (index, title) in zip(order, titles) {
+            for text in texts[index] {
+                // A line as a whole, or how many words it has would say whose it is.
+                if text.words.count > 1, text.contains(where: \.isLetter), !texts.allSatisfy({ $0.contains(text) }) { table.add(Pair(kind: .text, real: text, sign: labels.sign("text", text))) }
+                days.formUnion(Day.found(in: text).map(\.day).filter { day in !texts.allSatisfy { $0.contains { Day.found(in: $0).contains { $0.day.isSame(as: day) } } } })
+                for token in Self.tokens(in: text) where !elsewhere.contains(token.folded) && !tokens.allSatisfy({ $0.contains(token.folded) }) {
+                    let isCount = token.first!.isNumber
+                    table.add(Pair(kind: isCount ? .exact : .fact, real: token, sign: isCount ? labels.sign("number", token) : title.has(token) ? labels.sign("thing", token, sameAs: title) : labels.sign("text", token)))
+                }
+            }
+        }
+        // What stood on a page about one of them and nowhere else.
+        let read = Set(seen.flatMap { $0.lines.map(\.words) })
+        for page in pages where isAboutOne(page) {
+            for line in page.lines where [.text, .heading, .picture].contains(line.kind) && !read.contains(line.words) && line.words.words.count > 2 { table.add(Pair(kind: .text, real: line.words, sign: labels.sign("text", line.words))) }
+        }
+    }
+
+    /// "Vegetable korma" of "Vegetable korma (large), $9.50"; all of it where it begins with a number.
+    private static func title(_ text: String) -> String {
+        let title = text.prefix { !",(|;:$£€–—".contains($0) && !$0.isNumber }.trimmingCharacters(in: .whitespaces)
+        return title.words.isEmpty ? text : title
+    }
+
+    /// Words that say something, and numbers as they're written, "9.50" and "10:00".
+    private static func tokens(in text: String) -> [String] {
+        text.words.filter { $0.isLetters && $0.folded.count > 2 && !Lexicon.isBetween($0, in: text) }.map(\.text) + number.matches(in: text).map { $0[0]! }.filter { $0.count > 1 }
+    }
+    private static let number = Pattern(#"(?<![\p{L}\p{N}.,:])\d+(?:[.,:]\d+)*(?![\p{L}\p{N}]|[.,:]\d)"#)
+
+    /// Where in `text` something of them stands.
+    func places(in text: String) -> [(range: Range<String.Index>, pair: Pair)] {
+        table.places(in: text).filter { place in place.pair.kind != .exact || text[place.range] == place.pair.real && Self.number.matches(in: text).contains(where: { $0.range == place.range }) }
+    }
+
+    /// `page` as Claude may see it, and which of its lines stand as they are: those it saw before, and a list that has all of the things. What's
+    /// new has labels, but one of the things that has changed stands as it was: "Added" in its place would say which it is.
+    func again(_ page: Page) -> (page: Page, open: Set<Int>) {
+        var best = (page: page, open: Set<Int>())
+        func key(_ line: Line) -> [String?] { [line.kind.rawValue, line.words, line.question] }
+        for before in seen where before.title == page.title {
+            let old = before.lines.map(key), new = page.lines.map(key), changes = new.difference(from: old)
+            func places(_ changes: [CollectionDifference<[String?]>.Change]) -> Set<Int> { Set(changes.map { switch $0 { case .insert(let at, _, _), .remove(let at, _, _): at } }) }
+            let gone = places(changes.removals), come = places(changes.insertions)
+            guard (old.count - gone.count) * 2 > old.count, new.count - come.count > best.open.count else { continue }
+            best = (page, Set(new.indices).subtracting(come))
+            var one = 0, other = 0
+            while one < old.count || other < new.count {
+                let from = (one, other)
+                while gone.contains(one) { one += 1 }
+                while come.contains(other) { other += 1 }
+                if one - from.0 == other - from.1, before.lines[from.0..<one].contains(where: { own.contains($0.words) }), zip(before.lines[from.0..<one], page.lines[from.1..<other]).allSatisfy({ $0.kind == $1.kind }) {
+                    for index in 0..<(one - from.0) { best.page.lines[from.1 + index].words = before.lines[from.0 + index].words; best.open.insert(from.1 + index) }
+                }
+                (one, other) = (one + 1, other + 1)
+            }
+        }
+        for blocks in Order.lists(in: page.lines) where titles.allSatisfy({ title in blocks.contains { page.lines[$0].contains { $0.words.has(title) } } }) { best.open.formUnion(blocks.joined()) }
+        // Which one is chosen isn't said either.
+        for index in page.lines.indices where page.lines[index].isOn == true && titles.contains(where: page.lines[index].words.has) { best.page.lines[index].isOn = false }
+        return best
+    }
+    /// Whether Claude has read `text` on a page before.
+    func hasSeen(_ text: String) -> Bool { common.contains(text) }
+}
+
+extension Day {
+    /// Whether it's the same day, where one of them says no year.
+    func isSame(as other: Day) -> Bool { month == other.month && day == other.day && (year == nil || other.year == nil || year == other.year) }
+}

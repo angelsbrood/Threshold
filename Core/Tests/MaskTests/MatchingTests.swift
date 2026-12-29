@@ -1,0 +1,76 @@
+import Foundation
+@testable import Mask
+import Synchronization
+import Testing
+
+/// A note of the person's against the cases Claude wrote, whom a thing would be wrong for.
+struct MatchingTests {
+    /// Says which case of a note is so by a word of each, and keeps what it was asked.
+    private final class Matching: Picking {
+        struct Silent: Error {}
+        let fits: [String: [String]], elses: [String], isSilent: Bool
+        let asked = Mutex<[String]>([])
+        init(_ fits: [String: [String]] = [:], elses: [String] = [], isSilent: Bool = false) { (self.fits, self.elses, self.isSilent) = (fits, elses, isSilent) }
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            guard question.kind == .isElses else { return question.kind == .isName ? Set(things.indices) : [] }
+            return Set(things.indices.filter { at in elses.contains { things[at].contains($0) } })
+        }
+        func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
+            asked.withLock { $0 += notes.map { "\($0.words) | \($0.cases.joined(separator: "; "))" } }
+            guard !isSilent else { throw Silent() }
+            return notes.map { note in
+                let its = note.cases.indices.filter { at in fits.contains { note.words.contains($0.key) && $0.value.contains { note.cases[at].contains($0) } } }
+                return its.count > 1 ? .unsure : its.first.map { .one($0) } ?? .none
+            }
+        }
+    }
+    private let today = Date(timeIntervalSince1970: 1_798_000_000) // 22 December 2026
+    private func key(_ ask: String, _ notes: [String], _ picker: Matching?, careful: Matching? = nil) -> Key { Key(Errand(ask: ask, notes: notes, site: "Quillfeather Spa", today: today), picker: picker, careful: careful) }
+
+    @Test func eachNoteHasItsCase() async throws {
+        let quick = Matching(["pacemaker": ["pacemaker"], "flat": ["lie flat", "back"]], elses: ["grandmother"]), notes = ["I've had a pacemaker since May", "My grandmother has a pacemaker", "We're out of oat milk", "I can't lie flat"]
+        let cases = ["people with a pacemaker", "people who can't lie flat", "people with a bad back"], slow = Matching(["flat": ["lie flat"]])
+        #expect(await key("Book me something for my back", notes, quick).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .none, .unsure])
+        // Somebody else's was settled before, and isn't held against anything.
+        #expect(!quick.asked.withLock { $0 }.contains { $0.contains("grandmother") })
+        // What the quick one can't tell apart the careful one may, and it's asked nothing else.
+        #expect(await key("Book me something for my back", notes, quick, careful: slow).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .none, .wrong(cases[1])])
+        #expect(slow.asked.withLock { $0 }.count == 1)
+    }
+
+    @Test func whereNobodyCanSayThePersonIsAsked() async throws {
+        let notes = ["I've had a pacemaker since May"]
+        #expect(await key("Book me a massage", notes, nil).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
+        #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
+        #expect(await key("Book me a massage", notes, Matching(["pacemaker": ["people"]]), careful: Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker", "people over 60"], for: "Magnet therapy") == [.unsure])
+    }
+
+    /// What Claude was told as it stands it has thought of; what stayed home it hasn't.
+    @Test func whatClaudeKnowsIsntHeldAgainstIt() async throws {
+        let quick = Matching(["allergic": ["nuts"]]), ask = "Book me a table, I'm allergic to nuts"
+        let key = key(ask, [], quick)
+        _ = try await key.told()
+        let isTold = key.state.withLock { $0.said.contains(ask) }
+        #expect(await key.matched([ask], among: ["people allergic to nuts"], for: "Walnut cake") == [isTold ? .none : .wrong("people allergic to nuts")])
+        #expect(await self.key("Book me a table", [], quick).matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
+    }
+
+    /// Whether the days meet is for code to say, and whether they're away then for the model.
+    @Test func daysAreComparedByCode() async throws {
+        let quick = Matching(["Leeds": ["away"], "Fridays": ["away"]]), notes = ["I'm in Leeds from 18 to 20 January", "I work on Fridays"]
+        let key = key("Book me a massage", notes, quick)
+        #expect(await key.matched(notes, among: ["pregnant women"], for: "Tuesday 19 January, 10:00") == [.wrong("away or busy on 19 January, so that they can't come"), .none])
+        #expect(await key.matched(notes, among: ["pregnant women"], for: "22 January, 10:00") == [.none, .wrong("away or busy on Friday, so that they can't come")])
+        #expect(await key.matched(notes, among: ["pregnant women"], for: "21 January, 10:00") == [.none, .none])
+    }
+
+    @Test(arguments: [
+        ("I'm in Leeds from 18 to 20 January", "Tuesday 19 January, 10:00", "19 January"), ("I'm in Leeds from 18 to 20 January", "21 January", nil), ("I'm on call on 23 March", "Cottage, 22 to 24 March, two nights", "23 March"),
+        ("I'm in hospital from 4 to 9 February", "Saturday 6 February, 14:00", "6 February"), ("Away January 18-20", "2027-01-20", "20 January"), ("I'm away from 28 January to 3 February", "2 February", "2 February"),
+        ("I'm away until 9 January", "4 January", "4 January"), ("I'm away until 9 January", "10 January", nil), ("From 6 March I'm having my chemo", "10 March", "10 March"), ("I had it done on 19 January 2024", "19 January", nil),
+        ("I work Mondays to Fridays", "Thursday 21 January", "Thursday"), ("I work Mondays to Fridays", "Saturday 23 January", nil), ("Never on weekends, please", "23 January", "Saturday"), ("I work on Fridays", "Friday evening class", "Friday"),
+        ("The bins", "19 January", nil), ("I'm in Leeds from 18 to 20 January", "A cake", nil), ("Dentist on 28 December", "28 December, 9:00", "28 December"),
+    ] as [(String, String, String?)]) func daysThatMeet(_ note: String, _ thing: String, _ day: String?) {
+        #expect(Days.met(note, thing, today: today) == day)
+    }
+}

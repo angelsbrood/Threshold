@@ -1,0 +1,115 @@
+import Foundation
+@testable import Mask
+import Testing
+
+/// What home picked stays hidden from Claude on every page after it.
+struct OfferTests {
+    private let ask = "Order me dinner from the curry house, whatever's right for me"
+    private func key(_ picker: Scripted = Scripted()) -> Key { Key(Errand(ask: ask, notes: ["I'm allergic to walnuts"], site: "Lindmere Curry House", purpose: "Dinner brought to your door", today: .now), picker: picker) }
+    private func page(_ title: String, _ lines: [(Line.Kind, String)]) -> Page { Page(title: title, lines: lines.enumerated().map { Line($1.0, $1.1, place: $0) }) }
+    private var menu: Page {
+        page("Our menu", [(.link, "Basket"), (.link, "Delivery"), (.heading, "Choose your dish"), (.link, "Vegetable korma"), (.text, "Mild, with cashew cream"), (.text, "$9.50"), (.link, "Lamb bhuna"), (.text, "Hot, with tomato and ginger"), (.text, "$12.00"),
+                          (.link, "Vegetable jalfrezi"), (.text, "Hot, with peppers"), (.text, "$10.25"), (.text, "All dishes come with rice")])
+    }
+    private func blocks(_ page: Page, _ picked: Int) -> (Range<Int>, [Range<Int>]) { let all = [3..<6, 6..<9, 9..<12]; return (all[picked], all.indices.filter { $0 != picked }.map { all[$0] }) }
+    private func after(_ picked: Int, _ key: Key, on menu: Page? = nil) async {
+        let menu = menu ?? self.menu, (one, others) = blocks(menu, picked)
+        await key.picked(Array(menu.lines[one]), among: others.map { Array(menu.lines[$0]) })
+    }
+
+    /// The same order, whichever was picked, reads the same: that's all there is to it.
+    @Test func whichOneIsNotToBeRead() async throws {
+        var read: [[String]] = []
+        for picked in 0..<3 {
+            let key = key()
+            _ = try await key.told()
+            _ = try await key.shown(menu)
+            await after(picked, key)
+            let (name, about, price) = [("Vegetable korma", "Mild, with cashew cream", "9.50"), ("Lamb bhuna", "Hot, with tomato and ginger", "12.00"), ("Vegetable jalfrezi", "Hot, with peppers", "10.25")][picked]
+            let order = page("Your order: \(name)", [(.link, "Basket"), (.heading, "You're ordering"), (.text, "1 x \(name.uppercased())"), (.text, about), (.text, "$\(price)"), (.text, "Delivery $2.00"), (.button, "Order \(name) now"), (.text, "All dishes come with rice")])
+            let shown = try await key.shown(order)
+            read.append(shown.texts)
+            #expect(shown.lines[0].words == "Basket" && shown.lines[5].words == "Delivery $2.00" && shown.lines[7].words == "All dishes come with rice")
+            #expect(try await key.real(shown.lines[6].words, for: nil) == "Order \(name) now")
+        }
+        #expect(read[0].joined(separator: "\n").contains("[thing 1]"), "\(read[0])")
+        // How many labels a line has may still differ, but nothing else.
+        let open = read.map { $0.map { $0.replacing(/\[[^\]]+\]/, with: "…").replacing(/…(?:[ ,]+(?:and |with )?…)+/, with: "…") } }
+        #expect(open[0] == open[1] && open[1] == open[2], "\(open)")
+    }
+
+    /// "You may also like" the two others: labels for them too, or the one that's missing is the one.
+    @Test func theOthersDontSayItEither() async throws {
+        let key = key()
+        _ = try await key.told(); _ = try await key.shown(menu)
+        await after(1, key)
+        let shown = try await key.shown(page("Thank you", [(.heading, "You may also like"), (.link, "Vegetable korma"), (.text, "$9.50"), (.link, "Vegetable jalfrezi"), (.text, "$10.25")]))
+        #expect(!shown.texts.contains { $0.has("korma") || $0.has("jalfrezi") || $0.contains("9.50") || $0.contains("10.25") }, "\(shown.texts)")
+    }
+
+    /// The list again, as it was: labels there would say by their places what each of them stands for.
+    @Test func theListStandsAsItDid() async throws {
+        let key = key()
+        _ = try await key.told()
+        let before = try await key.shown(menu)
+        await after(0, key)
+        #expect(try await key.shown(menu).lines.map(\.words) == before.lines.map(\.words))
+        // With what the site says there of the picked one: in the list nothing, and above it a label.
+        var added = menu
+        added.lines[3].words = "Vegetable korma, added"
+        added.lines.insert(Line(.text, "Your basket: Vegetable korma, $9.50", place: 90), at: 1)
+        let shown = try await key.shown(added)
+        #expect(shown.lines.filter { $0.place != 90 }.map(\.words) == before.lines.map(\.words), "\(shown.texts)")
+        #expect(shown.lines.first { $0.place == 90 }?.words.has("korma") == false && shown.lines.first { $0.place == 90 }?.words.contains("9.50") == false)
+    }
+
+    /// All of them to choose from on another page, the picked one chosen.
+    @Test func whichIsChosenIsntSaid() async throws {
+        let key = key()
+        _ = try await key.told(); _ = try await key.shown(menu)
+        await after(2, key)
+        var form = page("Your order", [(.heading, "Your dish"), (.choice, "Vegetable korma"), (.choice, "Lamb bhuna"), (.choice, "Vegetable jalfrezi"), (.button, "Go on")])
+        for index in 1...3 { form.lines[index].isOn = index == 3 }
+        let shown = try await key.shown(form)
+        #expect(shown.lines[1...3].map(\.words) == ["Vegetable korma", "Lamb bhuna", "Vegetable jalfrezi"] && !shown.lines.contains { $0.isOn == true }, "\(shown.texts)")
+    }
+
+    /// What Claude read on the one's own page before says it as well as its name does.
+    @Test func itsOwnPageIsntToldAgain() async throws {
+        let key = key(), about = "A favourite of the house since 1987, slowly cooked"
+        _ = try await key.told(); _ = try await key.shown(menu)
+        #expect(try await key.shown(page("Lamb bhuna", [(.link, "Basket"), (.heading, "Lamb bhuna"), (.text, about), (.button, "Add to basket")])).texts.contains(about))
+        await after(1, key)
+        let shown = try await key.shown(page("Your order", [(.link, "Basket"), (.text, about), (.button, "Send the order")]))
+        #expect(!shown.texts.contains { $0.contains("favourite") } && shown.lines[0].words == "Basket" && shown.lines[2].words == "Send the order", "\(shown.texts)")
+    }
+
+    /// A line in other words that still says which: the local model finds those.
+    @Test func otherWordsForItAreHiddenToo() async throws {
+        let key = key(Scripted(clues: ["coconut"]))
+        _ = try await key.told(); _ = try await key.shown(menu)
+        await after(0, key)
+        let shown = try await key.shown(page("Your order", [(.text, "Our coconut classic"), (.text, "It'll be there by eight")]))
+        #expect(!shown.texts.contains { $0.contains("coconut") } && shown.lines[1].words == "It'll be there by eight", "\(shown.texts)")
+    }
+
+    /// Days and times to choose from, however the next page writes them.
+    @Test func daysAndTimes() async throws {
+        let key = Key(Errand(ask: "Book me a massage", site: "Quillfeather Spa", purpose: "Massages", today: Date(timeIntervalSince1970: 1_798_000_000)), picker: Scripted())
+        _ = try await key.told()
+        let list = page("Choose a time", [(.heading, "When would you like to come?"), (.button, "Tuesday 19 January, 10:00"), (.button, "Thursday 21 January, 10:00"), (.button, "Thursday 21 January, 14:30")])
+        _ = try await key.shown(list)
+        await key.picked([list.lines[3]], among: [[list.lines[1]], [list.lines[2]]])
+        let shown = try await key.shown(page("Your visit", [(.text, "Thursday, January 21, 2027 at 14:30"), (.text, "2027-01-21"), (.text, "Please come ten minutes early")]))
+        #expect(!shown.texts.contains { $0.has("Thursday") || $0.contains("21") || $0.contains("14:30") } && shown.lines[2].words == "Please come ten minutes early", "\(shown.texts)")
+    }
+
+    /// Each with the same button: what it's called stands above it.
+    @Test func theSameButtonForAll() async throws {
+        let key = key(), shop = page("Our menu", [(.heading, "Vegetable korma"), (.button, "Add to basket"), (.heading, "Lamb bhuna"), (.button, "Add to basket")])
+        _ = try await key.told(); _ = try await key.shown(shop)
+        await key.picked(Array(shop.lines[0..<2]), among: [Array(shop.lines[2..<4])])
+        let shown = try await key.shown(page("Your basket", [(.text, "Lamb bhuna or Vegetable korma"), (.button, "Add to basket")]))
+        #expect(!shown.texts.contains { $0.has("korma") || $0.has("bhuna") } && shown.lines[1].words == "Add to basket", "\(shown.texts)")
+    }
+}

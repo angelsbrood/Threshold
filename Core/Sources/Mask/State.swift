@@ -55,6 +55,9 @@ struct State: Sendable {
     private var latest: [String] = [], days: Set<Day> = []
     /// Its answers that are a list of countries or states: the site's own, whoever lives where.
     private var regions: Set<String> = []
+    /// What home picked from, and whether that's hidden in the text that's being shown.
+    private(set) var offers: [Offer] = []
+    private var isAfterPick = false, open: Set<Int> = []
     private var draw: Draw
     private let thisYear: Int
     /// The days the ask names, so that a birthday's day isn't taken from it.
@@ -356,7 +359,29 @@ struct State: Sendable {
         return read(Self.back(shown, whole.map(\.pair.sign), from: 0xE800))
     }
     /// The words of `line`. A list of all countries stands as the site has it: there a label would say which one is somebody's.
-    mutating func words(of line: Line) -> String { isListed(line) ? line.words : shown(line.words) }
+    mutating func words(of line: Line) -> String { isListed(line) ? line.words : shown(line.words, in: line) }
+
+    // MARK: - After home has picked
+
+    /// The first of `blocks` was picked, and from here on no page tells Claude so.
+    mutating func offer(_ blocks: [[Line]], seen pages: [Page], known: String) { if let offer = Offer(blocks, seen: pages, known: ([known] + said).joined(separator: "\n"), labels: &labels) { offers.append(offer) } }
+
+    /// `page` as it may be shown after that. Its lines at `open` stand as they are.
+    mutating func turned(to page: Page) -> (page: Page, open: Set<Int>) {
+        let its = offers.reduce((page: page, open: offers.isEmpty ? [] : Set(page.lines.indices))) { its, offer in
+            let again = offer.again(its.page)
+            return (again.page, its.open.intersection(again.open))
+        }
+        open = Set(its.open.map { page.lines[$0].place })
+        return its
+    }
+
+    /// `text` of a page, of its `line` or of its title.
+    mutating func shown(_ text: String, in line: Line?) -> String {
+        isAfterPick = !offers.isEmpty && line.map { !open.contains($0.place) } ?? true
+        defer { isAfterPick = false }
+        return shown(text)
+    }
 
     /// With the label in each sign's place.
     mutating func read(_ text: String) -> String {
@@ -431,8 +456,12 @@ struct State: Sendable {
     /// `piece` with a sign in the place of all that's hidden in it.
     private mutating func signed(_ piece: String, isOwn: Bool) -> String {
         // A day that's nobody's stays, whoever is called May.
-        var places = Details.found(in: piece).compactMap { isPrivate($0, in: piece) ? ($0.range, sign(for: $0, in: piece)) : $0.day == nil ? nil : ($0.range, String(piece[$0.range])) }
+        var places: [(Range<String.Index>, String)] = []
         func add(_ range: Range<String.Index>, _ sign: @autoclosure () -> String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, sign())) } }
+        let picked = isAfterPick ? offers.flatMap { $0.places(in: piece) } : []
+        for (range, pair) in picked where pair.kind == .text { add(range, pair.sign) }
+        for one in Details.found(in: piece) { if isPrivate(one, in: piece) { add(one.range, sign(for: one, in: piece)) } else if one.day != nil { add(one.range, String(piece[one.range])) } }
+        for (range, pair) in picked { add(range, pair.sign) }
         for range in sitesName(in: piece) { add(range, String(piece[range])) }
         // What looks like a label on the site's own page is none.
         if !isOwn { for range in Labels.found(in: piece) { add(range, labels.sign("private", String(piece[range]))) } }
@@ -483,7 +512,7 @@ struct State: Sendable {
     private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}'’])"#)
 
     /// What a box holds, as Claude may see it: what it wrote there itself, where that was a part of something.
-    mutating func shown(holds text: String, in box: String) -> String { filled.last { $0.box == box && $0.holds == text }?.wrote ?? shown(text) }
+    mutating func shown(holds text: String, of line: Line, called box: String) -> String { filled.last { $0.box == box && $0.holds == text }?.wrote ?? shown(text, in: line) }
 
     /// Gives what stands in alphabetical order its numbers in another one: numbered as they stand, they'd say who comes first.
     mutating func number(_ lines: [Line]) {
@@ -521,6 +550,7 @@ struct State: Sendable {
 
     private func isPrivate(_ found: Details.Found, in text: String) -> Bool {
         if let (day, _) = found.day {
+            if isAfterPick, offers.contains(where: { $0.days.contains(where: day.isSame) }) { return true }
             return !isOnACalendar(day, in: text) && (isAboutSomebody && day.year.map { $0 < thisYear - 1 } == true || details.isBirthday(day, today: thisYear, asked: asked) || Day.isBirthday(in: text) && (day.year ?? 0) < thisYear && (day.year != nil || !asked.contains(day.key)))
         }
         // "© 2026 Marsh Lane Pharmacy" is the site's own name.

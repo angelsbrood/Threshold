@@ -112,7 +112,7 @@ struct Labels: Sendable {
     var names: [String] { byName.keys.sorted() }
     func has(_ name: String) -> Bool { byName[name] != nil }
 
-    private static let kinds: Set<String> = Set(["name", "place", "person", "title", "private", "text", "number", "date", "initial", "initials", "other email", "other handle", "other phone", "other postcode", "other address"] + State.told.map(\.1))
+    private static let kinds: Set<String> = Set(["name", "place", "person", "title", "private", "text", "thing", "number", "date", "initial", "initials", "other email", "other handle", "other phone", "other postcode", "other address"] + State.told.map(\.1))
     private static let bracket = Pattern(#"\[([^\[\]\n]{2,60})\]"#)
     /// What in a text is a label, or, on a page of the site's own, only looks like one.
     static func found(in text: String) -> [Range<String.Index>] {

@@ -19,9 +19,9 @@ public final class Key: Masking {
         }
     }
 
-    private let errand: Errand
-    private let picker: Remembering?, careful: Remembering?
-    private let state: Mutex<State>
+    let errand: Errand
+    let picker: Remembering?, careful: Remembering?
+    let state: Mutex<State>
     private let pages = Mutex<[Page]>([])
 
     /// `picker`: without one, the key knows only what a lookup finds, names and details, and no facts.
@@ -184,17 +184,18 @@ public final class Key: Masking {
         await settleNames()
         await learnRelations(on: page)
         await learnBeside(on: page)
-        let (shown, facts, chosen) = state.withLock { state in
+        let (shown, facts, picked, open, chosen) = state.withLock { state in
+            let (page, open) = state.turned(to: page)
             var shown = page, chosen: String?
-            shown.title = state.shown(page.title)
+            shown.title = state.shown(page.title, in: nil)
             state.number(page.lines)
             for index in shown.lines.indices {
                 let line = page.lines[index]
                 shown.lines[index].words = state.words(of: line)
                 // Which of all countries is chosen would tell what the list doesn't.
                 if line.isOn == true, state.isListed(line), let name = state.called(line) { shown.lines[index].isOn = false; chosen = name }
-                shown.lines[index].question = line.question.map { state.shown($0) }
-                shown.lines[index].holds = line.holds.map { state.shown(holds: $0, in: shown.lines[index].words) }
+                shown.lines[index].question = line.question.map { state.shown($0, in: line) }
+                shown.lines[index].holds = line.holds.map { state.shown(holds: $0, of: line, called: shown.lines[index].words) }
             }
             let signed = shown.lines
             shown.lines = Order.mended(signed, of: page.lines)
@@ -213,9 +214,10 @@ public final class Key: Masking {
                 if isNamed { number += 1 }
                 shown.lines[index].number = isNamed ? number : nil
             }
-            return (shown, state.facts.map { ($0.real, state.read($0.sign)) }, chosen)
+            return (shown, state.facts.map { ($0.real, state.read($0.sign)) }, state.offers.map { ($0.name, state.read($0.table.pair(Table.key($0.name))!.sign)) }, Set(open.map { page.lines[$0].place }), chosen)
         }
         var told = await withoutTelling(facts, on: shown)
+        if !picked.isEmpty { told = await withoutTelling(picked, on: told, but: open) }
         // With each page that asks for it, since Claude may not have the one before any longer.
         let asked = Self.questions(on: page), said = state.withLock { state in asked.flatMap { state.answers[$0] ?? [] } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         for (words, why) in [(said, "for what's asked here"), (state.withLock { $0.cameIn }, "for somebody's safety")] where !words.isEmpty {
@@ -224,6 +226,12 @@ public final class Key: Masking {
         // The list itself doesn't say it, and whoever chose it has to know that it's done.
         if let chosen { told.lines.append(Line(.text, "What's chosen in the list above is \(chosen).", place: (told.lines.map(\.place).max() ?? 0) + 1)) }
         return told
+    }
+
+    /// Home has picked the thing of `block`, all that the page says of it, from among `others`: from here on no page tells Claude which it was.
+    public func picked(_ block: [Line], among others: [[Line]]) async {
+        let pages = pages.withLock { $0 }
+        state.withLock { $0.offer([block] + others, seen: pages, known: errand.site + "\n" + errand.purpose) }
     }
 
     // MARK: - What only a local model can say
@@ -383,16 +391,20 @@ public final class Key: Masking {
     /// What Claude knows already: which site it is, and the person's words as it was told them.
     private var known: String { state.withLock { state in ([errand.site, errand.purpose].map { state.shown($0) } + state.said).joined(separator: " ") } }
 
-    /// `page` without what gives a fact away by what it means: "for runners", where a knee was.
-    private func withoutTelling(_ facts: [(real: String, label: String)], on page: Page) async -> Page {
+    /// `page` without what gives a fact away by what it means: "for runners", where a knee was. `open`: where the lines stand that are left
+    /// as they are, for `facts` that are what home picked.
+    private func withoutTelling(_ facts: [(real: String, label: String)], on page: Page, but open: Set<Int>? = nil) async -> Page {
         let known = known
         guard careful != nil, !facts.isEmpty else { return page }
-        let pieces = page.texts.flatMap { $0.split(separator: "\n").map(String.init) }
+        let shut = open.map { open in Page(title: page.title, lines: page.lines.filter { !open.contains($0.place) }) } ?? page
+        // Of what was picked they're judged for themselves, and what Claude has read already isn't.
+        let pieces = shut.texts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { piece in open == nil || !state.withLock { state in state.offers.contains { $0.hasSeen(state.labels.real(state.real(piece, for: nil))) } } }
+        func key(_ piece: String) -> String { (open == nil ? "" : "\0") + piece }
         // A line that says nothing Claude doesn't know can't tell it anything.
         func says(_ piece: String) -> [String] { Facts.words(in: Labels.without(piece)) { known.has(Facts.singular($0[0])) } }
         let question = Question.givesAway(facts, on: errand.site + ": " + errand.purpose)
         func hidden(_ text: String) -> String { state.withLock { $0.labelled($0.real(text, for: nil)) } }
-        let new = Set(pieces).sorted().filter { piece in state.withLock { $0.telling[piece] == nil } && !says(piece).isEmpty }
+        let new = Set(pieces).sorted().filter { piece in state.withLock { $0.telling[key(piece)] == nil } && !says(piece).isEmpty }
         let picks = new.isEmpty ? [] : (try? await judged(question, from: new)) ?? Set(new.indices)
         for (index, piece) in new.enumerated() {
             var shown = piece
@@ -401,13 +413,13 @@ public final class Key: Masking {
                 let words = says(piece), tell = (try? await judged(question, from: words)) ?? Set(words.indices), labels = Labels.found(in: piece)
                 for word in piece.words.reversed() where !labels.contains(where: { $0.overlaps(word.range) }) && tell.contains(where: { words[$0] == word.text }) { shown.replaceSubrange(word.range, with: hidden(word.text)) }
             } else if picks.contains(index) { shown = hidden(piece) }
-            state.withLock { [shown] in $0.telling[piece] = shown }
+            state.withLock { [shown] in $0.telling[key(piece)] = shown }
         }
         let telling = state.withLock { $0.telling }
-        func read(_ text: String) -> String { text.split(separator: "\n", omittingEmptySubsequences: false).map { telling[String($0)] ?? String($0) }.joined(separator: "\n") }
+        func read(_ text: String) -> String { text.split(separator: "\n", omittingEmptySubsequences: false).map { telling[key(String($0))] ?? String($0) }.joined(separator: "\n") }
         var page = page
         page.title = read(page.title)
-        for index in page.lines.indices {
+        for index in page.lines.indices where open?.contains(page.lines[index].place) != true {
             page.lines[index].words = read(page.lines[index].words)
             page.lines[index].question = page.lines[index].question.map(read)
             page.lines[index].holds = page.lines[index].holds.map(read)
