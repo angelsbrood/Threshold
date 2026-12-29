@@ -11,7 +11,7 @@ public struct Asked: Sendable {
     }
     public var ask: Words, notes: [Note]
     /// The ask without what they say of themselves beside it, and that: nothing needs it, and it's nobody's business.
-    let wanted: Words, reason: Words?
+    public let wanted: Words, reason: Words?
     var all: Words { notes.map(\.words).reduce(ask) { $0 + "\n" + $1 } }
 
     init(_ ask: Words, _ notes: [Note], reason: Words? = nil) { (self.ask, self.notes, wanted, self.reason) = (reason.map { ask + " " + $0 } ?? ask, notes, ask, reason) }

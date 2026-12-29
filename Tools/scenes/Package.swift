@@ -10,7 +10,11 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.8.2"),
     ],
     targets: [
+        // Labels beside made-up stand-ins: here only until one of the two is chosen.
+        .target(name: "Labels", dependencies: [.product(name: "Scenes", package: "Core"), .product(name: "Mask", package: "Core")]),
+        .testTarget(name: "LabelsTests", dependencies: ["Labels", .product(name: "Scenes", package: "Core"), .product(name: "Mask", package: "Core")]),
         .executableTarget(name: "scenes", dependencies: [
+            "Labels",
             .product(name: "Scenes", package: "Core"),
             .product(name: "Mask", package: "Core"),
             .product(name: "Errands", package: "Core"),

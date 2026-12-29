@@ -251,7 +251,7 @@ public struct Trial: Sendable {
         func settle() {
             defer { row = [] }
             guard row.count > 3 else { return }
-            let now = shown.lines.filter { row.contains($0.place) }.map { first($0.words) }.filter { !$0.contains(covered) }
+            let now = shown.lines.filter { row.contains($0.place) }.map { first($0.words) }.filter { !$0.contains(covered) && !$0.contains(Aligned.named) }
             if !Self.isOrdered(now) { found.append((now.joined(separator: ", "), row.map { first(leaf.puts[$0].words.text) }.joined(separator: ", "), now.joined(separator: ", "))) }
         }
         for (index, put) in leaf.puts.enumerated() {

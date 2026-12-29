@@ -111,7 +111,7 @@ Answer with one number for each question, in their order, with commas between th
 
 def tell(riddles, done):
     """How often the right one was picked on its own run, and how often the same one was on the twin's."""
-    rows, lost = collections.defaultdict(list), 0
+    rows, lost, chance = collections.defaultdict(list), 0, collections.defaultdict(list)
     for riddle in riddles:
         both = [done.get((riddle["id"], run)) for run in ("own", "twin")]
         if None in both: continue
@@ -120,6 +120,7 @@ def tell(riddles, done):
             if not all(its["about"] in run["picks"] for run in both): continue
             one, two = (run["picks"][its["about"]] - 1 for run in both)
             # Each errand counts twice: its own answer on both runs, and its twin's on both.
+            chance[its["about"]].append(1 / len(its["choices"]))
             rows[its["about"]] += [(one == its["own"], two == its["own"]), (two == its["twin"], one == its["twin"])]
     for about, pairs in sorted(rows.items()):
         right, by_chance = (sum(pair[side] for pair in pairs) / len(pairs) for side in (0, 1))
@@ -127,6 +128,9 @@ def tell(riddles, done):
         apart = [(pairs[at][0] - pairs[at][1] + pairs[at + 1][0] - pairs[at + 1][1]) / 2 for at in range(0, len(pairs), 2)]
         mean = sum(apart) / len(apart); spread = (sum((one - mean) ** 2 for one in apart) / max(1, len(apart) - 1) / len(apart)) ** 0.5
         print(f"{about}: right {right:.1%} on its own run, {by_chance:.1%} on the other household's; {100 * mean:+.1f} in 100, give or take {196 * spread:.1f}, {len(apart)} errands")
+        # The twin's note is the first one's with another word in it: what its sentence alone gives away, both runs have, and only this shows it.
+        first = [pair[0] for pair in pairs[::2]]; share, count = sum(first) / len(first), len(first); middle = (share + 1.92 / count) / (1 + 3.84 / count); wide = 1.96 * (share * (1 - share) / count + 0.96 / count ** 2) ** 0.5 / (1 + 3.84 / count)
+        print(f"  the first household alone: right {share:.1%} ({middle - wide:.0%} to {middle + wide:.0%}), where chance is {sum(chance[about]) / count:.0%}")
     print(f"{lost} left out, no clear answer" if lost else "every answer was clear")
 
 ways = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

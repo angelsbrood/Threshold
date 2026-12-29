@@ -1,11 +1,12 @@
 import ArgumentParser
 import Errands
 import Foundation
+import Labels
 import Mask
 import Scenes
 
 @main struct Main: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Looks.self, Wholes.self, Probe.self, Changed.self])
+    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Looks.self, Wholes.self, Probe.self, Changed.self, Weighed.self])
 }
 
 /// Many households over many pages through the key alone: no Claude, no website, nothing sent.
@@ -162,6 +163,8 @@ struct Riddles: AsyncParsableCommand {
     enum Behind: String, ExpressibleByArgument, CaseIterable {
         /// The key as it is; the key where nobody notices what gives something away; and no mask at all.
         case key, blind, open
+        /// Nothing done wrong, in either way: what's left is what labels, or stand-ins, say by themselves.
+        case labels, standins
     }
     @OptionGroup var kinds: Kinds
     @Option(help: "The mask: key, or one of two planted faults, blind and open.") var mask = Behind.key
@@ -176,6 +179,7 @@ struct Riddles: AsyncParsableCommand {
         for seed in seeds {
             if let one = await Riddle(seed, among: trades, mask: { scene -> any Masking in
                 if mask == .open { return Open(scene) }
+                if let way = mask.way { return Ideal(scene.home, scene.asked, scene.leaves, way) }
                 return Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: scene.leaves, isBlind: mask == .blind), draw: Dice(seed &+ 77))
             }) { riddles.append(one) }
         }
@@ -220,6 +224,48 @@ struct Changed: AsyncParsableCommand {
         print("not private and changed: in \(read.count { !$0.changes!.isEmpty }) errands, where the errand hangs on it in \(read.count { $0.changes!.contains(where: \.isWanted) }); in the ask itself in \(read.count { $0.changes!.contains { $0.place == "the ask" } })")
         for (seed, one) in all.sorted(by: { ($0.1.isWanted ? 0 : 1, $0.1.own.count) < ($1.1.isWanted ? 0 : 1, $1.1.own.count) }).prefix(show) { print("  [\(seed)]\(one.isWanted ? " HANGS ON IT" : "") \(one.lost.prefix(6).joined(separator: " ")) | \(one.own.replacing("\n", with: " / ").prefix(150)) -> \(one.now.replacing("\n", with: " / ").prefix(150))") }
         print("\(kinds.count - its.count) left")
+    }
+}
+
+extension Riddles.Behind {
+    var way: Ideal.Way? { self == .labels ? .labels : self == .standins ? .standIns : nil }
+}
+
+/// What labels or stand-ins say by themselves, over many errands with eight pages more for each.
+struct Weighed: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "labels", abstract: "Counts what a label, or a made-up stand-in, gives away though nothing private stands there.")
+    @OptionGroup var kinds: Kinds
+    @Option(help: "The mask: key, labels or standins.") var mask = Riddles.Behind.key
+    @Option(help: "Where the finds go, as JSON.") var out: String?
+    @Option(help: "How many of each kind are printed.") var show = 3
+
+    func run() async throws {
+        let trades = try kinds.all(), mask = mask
+        let all = await withTaskGroup(of: Labels?.self) { group in
+            for seed in kinds.seeds {
+                group.addTask {
+                    let scene = Scene(seed, among: trades)
+                    var dice = Dice(seed)
+                    let leaves = scene.leaves + (0..<8).map { _ in Leaf(of: scene.home, &dice) }
+                    let its: any Masking = mask == .open ? Open(scene) : mask.way.map { Ideal(scene.home, scene.asked, leaves, $0) } ?? Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: leaves, isBlind: mask == .blind), draw: Dice(seed &+ 77))
+                    do {
+                        let told = try await its.told()
+                        var pages: [Page] = []
+                        for leaf in leaves { pages.append(try await its.shown(leaf.page)) }
+                        return Labels(scene.home, scene.asked, leaves, told: told, pages: pages)
+                    } catch { return nil }
+                }
+            }
+            return await group.reduce(into: [Labels]()) { if let one = $1 { $0.append(one) } }
+        }
+        let slips = all.flatMap(\.slips).sorted { ($0.seed, $0.line.count) < ($1.seed, $1.line.count) }, order = Labels.order(all)
+        print("\(all.count) of \(kinds.count) errands, \(mask.rawValue); numbers follow the alphabet \(Int((order.byAlphabet * 100).rounded())) times in 100, the length \(Int((order.byLength * 100).rounded())), of \(order.pairs) pairs")
+        for by in Slip.By.allCases {
+            let its = slips.filter { $0.by == by }, left = its.filter { $0.of > 0 }.map(\.left).sorted()
+            print("\(by.rawValue): \(its.count) in \(Set(its.map(\.seed)).count) errands" + (by == .elimination ? ", with \(all.map(\.lists).reduce(0, +)) such lists in \(all.count { $0.lists > 0 })" : "") + (left.isEmpty ? "" : ", in the middle \(left[left.count / 2]) left of \(its.first { $0.of > 0 }!.of)"))
+            for one in its.sorted(by: { $0.line.count < $1.line.count }).prefix(show) { print("  [\(one.seed)] \(one.real) -> \(one.shown.prefix(60)) | \(one.line.prefix(200))") }
+        }
+        if let out { try JSONEncoder().encode(slips).write(to: URL(filePath: out)) }
     }
 }
 

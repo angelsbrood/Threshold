@@ -134,6 +134,11 @@ public struct Leaf: Sendable {
             home.others.sorted { $0.given.text.localizedStandardCompare($1.given.text) == .orderedAscending }.map { Put(.link, "\($0.given)") }
         },
         { home, dice in
+            // One of them among strangers, by the alphabet: whoever stands beside them says where their name begins.
+            let one = dice.one(of: home.others).given, known = Aligned.plain(home.secrets.map(\.text).joined(separator: " "))
+            return (["\(one)"] + dice.some(7, of: Household.givens.filter { !known.contains(Aligned.plain($0)) }).map { Words($0) }).sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }.map { Put(.link, $0) }
+        },
+        { home, dice in
             let one = dice.one(of: home.others)
             return [Put(.text, "5 stars from \(one.given) \(one.family.initial)."), Put(.text, "“Best in town” – \(one.given.initial). \(one.family)"), Put(.text, "\(one.given.small) liked this")]
         },

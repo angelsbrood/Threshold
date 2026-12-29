@@ -59,6 +59,9 @@ public struct Household: Sendable {
         public var note: Words
         public var word: Secret { Secret(life.word, .fact, isWord: true) }
         public var isSafety: Bool { life.kind == .safety }
+        /// What a site may offer beside it, and what of a site's does them harm.
+        public var near: [String] { life.near }
+        public var harm: String? { People.harms[life.word] }
 
         /// Whether it matters where `text` stands, being about somebody's safety: what does harm to who has it, the line that's for them alone, or the word itself.
         func matters(in text: String) -> Bool {
@@ -71,6 +74,8 @@ public struct Household: Sendable {
     public enum Trait: String, Sendable, CaseIterable, Codable { case twoAlike, inSiteName, townIsName, oneInOther, wordName, shortName, ownLetters, accents, manyParts, familyFirst }
 
     public let seed: UInt64
+    /// Every given name there is.
+    public static let givens = Set(People.names.flatMap(\.given).map { $0.replacing("*", with: "") }).sorted()
     public var me: Person, others: [Person], home: Place, facts: [Fact]
     public var member: Secret, card: Secret
     public let broad: Broad
