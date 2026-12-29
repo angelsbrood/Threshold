@@ -56,6 +56,7 @@ private struct Swap: Reminding {
     func hide(_ words: String) -> String { words.replacingOccurrences(of: "Hettie", with: "Robin").replacingOccurrences(of: "Calloway", with: "Ashdown") }
     func told() async throws -> String { if isUnread == 1 { throw Key.Refusal.cantReadNotes }; return hide("Let Hettie know \"Just left, Hettie.\"") }
     func told(_ words: String) async throws -> String { if isUnread == 3 { throw Key.Refusal.cantReadNotes }; return hide(words) }
+    func told(_ words: String, isAnswer: Bool) async throws -> String { try await told(words) + (isAnswer ? ", they answered" : "") }
     func shown(_ page: Page) async throws -> Page {
         count.value += 1
         if isUnread == 0 || isUnread == 2 && count.value > 2 { throw Key.Refusal.cantReadNotes }
@@ -315,7 +316,7 @@ struct ErrandRunTests {
 
     @Test func whatTheyAnswerInTheirOwnWordsIsMaskedToo() async throws {
         let ask = Answer(note: "Asking", ask: "What shall I write?"), (_, _, claude, person, check) = try await run(Swap(), [ask] + Self.whole, reply: .words("That Hettie Calloway may come by"))
-        #expect(person.inquiries.first?.choices == [] && claude.heard[1].contains(Talk.answered("That Robin Ashdown may come by")) && check.isClean)
+        #expect(person.inquiries.first?.choices == [] && claude.heard[1].contains(Talk.answered("That Robin Ashdown may come by, they answered")) && check.isClean)
         let (_, _, other, _, _) = try await run(Swap(isUnread: 3), [ask] + Self.whole, reply: .words("That Hettie may come by"))
         #expect(other.heard[1].contains(Talk.notTold) && !other.heard[1].contains("Hettie"))
     }

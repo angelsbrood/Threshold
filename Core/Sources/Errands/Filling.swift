@@ -24,6 +24,10 @@ enum Named {
     static func isOne(_ words: String?) -> Bool { words?.wholeMatch(of: /\s*\[[^\[\]\n]{2,60}\]\s*/) != nil }
     /// Those in `words`, without their samples.
     static func all(in words: String) -> Set<String> { Set(words.matches(of: /\[([^\[\]\n]{2,60})\]/).map { String($0.1).components(separatedBy: " as ")[0] }) }
+    /// Whether `name` was left over in `text`. "user[email]=" is how a site calls a box of its own.
+    static func isLeft(_ name: String, in text: String) -> Bool {
+        ["[\(name)]", "[\(name) as "].contains { its in text.ranges(of: its).contains { place in text[..<place.lowerBound].last.map { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "]") } ?? true } }
+    }
 }
 
 extension Page {

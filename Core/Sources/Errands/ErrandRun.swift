@@ -331,7 +331,7 @@ public final class ErrandRun {
             return Talk.chose(lines[index].said)
         case .words(let its) where its.contains(where: { !$0.isWhitespace }):
             answers.append("(\(inquiry.words) \(its))")
-            guard let told = try? await record.timing("mask", { try await mask.told(its) }) else { return Talk.notTold }
+            guard let told = try? await record.timing("mask", { try await mask.told(its, isAnswer: true) }) else { return Talk.notTold }
             return Talk.answered(told)
         default: return Talk.noAnswer
         }

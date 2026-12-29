@@ -74,7 +74,7 @@ public struct RecordCheck: Sendable, Codable, Equatable {
             let names = try Self.named(in: folder), all = site.map { ($0["target"], $0["body"]) } + sent.filter { $0["heldBack"] == nil }.map { ($0["address"], $0["body"]) }
             for (index, its) in all.enumerated() {
                 let texts = Spelling.texts(of: "\(its.0 as? String ?? "")\n\(its.1 as? String ?? "")"), file = index < site.count ? "site.jsonl:\(index + 1)" : "sent.jsonl"
-                toSite += names.filter { name in texts.contains { $0.contains("[\(name)]") || $0.contains("[\(name) as ") } }.map { Find(secret: "[\($0)]", file: file) }
+                toSite += names.filter { name in texts.contains { Named.isLeft(name, in: $0) } }.map { Find(secret: "[\($0)]", file: file) }
             }
         }
         for (index, line) in sent.enumerated() where line["heldBack"] == nil && line["isDecoy"] == nil {

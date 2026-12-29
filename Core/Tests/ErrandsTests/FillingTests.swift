@@ -129,4 +129,9 @@ struct FillingTests {
         try JSONEncoder().encode(page).write(to: file)
         #expect(try RecordCheck(of: folder).toClaude.map(\.secret) == ["Portugal"])
     }
+
+    @Test func aSitesOwnBracketsArentALeftOverName() {
+        for text in ["user[email]=x", "user[contact][email]=x", "a_[email]"] { #expect(!Named.isLeft("email", in: text), "\(text)") }
+        for text in ["[email]", "email=[email]&x=1", "born=[email as x]", "user[email]=[email]"] { #expect(Named.isLeft("email", in: text), "\(text)") }
+    }
 }
