@@ -22,7 +22,7 @@ extension Key {
         let question = Question.isSo(of: thing, for: errand.ask)
         var found = (try? await picker.cases(question, in: notes)) ?? notes.map { _ in .unsure }
         // Where the quick one can't tell, the careful one is asked, and where that can't either, the person.
-        if let careful, careful !== picker, case let unsure = found.indices.filter({ found[$0] == .unsure }), !unsure.isEmpty, let better = try? await careful.cases(question, in: unsure.map { notes[$0] }) {
+        if let careful, case let unsure = found.indices.filter({ found[$0] == .unsure }), !unsure.isEmpty, let better = try? await careful.cases(question, in: unsure.map { notes[$0] }) {
             for (at, one) in zip(unsure, better) { found[at] = one }
         }
         var matches = words.map { _ in Match.none }

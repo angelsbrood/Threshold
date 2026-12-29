@@ -20,17 +20,8 @@ public struct Question: Sendable {
     public let each: String
     /// How likely a yes has to be. Low where a missed one would tell something, so that what it isn't sure of is covered.
     public let least: Double
-    /// What the quick model is asked first, so that only what it suspects gets to the careful one, or nil where all does.
-    var sifting: Question? { sift.map { Question(kind: kind, context: $0.context, each: $0.each, least: $0.least) } }
-    private let sift: (context: String, each: String, least: Double)?
 
-    public init(kind: Kind, context: String, each: String, least: Double) { self.init(kind: kind, context: context, each: each, least: least, sift: nil) }
-    private init(kind: Kind, context: String, each: String, least: Double, sift: (context: String, each: String, least: Double)?) { (self.kind, self.context, self.each, self.least, self.sift) = (kind, context, each, least, sift) }
-
-    /// The same, sifted by the same question where `each` is nil, and else by a plainer one.
-    private func sifted(at least: Double, context: String? = nil, each: String? = nil) -> Question {
-        Question(kind: kind, context: self.context, each: self.each, least: self.least, sift: (context ?? self.context, each ?? self.each, least))
-    }
+    public init(kind: Kind, context: String, each: String, least: Double) { (self.kind, self.context, self.each, self.least) = (kind, context, each, least) }
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
                                  each: "Is this word here the name of a person, a pet, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
@@ -42,7 +33,7 @@ public struct Question: Sendable {
         Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
             Does this word name a part of somebody's body or something it does, an illness, a treatment or an aid for it, what they may or may not eat, a belief, a relationship or a trouble of theirs, \
             so that it tells something private about them? It doesn't if it's only what is to be bought, booked or done, or how.
-            """, least: 0.52).sifted(at: 0.1)
+            """, least: 0.52)
     }
 
     static func bears(on ask: String) -> Question {
@@ -53,13 +44,11 @@ public struct Question: Sendable {
     static let guards = Question(kind: .guards, context: "Somebody has written notes about their own life for an assistant that orders, books and arranges things for them.",
                                  each: "Could somebody be hurt or fall ill if the assistant did something without knowing this note, because it's about an allergy, an illness, a medicine, a disability or a danger?", least: 0.4)
 
-    /// Whether a note about somebody's safety may matter for `what`, an ask or a page. The quick model is asked low, as nothing else is:
-    /// only its clear no keeps a danger home by itself.
+    /// Whether a note about somebody's safety may matter for `what`, an ask or a page.
     static func matters(for what: String, on site: String) -> Question {
         Question(kind: .matters, context: "Somebody gets something done on a website (\(site)):\n\(what)", each: """
             Could this note matter for somebody's safety there, because of what's chosen, eaten, worn, used or done, or because whoever deals with them there would have to know it?
             """, least: 0.5)
-            .sifted(at: 0.1, context: "Somebody gets something done on a website (\(site)):\n\(what)", each: "Could what's done there hurt the person or animal this note is about, unless somebody thinks of the note?")
     }
 
     /// Which parts of a note about somebody's safety carry the danger, asked as low.
@@ -96,7 +85,11 @@ public struct Question: Sendable {
     static func answers(_ questions: [String], on site: String) -> Question {
         Question(kind: .answers, context: "Somebody fills in a page of a website (\(site)) for the one who wrote these notes. The page asks:\n\(questions.joined(separator: "\n"))",
                  each: "Does this say what to answer to one of these questions? It doesn't if it only says why, if the person would rather keep it to themselves, or if a stranger could do them harm with it, since whoever runs the website will read it.", least: 0.5)
-            .sifted(at: 0.2, each: "Does this note say what to answer to one of these questions?")
+    }
+
+    /// The same of whole notes, asked first: only of those that may is it asked part by part.
+    static func mayAnswer(_ questions: [String], on site: String) -> Question {
+        Question(kind: .answers, context: answers(questions, on: site).context, each: "Does this note say what to answer to one of these questions?", least: 0.2)
     }
 
     /// Whether a word says who somebody is to somebody else, of those no set of kin has: "my landlady".
@@ -140,8 +133,6 @@ public struct Question: Sendable {
             This is a page of a website (\(site)). \(facts.map { "Where it really says \"\($0.real)\", it now says \"\($0.label)\"." }.joined(separator: " ")) That's so that a stranger who reads it \
             doesn't find out that somebody here has to do with \(secrets). Everything else on the page is the same for every visitor.
             """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4)
-            // What stands there instead only muddles the quick one: to it, any odd word gives something away.
-            .sifted(at: 0.15, context: "These lines stand on a page of a website (\(site)).", each: "Has this line to do with \(secrets): does it speak of it, of who has it, or of what's good or bad for it?")
     }
 }
 

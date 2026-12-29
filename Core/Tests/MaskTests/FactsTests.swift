@@ -334,30 +334,6 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(try await !key("Find a Danish pastry", [], silentOn: .isOrigin).told().contains("Danish"))
     }
 
-    /// The quick model says what's suspicious, the careful one judges that alone; and where that one can't say, all that's suspected is hidden.
-    @Test func onlyWhatsSuspectedIsReasonedAbout() async throws {
-        final class Careful: Picking {
-            let read = Mutex<[Question.Kind: [String]]>([:]), isSilent: Bool
-            init(isSilent: Bool) { self.isSilent = isSilent }
-            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-                read.withLock { $0[question.kind, default: []] += things }
-                return try await Scripted(isPrivate: ["epilepsy", "knee"], clues: ["runners"], isSilent: isSilent && question.kind == .givesAway).picks(question, from: things)
-            }
-        }
-        let lines = ["Knee class for runners\n$9.00", "Strobe class\n$9.00", "Evening class\n$9.00"] + (0..<40).map { "Class \($0) in the hall\n$9.00" }
-        for isSilent in [false, true] {
-            let careful = Careful(isSilent: isSilent), quick = Scripted(isPrivate: ["epilepsy", "knee", "class"], clues: ["runners", "Evening"], bears: ["epilepsy"], guards: ["epilepsy"])
-            let key = Key(errandForKnee(["Will has epilepsy."]), picker: quick, careful: careful, draw: Seeded(1))
-            _ = try await key.told()
-            let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words), read = careful.read.withLock { $0 }
-            // A short list it reads whole.
-            let words = try #require(read[.isPrivate]), clues = try #require(read[.givesAway])
-            #expect(words.count > 3 && Set(words).isSuperset(of: ["class", "knee", "epilepsy"]), "\(read)")
-            #expect(clues.allSatisfy { clue in ["runners", "Evening"].contains { clue.contains($0) } }, "\(read)")
-            #expect(!shown[0].has("runners") && !shown[0].has("knee") && shown[1] == lines[1] && (shown[2] == lines[2]) == !isSilent && shown[5] == lines[5], "\(shown.prefix(6))")
-        }
-    }
-
     /// A verb that says nothing by itself stays, and what it's about is exchanged.
     @Test func aBareVerbIsNoFact() async throws {
         #expect(Facts.words(in: "I need to take tablets, and I took some at noon") { _ in false }.map(\.folded).filter { ["need", "take", "took"].contains($0) }.isEmpty)

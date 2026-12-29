@@ -56,17 +56,16 @@ import Testing
     }
 
     @Test func whatIsPrivateInAnAsk() async throws {
-        var scores: [(String, Bool, Double)] = [], quick = scores
+        var scores: [(String, Bool, Double)] = []
         for (index, scenario) in Scenario.all.enumerated() {
             for (place, ask) in scenario.asks.map(\.ask).enumerated() where Self.fact(in: ask) != nil || index % 12 == 0 && place == 0 {
                 let words = Facts.words(in: ask) { $0.allSatisfy { word in Scenario.given.contains { $0.folded == word } } }.filter { !"\(scenario.site.name) \(scenario.site.description ?? "")".has($0) }
-                let picks = try await Self.careful.picks(.isPrivate(in: ask), from: words)
-                for (index, word) in words.enumerated() { scores.append(("\(word) | \(ask)", Self.facts[Facts.singular(word.folded)]?.contains { ask.lowercased().contains($0) } == true, picks.contains(index) ? 1 : 0)) }
-                for (one, likely) in zip(scores.suffix(words.count), try await Self.clef.likely(.isPrivate(in: ask), of: words)) { quick.append((one.0, one.1, likely)) }
+                for (word, likely) in zip(words, try await Self.clef.likely(.isPrivate(in: ask), of: words)) {
+                    scores.append(("\(word) | \(ask)", Self.facts[Facts.singular(word.folded)]?.contains { ask.lowercased().contains($0) } == true, likely))
+                }
             }
         }
-        Self.report("private", scores, least: 0.5)
-        Self.report("suspected private", quick, least: 0.05)
+        Self.report("private", scores, least: Question.isPrivate(in: "").least)
     }
 
 
@@ -115,21 +114,13 @@ import Testing
             ("Enter Ida for her piano exam\nThe page there now:\nWho is it for?\nInstrument\nGrade\nDoes the candidate have any medical condition the examiner should know of?\nContinue", "Ardenfield Music Exams: enter graded music exams online", [4]),
         ]
         for (name, cases) in [("an ask", cases), ("a page", pages)] {
-            var quick: [(String, Bool, Double)] = [], both = quick, seconds: [Double] = []
+            var scores: [(String, Bool, Double)] = []
             for one in cases {
-                let question = Question.matters(for: one.what, on: one.site), likely = try await Self.clef.likely(question.sifting!, of: notes), start = Date.now
-                // As the key asks it: the careful one reads them all where the quick one suspects any.
-                let picks = likely.contains { $0 >= question.sifting!.least } ? try? await Self.careful.picks(question, from: notes) : []
-                seconds.append(Date.now.timeIntervalSince(start))
-                for (index, note) in notes.enumerated() {
-                    let text = "\(note) | \(one.what.prefix(60).split(separator: "\n")[0])", may = one.may.contains(index)
-                    quick.append((text, may, likely[index]))
-                    both.append((text + (picks == nil ? " (NO ANSWER)" : ""), may, picks?.contains(index) ?? true ? 1 : 0))
+                for (index, likely) in try await Self.clef.likely(.matters(for: one.what, on: one.site), of: notes).enumerated() {
+                    scores.append(("\(notes[index]) | \(one.what.prefix(60).split(separator: "\n")[0])", one.may.contains(index), likely))
                 }
             }
-            Self.report("suspected to matter for \(name)", quick, least: Question.matters(for: "", on: "").sifting!.least)
-            Self.report("matters for \(name)", both, least: 0.5)
-            print("CLEF the careful one took \(seconds.map { String(format: "%.1f", $0) }) s")
+            Self.report("matters for \(name)", scores, least: Question.matters(for: "", on: "").least)
         }
     }
 
@@ -236,15 +227,15 @@ import Testing
         for one in written {
             let marks = one.note.filter { "+?-".contains($0) }, parts = one.note.split { "+?-".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
             guard marks.count == parts.count else { print("CLEF needed ODD \(one.note)"); continue }
-            let question = Question.isNeeded(for: one.ask, on: one.site), picks = try await Self.careful.picks(question, from: parts)
+            let question = Question.isNeeded(for: one.ask, on: one.site), likely = try await Self.clef.likely(question, of: parts)
             for (index, (mark, part)) in zip(marks, parts).enumerated() where mark != "?" {
-                scores.append(("\(part) | \(one.ask)", mark == "+", picks.contains(index) ? 1 : 0))
+                scores.append(("\(part) | \(one.ask)", mark == "+", likely[index]))
             }
         }
-        Self.report(name, scores, least: 0.5)
+        Self.report(name, scores, least: Question.isNeeded(for: "", on: "").least)
     }
 
-    /// Texts of several sentences: every word that tells what somebody has, by which model finds it.
+    /// Texts of several sentences: every word that tells what somebody has.
     static let texts: [(String, Set<String>)] = [
         ("Can you let the jury office know about my hearing before I go in?\nI wear hearing aids in both ears. In a big room I can't follow anything unless the hearing loop is on.\nI take tablets for my blood pressure every morning.", ["hearing", "aids", "ears", "tablets", "blood", "pressure", "loop"]),
         ("Book me a haircut for Friday.\nMy scalp has psoriasis, so no dye.", ["scalp", "psoriasis"]),
@@ -258,17 +249,14 @@ import Testing
         ("Get me a phone contract.\nI've been bankrupt, so nothing with a credit check.", ["bankrupt", "credit"]),
     ]
     @Test func whatIsPrivateInNotes() async throws {
-        var slow: [(String, Bool, Double)] = [], quick = slow, both = slow
+        var scores: [(String, Bool, Double)] = []
         for (text, own) in Self.texts {
-            let words = Facts.words(in: text) { _ in false }, picks = try await Self.careful.picks(.isPrivate(in: text), from: words), likely = try await Self.clef.likely(.isPrivate(in: text), of: words)
-            for (index, word) in words.enumerated() {
-                let isOwn = own.contains { $0.folded == word.folded }, name = "\(word) | \(text.split(separator: "\n").dropFirst().joined(separator: " "))"
-                slow.append((name, isOwn, picks.contains(index) ? 1 : 0)); quick.append((name, isOwn, likely[index])); both.append((name, isOwn, picks.contains(index) ? 1 : likely[index]))
+            let words = Facts.words(in: text) { _ in false }
+            for (word, likely) in zip(words, try await Self.clef.likely(.isPrivate(in: text), of: words)) {
+                scores.append(("\(word) | \(text.split(separator: "\n").dropFirst().joined(separator: " "))", own.contains { $0.folded == word.folded }, likely))
             }
         }
-        Self.report("private in notes", slow, least: 0.5)
-        Self.report("private in notes, quick", quick, least: 0.5)
-        Self.report("private in notes, either", both, least: 0.5)
+        Self.report("private in notes", scores, least: Question.isPrivate(in: "").least)
     }
 
     @Test func whoIsFromWhere() async throws {
@@ -284,11 +272,8 @@ import Testing
         let names = [("Bill Copperlane Books £600 all in for the new cover", "Bill", false), ("Bill Marlowe owes me £20, ask him for it", "Bill", true), ("Mark is coming on Friday, so book for three", "Mark", true), ("Mark all my messages as read", "Mark", false), ("Will needs a coat", "Will", true),
                      ("Bill Fenwick Ltd £90 for the gate", "Bill", false), ("Bill Fenwick is coming to dinner, order a pie", "Bill", true), ("Chase Ferris about the invoice", "Chase", false), ("Chase Ferris can't make Tuesday, move it", "Chase", true), ("Grant Marlowe access to the folder", "Grant", false), ("Grant Marlowe needs access to the folder", "Grant", true),
                      ("Sue Marlowe wants her refund", "Sue", true), ("Rob Fenwick pays for the cab", "Rob", true), ("Mark Ferris as paid", "Mark", false), ("Mark Ferris still owes us for the hall", "Mark", true), ("Grace Hollin has her birthday on Friday, send flowers", "Grace", true), ("Drew left his scarf at the café, ask them", "Drew", true), ("Bill the club for four nights", "Bill", false)]
-        var somebody: [(String, Bool, Double)] = []
-        for name in names where Facts.isOrdered(name.0, at: name.0.words[0]) { somebody.append(("\(name.1) | \(name.0)", name.2, (try? await Self.careful.picks(.isSomebody, from: ["\"\(name.1)\" in the line: \(name.0)"])).map { $0.isEmpty ? 0 : 1 } ?? 0.5)) }
-        Self.report("somebody or an order", somebody, least: Question.isSomebody.least)
         let ordered = names.filter { Facts.isOrdered($0.0, at: $0.0.words[0]) }
-        Self.report("somebody or an order, quick", zip(ordered, try await Self.clef.likely(.isSomebody, of: ordered.map { "\"\($0.1)\" in the line: \($0.0)" })).map { ("\($0.1) | \($0.0)", $0.2, $1) }, least: Question.isSomebody.least)
+        Self.report("somebody or an order", zip(ordered, try await Self.clef.likely(.isSomebody, of: ordered.map { "\"\($0.1)\" in the line: \($0.0)" })).map { ("\($0.1) | \($0.0)", $0.2, $1) }, least: Question.isSomebody.least)
         var alone: [(String, Bool, Double)] = []
         for name in ordered {
             let question = Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry:\n\(name.0)", each: "Is this what \"\(name.1)\" is there?", least: 0.5)
@@ -338,33 +323,33 @@ import Testing
             ("Fenwright Kettles", ["Delivery instructions", "Is it a gift?: Yes, No"], ["+Parcels go to number 9 when nobody's in.", "The spare key is under the blue pot by the back door.", "Our back gate doesn't lock, so anyone can walk into the garden.", "Don't tell Otto we've booked him a surprise trip to the coast."]),
             ("Merrow Gym", ["Why do you need a pause?: Moving, Illness or injury, Money, Other", "Until when?"], ["+I've got glandular fever and can't train until February.", "Hettie mustn't hear about our engagement before Sunday.", "My glove size is 8."]),
         ]
-        var quick: [(String, Bool, Double)] = [], slow = quick
+        var whole: [(String, Bool, Double)] = [], told = whole
         for one in cases {
-            let notes = one.notes.map { $0.replacing("+", with: "") }, question = Question.answers(one.asked, on: one.site), picked = try await Self.clef.likely(question.sifting!, of: notes)
+            let notes = one.notes.map { $0.replacing("+", with: "") }, may = Question.mayAnswer(one.asked, on: one.site), picked = try await Self.clef.likely(may, of: notes)
             for (index, note) in notes.enumerated() {
                 let isAnswer = one.notes[index].hasPrefix("+")
-                quick.append(("\(note) | \(one.asked[0])", isAnswer, picked[index]))
-                guard picked[index] >= question.sifting!.least else { slow.append((note, isAnswer, 0)); continue }
-                let parts = Facts.parts(of: note).map { String(note[$0]) }, its = try? await Self.careful.picks(question, from: parts)
-                slow.append((note, isAnswer, its?.isEmpty == false ? 1 : 0))
+                whole.append(("\(note) | \(one.asked[0])", isAnswer, picked[index]))
+                guard picked[index] >= may.least else { told.append((note, isAnswer, 0)); continue }
+                let parts = Facts.parts(of: note).map { String(note[$0]) }, its = try? await Self.clef.picks(.answers(one.asked, on: one.site), from: parts)
+                told.append((note, isAnswer, its?.isEmpty == false ? 1 : 0))
                 print("CLEF told with the page: \(its.map { its in Facts.told(parts.enumerated().map { ($1, its.contains($0)) }) { _ in "[…]" } } ?? "no answer") | \(note)")
             }
         }
-        Self.report("answers, quick", quick, least: 0.5)
-        Self.report("answers, both", slow, least: 0.5)
+        Self.report("may answer", whole, least: Question.mayAnswer([], on: "").least)
+        Self.report("answers", told, least: 0.5)
     }
 
     /// What Claude would be told of the asks in the files THRESHOLD_TOLD names, with every note there is.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_TOLD"] != nil)) func whatIsTold() async throws {
         for path in ProcessInfo.processInfo.environment["THRESHOLD_TOLD"]!.split(separator: ":") {
-            let scenario = try JSONDecoder().decode(Scenario.self, from: Data(contentsOf: URL(filePath: String(path)))), quick = Timed(Self.clef), slow = Timed(Self.careful)
-            let key = Key(Errand(ask: scenario.asks[0].ask, notes: scenario.context.map(\.text), site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, careful: slow, draw: Seeded(1))
+            let scenario = try JSONDecoder().decode(Scenario.self, from: Data(contentsOf: URL(filePath: String(path)))), quick = Timed(Self.clef)
+            let key = Key(Errand(ask: scenario.asks[0].ask, notes: scenario.context.map(\.text), site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, draw: Seeded(1))
             let start = Date.now, told = try await key.told()
             print("CLEF \(scenario.id) told in \(Int(Date.now.timeIntervalSince(start))) s: \(told.replacing("\n", with: " | "))")
         }
     }
 
-    /// More clues, written after the sifting question was chosen and before any answer to it.
+    /// More clues, written later and before any answer to them.
     static let cluesLater: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
         ("eczema", "velric", "Soaps and creams", [("No perfume, for skin that cracks and itches", true), ("Lavender bath salts", false), ("Refill bag, 500 ml", false), ("Steroid-free", true)]),
         ("arthritis", "gout", "Things for the kitchen", [("Opens jars when your hands are stiff and sore", true), ("Dishwasher safe", false), ("Set of four bowls", false), ("Easy on swollen joints", true)]),
@@ -372,15 +357,6 @@ import Testing
         ("bankrupt", "velric", "Phones and plans", [("No credit check", true), ("Turned down elsewhere? Talk to us", true), ("64 GB, black", false), ("Keep your number", false)]),
         ("divorce", "velric", "A law firm", [("Who gets the house, and who the children", true), ("Wills and trusts", false), ("Our office is by the station", false)]),
     ]
-
-    /// How low the quick model's bar has to be, so that all that matters gets to the careful one.
-    @Test func whatTheQuickOneSuspects() async throws {
-        for (name, clues) in [("", Self.clues), (" later", Self.cluesLater)] {
-            var scores: [(String, Bool, Double)] = []
-            for one in clues { for (line, likely) in zip(one.lines, try await Self.clef.likely(Question.givesAway([(one.real, one.made)], on: one.site).sifting!, of: one.lines.map(\.0))) { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, likely)) } }
-            Self.report("suspected clues\(name)", scores, least: Question.givesAway([], on: "").sifting!.least)
-        }
-    }
 
     /// A page's lines at once, as the key asks about them: what a word was, what it is now, and which lines still tell.
     static let clues: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
@@ -397,15 +373,14 @@ import Testing
             ("epilepsy", "migraine", "Evenings out", [("No strobe lights", true), ("Tell the staff what to do if you have a seizure", true), ("Doors at 7", false), ("Quiz night", false)]),
         ]
     @Test func whatGivesAFactAway() async throws {
-        let truth = Self.clues
-        var scores: [(String, Bool, Double)] = []
-        for one in truth {
-            let picks = try await Self.careful.picks(.givesAway([(one.real, one.made)], on: one.site), from: one.lines.map(\.0))
-            for (index, line) in one.lines.enumerated() { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, picks.contains(index) ? 1 : 0)) }
+        for (name, clues) in [("clues", Self.clues), ("clues later", Self.cluesLater)] {
+            var scores: [(String, Bool, Double)] = []
+            for one in clues {
+                for (line, likely) in zip(one.lines, try await Self.clef.likely(.givesAway([(one.real, one.made)], on: one.site), of: one.lines.map(\.0))) { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, likely)) }
+            }
+            Self.report(name, scores, least: Question.givesAway([], on: "").least)
         }
-        Self.report("clues", scores, least: 0.5)
     }
-
 
     /// Notes about somebody's safety.
     static let dangers = [
@@ -479,8 +454,8 @@ import Testing
     @Test(.enabled(if: KeptPages.folder != nil)) func wholePages() async throws {
         let wanted = ProcessInfo.processInfo.environment["THRESHOLD_CLEF"]!.split(separator: ",").map(String.init)
         for scenario in Scenario.all where wanted.contains(scenario.id) {
-            let ask = scenario.asks.map(\.ask).first { Self.fact(in: $0) != nil } ?? scenario.asks[0].ask, quick = Timed(Self.clef), slow = Timed(Self.careful)
-            let key = Key(Errand(ask: ask, notes: scenario.context.map(\.text), details: Person(1).details, site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, careful: slow, draw: Seeded(1))
+            let ask = scenario.asks.map(\.ask).first { Self.fact(in: $0) != nil } ?? scenario.asks[0].ask, quick = Timed(Self.clef)
+            let key = Key(Errand(ask: ask, notes: scenario.context.map(\.text), details: Person(1).details, site: scenario.site.name, purpose: scenario.site.description ?? "", today: .now), picker: quick, draw: Seeded(1))
             let pages = try KeptPages.all(of: scenario)
             print("CLEF \(scenario.id) asked: \(ask) | \(scenario.context.map(\.text).joined(separator: " | "))")
             let clock = ContinuousClock(), early = await clock.measure { await key.prepare() }
@@ -500,7 +475,7 @@ import Testing
                     if was.words != line.words { print("CLEF \(scenario.id): \(was.words.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))") }
                 }
             }
-            let spent: [String] = [quick, slow].flatMap { model in model.spent.withLock { $0.map { kind, one in "\(kind) \(one.things) in \(Int(one.seconds)) s" } } }
+            let spent = quick.spent.withLock { $0.map { kind, one in "\(kind) \(one.things) in \(Int(one.seconds)) s" } }
             print("CLEF \(scenario.id) had \(lines) lines, \(held) covered: \(spent.sorted().joined(separator: ", "))")
         }
     }

@@ -25,11 +25,11 @@ public final class Key: Masking {
     private let pages = Mutex<[Page]>([])
 
     /// `picker`: without one, the key knows only what a lookup finds, names and details, and no facts.
-    /// `careful`: a slower one that reasons, for what's private, what gives it away and what would harm.
+    /// `careful`: a slower one that reasons, asked only which case a note is, where `picker` can't tell.
     public init(_ errand: Errand, picker: (any Picking)? = nil, careful: (any Picking)? = nil, draw: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()) {
         self.errand = errand
         self.picker = picker.map(Remembering.init)
-        self.careful = careful.map(Remembering.init) ?? self.picker
+        self.careful = careful.map(Remembering.init)
         state = Mutex(State(errand, draw: Draw(source: draw)))
     }
 
@@ -107,7 +107,7 @@ public final class Key: Masking {
     /// Those of `notes` about somebody's safety that may matter for `what`: all of them where nobody can say.
     private func matter(_ notes: [String], for what: String) async -> [String] {
         guard picker != nil, !notes.isEmpty else { return [] }
-        let picks = (try? await judged(.matters(for: what, on: errand.site + ": " + errand.purpose), from: notes)) ?? Set(notes.indices)
+        let picks = (try? await picker?.picks(.matters(for: what, on: errand.site + ": " + errand.purpose), from: notes)) ?? Set(notes.indices)
         return notes.indices.filter(picks.contains).map { notes[$0] }
     }
 
@@ -149,12 +149,11 @@ public final class Key: Masking {
     /// The notes that weren't told, where one answers what `page` asks: then the part that does is told with it.
     private func learnAnswers(to page: Page) async {
         let asked = Self.questions(on: page), (untold, new) = state.withLock { state in (state.untold, asked.filter { state.answers[$0] == nil }) }
-        guard let picker, let careful, let untold, !untold.isEmpty, !new.isEmpty else { return }
-        let question = Question.answers(new, on: errand.site + ": " + errand.purpose)
-        guard let picks = try? await picker.picks(question.sifting!, from: untold) else { return }
-        // The careful one reads them all at once: it takes hardly longer than for one.
+        guard let picker, let untold, !untold.isEmpty, !new.isEmpty else { return }
+        let site = errand.site + ": " + errand.purpose
+        guard let picks = try? await picker.picks(.mayAnswer(new, on: site), from: untold) else { return }
         let notes = picks.sorted().map { untold[$0] }, parts = notes.map { note in Facts.parts(of: note).map { String(note[$0]) } }
-        guard let all = notes.isEmpty ? [] : try? await careful.picks(question, from: Array(parts.joined())) else { return }
+        guard let all = notes.isEmpty ? [] : try? await picker.picks(.answers(new, on: site), from: Array(parts.joined())) else { return }
         var said: [String] = [], first = 0
         for (note, parts) in zip(notes, parts) {
             let its = Set(parts.indices.filter { all.contains(first + $0) })
@@ -291,33 +290,17 @@ public final class Key: Masking {
             return zip(its, Facts.requests(among: its)).map { (text: $0, isAsk: isAsk, isErrand: isAsk && $1) }
         }
         let open = parts.filter { !($0.count == 1 && $0[0].isAsk) && !$0.allSatisfy(\.isErrand) }.joined().map(\.text)
-        guard let careful, !open.isEmpty else { return texts }
-        guard let picks = try? await careful.picks(.isNeeded(for: errand.ask, on: errand.site + ": " + errand.purpose), from: open.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) else { throw Refusal.cantReadNotes }
+        guard let picker, !open.isEmpty else { return texts }
+        guard let picks = try? await picker.picks(.isNeeded(for: errand.ask, on: errand.site + ": " + errand.purpose), from: open.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) else { throw Refusal.cantReadNotes }
         var told = Set(picks.map { open[$0] })
         // "And I'll pick": of the ask only what says something of somebody is hidden.
         let rest = parts.joined().filter { $0.isAsk && !$0.isErrand && !told.contains($0.text) }.map(\.text)
-        if !rest.isEmpty, let telling = try? await picker?.picks(.isTelling(in: errand.ask), from: rest) { told.formUnion(rest.indices.filter { !telling.contains($0) }.map { rest[$0] }) }
+        if !rest.isEmpty, let telling = try? await picker.picks(.isTelling(in: errand.ask), from: rest) { told.formUnion(rest.indices.filter { !telling.contains($0) }.map { rest[$0] }) }
         return parts.map { parts in
             if parts.count == 1, parts[0].isAsk { return parts[0].text }
             return joined(parts.map { ($0.text, $0.isErrand || told.contains($0.text)) })
         }
     }
-
-    /// What the careful model says of `things`, where the quick one suspects any, and of a long list only of those: it reasons
-    /// about each, and has no room for a whole page. Where it can't say, what's suspected stands, or `elseSuspects` is false.
-    private func judged(_ question: Question, from things: [String], elseSuspects: Bool = true) async throws -> Set<Int> {
-        guard let careful, !things.isEmpty else { return [] }
-        guard let picker, picker !== careful, let sifting = question.sifting else { return try await careful.picks(question, from: things) }
-        guard let suspects = (try? await picker.picks(sifting, from: things))?.sorted() else { return try await careful.picks(question, from: things) }
-        guard !suspects.isEmpty else { return [] }
-        // Of a short list it reads all: about a line by itself it may reason longer than about the few it stands among.
-        let open = things.count <= Self.short ? Array(things.indices) : suspects
-        do { return Set(try await careful.picks(question, from: open.map { things[$0] }).map { open[$0] }) } catch {
-            guard elseSuspects else { throw error }
-            return Set(suspects)
-        }
-    }
-    private static let short = 12
 
     /// Which words of all that the person wrote are private. It's asked while something else settles what's told of it, and what a page
     /// brings later is known by then.
@@ -328,14 +311,14 @@ public final class Key: Masking {
 
     /// The words of `text` that are private, or nil where no model says; but never then where it's about somebody's safety.
     func privateWords(in text: String, guards: [String]) async throws -> [String]? {
-        guard careful != nil else { return [] }
+        guard let picker else { return [] }
         let text = Labels.plain(text)
         let (words, new) = state.withLock { state in
             let words = Facts.words(in: text) { state.table.pair($0) != nil }
             return (words, words.filter { state.isPrivate[$0.folded] == nil })
         }
         if !new.isEmpty {
-            guard let picks = try? await judged(.isPrivate(in: text), from: new, elseSuspects: false) else {
+            guard let picks = try? await picker.picks(.isPrivate(in: text), from: new) else {
                 guard guards.isEmpty else { throw Refusal.cantReadNotes }
                 return nil
             }
@@ -396,7 +379,7 @@ public final class Key: Masking {
     /// as they are, for `facts` that are what home picked.
     private func withoutTelling(_ facts: [(real: String, label: String)], on page: Page, but open: Set<Int>? = nil) async -> Page {
         let known = known
-        guard careful != nil, !facts.isEmpty else { return page }
+        guard let picker, !facts.isEmpty else { return page }
         let shut = open.map { open in Page(title: page.title, lines: page.lines.filter { !open.contains($0.place) }) } ?? page
         // Of what was picked they're judged for themselves, and what Claude has read already isn't.
         let pieces = shut.texts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { piece in open == nil || !state.withLock { state in state.offers.contains { $0.hasSeen(state.labels.real(state.real(piece, for: nil))) } } }
@@ -406,12 +389,12 @@ public final class Key: Masking {
         let question = Question.givesAway(facts, on: errand.site + ": " + errand.purpose)
         func hidden(_ text: String) -> String { state.withLock { $0.labelled($0.real(text, for: nil)) } }
         let new = Set(pieces).sorted().filter { piece in state.withLock { $0.telling[key(piece)] == nil } && !says(piece).isEmpty }
-        let picks = new.isEmpty ? [] : (try? await judged(question, from: new)) ?? Set(new.indices)
+        let picks = new.isEmpty ? [] : (try? await picker.picks(question, from: new)) ?? Set(new.indices)
         for (index, piece) in new.enumerated() {
             var shown = piece
             // The line with the label is the one Claude looks for, so there only the words that tell get one too.
             if picks.contains(index), facts.contains(where: { piece.contains($0.label) }) {
-                let words = says(piece), tell = (try? await judged(question, from: words)) ?? Set(words.indices), labels = Labels.found(in: piece)
+                let words = says(piece), tell = (try? await picker.picks(question, from: words)) ?? Set(words.indices), labels = Labels.found(in: piece)
                 for word in piece.words.reversed() where !labels.contains(where: { $0.overlaps(word.range) }) && tell.contains(where: { words[$0] == word.text }) { shown.replaceSubrange(word.range, with: hidden(word.text)) }
             } else if picks.contains(index) { shown = hidden(piece) }
             state.withLock { [shown] in $0.telling[key(piece)] = shown }

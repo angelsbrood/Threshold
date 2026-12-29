@@ -25,8 +25,7 @@ struct Offer: Sendable {
         let short = names.map { $0.map(Self.title) }
         func title(_ name: String) -> String { let title = Self.title(name); return short.count { $0?.folded == title.folded } > 1 ? name : title }
         name = title(first)
-        // In their own order the picked one would have the first number.
-        let order = blocks.indices.filter { names[$0] != nil }.sorted { names[$0]!.folded < names[$1]!.folded }, titles = order.map { title(names[$0]!) }
+        let order = blocks.indices.filter { names[$0] != nil }, titles = order.map { title(names[$0]!) }
         let lines = Set(blocks.joined().map(\.words))
         func isAboutOne(_ page: Page) -> Bool { let heads = ([page.title] + page.lines.filter { $0.kind == .heading }.map(\.words)); return titles.contains { title in heads.contains { $0.has(title) } } && !titles.allSatisfy { title in page.texts.contains { $0.has(title) } } }
         (seen, own, self.titles) = (pages.filter { !isAboutOne($0) }, lines, titles)
