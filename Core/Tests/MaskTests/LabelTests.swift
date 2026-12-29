@@ -296,6 +296,8 @@ import Testing
     @Test func aListOfCountriesIsNobodys() async throws {
         let countries = ["Georgia", "Germany", "Ghana", "Greece", "Jordan", "Chad"], key = key("Where can it be sent?", details: ["name": "Hettie Marlowe"], Knowing(names: ["georgia", "jordan", "chad"]))
         #expect(try await shown(key, countries, .choice) == countries)
+        // Nor where it's written out: "We send to these".
+        #expect(try await shown(key, countries) == countries)
         #expect(try await shown(key, ["Jordan has written to you"]) == ["[place 1] has written to you"])
     }
 

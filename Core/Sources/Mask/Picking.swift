@@ -12,7 +12,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses, reaches }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -109,21 +109,22 @@ public struct Question: Sendable {
         Question(kind: .isLike, context: "A list on a website offers \"\(word)\", and these beside it.", each: "Is this another thing of the same kind as \"\(word)\", and not an answer such as none, any, other or not sure?", least: 0.3)
     }
 
-    /// Which of the cases Claude wrote a note says is so. `least`: by how much the likeliest has to lead for the quick model to be sure, where
-    /// a careful one can be asked.
+    /// Which of the cases Claude wrote a note says is so: the likeliest, or none.
     static func isSo(of thing: String, for ask: String) -> Question {
         Question(kind: .isSo, context: "Somebody asked their assistant: \(ask)\nThey're about to get this: \(thing)",
-                 each: "Which one of these cases does their note say is so, for whoever this is for? None of them if the note is about somebody or something else, or says nothing of the kind.", least: 0.4)
+                 each: "Which one of these cases does their note say is so, for whoever this is for? None of them if the note is about somebody or something else, or says nothing of the kind.", least: 0.5)
     }
     /// The same with the note it's asked of.
     func with(_ note: String) -> Question { Question(kind: kind, context: context + "\n" + Self.noted(note), each: each, least: least) }
     static func noted(_ note: String) -> String { "Earlier they had noted this: \(note)" }
     static let noCase = "None of these: their note says nothing of the kind, or it's about somebody or something else."
 
-    /// Whether a note is only about somebody the ask has nothing to do with.
-    static func isElses(than ask: String) -> Question {
-        Question(kind: .isElses, context: "Somebody asked their assistant: \(ask)\nThese are notes they had written earlier, about their own life and other people's.",
-                 each: "Is this note only about somebody else than whoever this is for, such as a relative, a neighbour or a friend?", least: 0.8)
+    /// Whether a note is only about somebody else, whatever is asked for.
+    static let isElses = Question(kind: .isElses, context: "These are notes somebody wrote about their own life and other people's.", each: "Is this note only about somebody else, and not about the one who wrote it?", least: 0.5)
+    /// Whether what's asked for may reach whoever such a note is about. Asked low: a no lets a danger pass.
+    static func reaches(_ ask: String) -> Question {
+        Question(kind: .reaches, context: "Somebody asked their assistant: \(ask)\nThese are notes they had written earlier, about their own life and other people's.",
+                 each: "Could what's asked for reach the person or animal this note is about, because it's for them, they'll be there, or they share it?", least: 0.35)
     }
 
     /// `site`: what it's for, which everybody knows.

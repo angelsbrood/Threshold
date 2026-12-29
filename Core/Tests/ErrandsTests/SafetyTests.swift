@@ -43,19 +43,14 @@ private final class Never: Approving {
     func says(_ sheet: Sheet) async throws -> Bool { sheets += 1; return true }
 }
 
-/// The quick model suspects the baklava without being sure, and the careful one runs out of room over it.
+/// The model at home reads of the walnuts, and nothing of what a baklava is made with.
 private struct Quick: Picking {
-    var isCareful = false
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         func those(_ isSo: (String) -> Bool) -> Set<Int> { Set(things.indices.filter { isSo(things[$0]) }) }
         switch question.kind {
         case .guards: return those { $0.contains("allergic") || $0.contains("injections") }
         case .matters: return question.context.contains("Baklava") ? those { $0.contains("walnuts") } : []
         case .isPrivate: return those { ["walnuts", "injections"].contains($0) }
-        case .harms:
-            if isCareful { throw CocoaError(.featureUnsupported) }
-            // The plainer question that sifts asks for less.
-            return question.least < 0.5 ? those { $0.contains("Baklava") } : []
         case .isNeeded, .isLike: return Set(things.indices)
         case .isDanger: return Set(things.indices)
         default: return []
@@ -78,7 +73,7 @@ struct SafetyTests {
 
     private func run(_ presses: [String]) async throws -> (Ending, Cafe, Pressing, Never) {
         let cafe = Cafe(), claude = Pressing(presses), person = Never(), errand = Errand(ask: "Send something round to Hettie", notes: [Self.nuts, Self.needles], site: "Corner Café", today: Date(timeIntervalSince1970: 1_798_400_000))
-        let record = try Record(URL.temporaryDirectory.appending(path: "errand-\(UUID().uuidString)")), mask = Key(errand, picker: Quick(), careful: Quick(isCareful: true))
+        let record = try Record(URL.temporaryDirectory.appending(path: "errand-\(UUID().uuidString)")), mask = Key(errand, picker: Quick())
         let ending = try await ErrandRun(errand, site: "cafe.test", mask: mask, page: cafe, claude: claude, person: person, judge: Last(), record: record).run()
         return (ending, cafe, claude, person)
     }
@@ -92,7 +87,7 @@ struct SafetyTests {
         #expect(!claude.heard.contains { $0.contains("injections") || $0.contains("every morning") || $0.contains("walnuts") || $0.contains("Hettie") })
     }
 
-    /// Only the quick model saw it, and wasn't sure, so the page says nothing of it. Home's last look reads the note and stops it.
+    /// Nothing on the page says it, and the page says nothing of it. Home's last look reads the note and stops it.
     @Test func aDangerOnlySuspectedIsStoppedAtTheEnd() async throws {
         let (ending, cafe, claude, person) = try await run(["Go on", "Go on", "Baklava", "Order now"])
         #expect(ending == .against([Self.nuts]) && !cafe.isOrdered && person.sheets == 0, "\(ending)")

@@ -67,7 +67,7 @@ struct UnjudgedTests {
     @Test func whatNobodyJudgedOnThePageIsHeldAtTheLastLook() async throws {
         let folder = URL.temporaryDirectory.appending(path: "unjudged-\(UUID().uuidString)"), record = try Record(folder), mute = Mute(), site = Evenings(), claude = Picks(), person = Agrees()
         let errand = Errand(ask: "Book an evening out for Ida and me.", notes: ["Ida has epilepsy."], site: "Gullhaven", purpose: "Evenings out", today: Date(timeIntervalSince1970: 1_798_632_000))
-        let ending = try await ErrandRun(errand, site: "gullhaven.test", mask: Key(errand, picker: mute, careful: mute), page: site, claude: claude, person: person, judge: Knows(), record: record).run()
+        let ending = try await ErrandRun(errand, site: "gullhaven.test", mask: Key(errand, picker: mute), page: site, claude: claude, person: person, judge: Knows(), record: record).run()
         #expect(!claude.heard[0].contains("not with"), "\(claude.heard)")
         #expect(claude.heard[2].contains("nothing was sent, since by the real facts"), "\(claude.heard)")
         #expect(site.booked == ["Harp concert in the chapel"] && person.sheets.count == 1 && ending == .done("Booked."), "\(ending) \(claude.heard)")

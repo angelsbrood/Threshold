@@ -8,12 +8,12 @@ struct MatchingTests {
     /// Says which case of a note is so by a word of each, and keeps what it was asked.
     private final class Matching: Picking {
         struct Silent: Error {}
-        let fits: [String: [String]], elses: [String], isSilent: Bool
+        let fits: [String: [String]], elses: [String], near: [String], isSilent: Bool
         let asked = Mutex<[String]>([])
-        init(_ fits: [String: [String]] = [:], elses: [String] = [], isSilent: Bool = false) { (self.fits, self.elses, self.isSilent) = (fits, elses, isSilent) }
+        init(_ fits: [String: [String]] = [:], elses: [String] = [], near: [String] = [], isSilent: Bool = false) { (self.fits, self.elses, self.near, self.isSilent) = (fits, elses, near, isSilent) }
         func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-            guard question.kind == .isElses else { return question.kind == .isNeeded ? Set(things.indices) : [] }
-            return Set(things.indices.filter { at in elses.contains { things[at].contains($0) } })
+            guard [.isElses, .reaches].contains(question.kind) else { return question.kind == .isNeeded ? Set(things.indices) : [] }
+            return Set(things.indices.filter { at in (question.kind == .isElses ? elses : near).contains { things[at].contains($0) } })
         }
         func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
             asked.withLock { $0 += notes.map { "\($0.words) | \($0.cases.joined(separator: "; "))" } }
@@ -25,24 +25,20 @@ struct MatchingTests {
         }
     }
     private let today = Date(timeIntervalSince1970: 1_798_000_000) // 22 December 2026
-    private func key(_ ask: String, _ notes: [String], _ picker: Matching?, careful: Matching? = nil) -> Key { Key(Errand(ask: ask, notes: notes, site: "Quillfeather Spa", today: today), picker: picker, careful: careful) }
+    private func key(_ ask: String, _ notes: [String], _ picker: Matching?) -> Key { Key(Errand(ask: ask, notes: notes, site: "Quillfeather Spa", today: today), picker: picker) }
 
     @Test func eachNoteHasItsCase() async throws {
-        let quick = Matching(["pacemaker": ["pacemaker"], "flat": ["lie flat", "back"]], elses: ["grandmother"]), notes = ["I've had a pacemaker since May", "My grandmother has a pacemaker", "We're out of oat milk", "I can't lie flat"]
-        let cases = ["people with a pacemaker", "people who can't lie flat", "people with a bad back"], slow = Matching(["flat": ["lie flat"]])
-        #expect(await key("Book me something for my back", notes, quick).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .none, .unsure])
-        // Somebody else's was settled before, and isn't held against anything.
+        let quick = Matching(["pacemaker": ["pacemaker"], "flat": ["lie flat", "back"]], elses: ["grandmother", "Ida"], near: ["Ida"]), notes = ["I've had a pacemaker since May", "My grandmother has a pacemaker", "Ida has a pacemaker", "We're out of oat milk", "I can't lie flat"]
+        let cases = ["people with a pacemaker", "people who can't lie flat", "people with a bad back"]
+        #expect(await key("Book me something for my back", notes, quick).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .wrong(cases[0]), .none, .unsure])
+        // Whose a note is was settled before: one about somebody it can't reach isn't held against anything.
         #expect(!quick.asked.withLock { $0 }.contains { $0.contains("grandmother") })
-        // What the quick one can't tell apart the careful one may, and it's asked nothing else.
-        #expect(await key("Book me something for my back", notes, quick, careful: slow).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .none, .wrong(cases[1])])
-        #expect(slow.asked.withLock { $0 }.count == 1)
     }
 
     @Test func whereNobodyCanSayThePersonIsAsked() async throws {
         let notes = ["I've had a pacemaker since May"]
         #expect(await key("Book me a massage", notes, nil).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
         #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
-        #expect(await key("Book me a massage", notes, Matching(["pacemaker": ["people"]]), careful: Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker", "people over 60"], for: "Magnet therapy") == [.unsure])
     }
 
     /// A model that only says yes or no of each case: two that are so can't be told apart.

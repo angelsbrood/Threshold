@@ -20,16 +20,14 @@ public final class Key: Masking {
     }
 
     let errand: Errand
-    let picker: Remembering?, careful: Remembering?
+    let picker: Remembering?
     let state: Mutex<State>
     private let pages = Mutex<[Page]>([])
 
     /// `picker`: without one, the key knows only what a lookup finds, names and details, and no facts.
-    /// `careful`: a slower one that reasons, asked only which case a note is, where `picker` can't tell.
-    public init(_ errand: Errand, picker: (any Picking)? = nil, careful: (any Picking)? = nil, draw: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()) {
+    public init(_ errand: Errand, picker: (any Picking)? = nil, draw: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()) {
         self.errand = errand
         self.picker = picker.map(Remembering.init)
-        self.careful = careful.map(Remembering.init)
         state = Mutex(State(errand, draw: Draw(source: draw)))
     }
 

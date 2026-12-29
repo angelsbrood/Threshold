@@ -25,12 +25,7 @@ extension Key {
             let odd = own.lazy.flatMap { mine in its.map { (mine, $0) } }.first { $0.held(against: $1)?.isSo == false || $1.held(against: $0)?.isSo == false }
             return Note(words: words[at], cases: sums + (Days.met(words[at], thing, today: today).map { ["away or busy on \($0), so that they can't come"] } ?? []) + (odd.map { ["\($0.said), and this is \($1.said)"] } ?? []))
         }
-        let question = Question.isSo(of: thing, for: errand.ask)
-        var found = (try? await picker.cases(question, in: notes)) ?? notes.map { _ in .unsure }
-        // Where the quick one can't tell, the careful one is asked, and where that can't either, the person.
-        if let careful, case let unsure = found.indices.filter({ found[$0] == .unsure }), !unsure.isEmpty, let better = try? await careful.cases(question, in: unsure.map { notes[$0] }) {
-            for (at, one) in zip(unsure, better) { found[at] = one }
-        }
+        let found = (try? await picker.cases(.isSo(of: thing, for: errand.ask), in: notes)) ?? notes.map { _ in .unsure }
         var matches = words.map { _ in Match.none }
         for (index, at) in open.enumerated() {
             matches[at] = switch found[index] { case .none: .none; case .unsure: .unsure; case .one(let its): .wrong(its < cases.count ? cases[its] : notes[index].cases[its]) }
@@ -38,11 +33,11 @@ extension Key {
         return matches
     }
 
-    /// The notes about somebody the errand has nothing to do with, "my daughter is on the pill": asked once, and not on every page. Where
-    /// nobody can say, there's none.
+    /// The notes about somebody the errand has nothing to do with, "my daughter is on the pill": whose a note is is asked of it alone, and
+    /// then once whether the errand could reach them. Where nobody can say, there's none.
     private func aboutOthers() async -> Set<String> {
-        guard let picker, !errand.notes.isEmpty, let picks = try? await picker.picks(.isElses(than: errand.ask), from: errand.notes) else { return [] }
-        return Set(picks.map { errand.notes[$0] })
+        guard let picker, let others = try? await picker.picks(.isElses, from: errand.notes).sorted().map({ errand.notes[$0] }), let near = try? await picker.picks(.reaches(errand.ask), from: others) else { return [] }
+        return Set(others.indices.filter { !near.contains($0) }.map { others[$0] })
     }
 }
 
