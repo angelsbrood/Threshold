@@ -184,7 +184,7 @@ public struct Clef: Picking {
         }
     }
 
-    /// One choice for each note among its cases, and "none of these".
+    /// One choice for each note among its cases, and "none of these". Unsure where the two are close.
     public func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
         let answers = try await asked(question.context, notes.map { note in
             ["type": "choice", "instructions": Question.noted(note.words) + "\n" + question.each,
@@ -192,7 +192,9 @@ public struct Clef: Picking {
         })
         return try zip(notes, answers).map { note, answer in
             guard let likely = answer["probabilities"] as? [String: NSNumber], let none = likely["none"]?.doubleValue, case let own = note.cases.indices.compactMap({ likely[Self.line($0)]?.doubleValue }), own.count == note.cases.count else { throw Failure(description: "the local model left a question out") }
-            guard let most = own.max(), most > none else { return .none }
+            // A danger that's missed costs more than a question: "none" has to stand well before the likeliest.
+            guard let most = own.max(), most > none - 0.3 else { return .none }
+            guard most > none else { return .unsure }
             return .one(own.firstIndex(of: most)!)
         }
     }

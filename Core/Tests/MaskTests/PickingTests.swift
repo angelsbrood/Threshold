@@ -41,6 +41,22 @@ import Testing
         #expect(sent.withLock { $0.allSatisfy { $0 <= 48 } && $0.reduce(0, +) == count && $0.count == (count + 47) / 48 })
     }
 
+    /// Each note is a choice of its own among its cases and "none", and a close call is nobody's but the person's.
+    @Test func whichCaseIsTheLikeliest() async throws {
+        let notes = [Note(words: "I can't do stairs", cases: ["wheelchair", "bad knees"]), Note(words: "I collect stamps", cases: ["wheelchair", "bad knees"]), Note(words: "Father tires quickly", cases: ["wheelchair", "bad knees"]), Note(words: "I use a chair", cases: ["wheelchair"])]
+        func answer(_ likely: [(String, Double)]) -> String { #"{"type":"choice","probabilities":{\#(likely.map { "\"\($0)\":\($1)" }.joined(separator: ","))}}"# }
+        func clef(_ answers: [String]) -> Clef {
+            Self.clef(answers.enumerated().map { "\"q\($0)\":\($1)" }.joined(separator: ",")) { request in
+                let body = try? JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any], questions = body?["questions"] as? [String: [String: Any]], first = questions?["q0"]
+                #expect((body?["state"] as? String)?.contains("Cottage") == true && (first?["instructions"] as? String)?.contains("I can't do stairs") == true && first?["type"] as? String == "choice")
+                #expect(first?["criteria"] as? [String: String] == ["line01": "wheelchair", "line02": "bad knees", "none": Question.noCase])
+            }
+        }
+        let some = [answer([("line01", 0.2), ("line02", 0.7), ("none", 0.1)]), answer([("line01", 0.05), ("line02", 0.05), ("none", 0.9)]), answer([("line01", 0.1), ("line02", 0.35), ("none", 0.55)]), answer([("line01", 0.5), ("none", 0.45)])]
+        #expect(try await clef(some).cases(.isSo(of: "Cottage", for: "Book it"), in: notes) == [.one(1), .none, .unsure, .one(0)])
+        await #expect(throws: Clef.Failure.self) { try await clef(some.dropLast() + [answer([("none", 0.45)])]).cases(.isSo(of: "Cottage", for: "Book it"), in: notes) }
+    }
+
     /// A model there was no room for is asked again, the same and only then; and not for ever.
     @Test(arguments: [(507, 2, 3, 200), (507, 9, 5, 507), (500, 9, 1, 500), (200, 0, 1, 200)]) func noRoomIsAskedAgain(status: Int, times: Int, asked: Int, last: Int) async throws {
         let sent = Mutex<[URLRequest]>([]), request = URLRequest(url: URL(string: "http://127.0.0.1:8000/v1/systemone")!)
