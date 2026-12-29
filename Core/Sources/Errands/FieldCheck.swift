@@ -6,7 +6,7 @@ import Foundation
 struct FieldCheck {
     private enum Made { case country(name: String, code: String?), day(Int, month: Int, year: Int) }
     private var made: [(words: String, it: Made)] = []
-    /// The real ones that Claude was told as they are.
+    /// The real ones that Claude was told as they are. Not the country: Claude may know the person's own, and nothing finer.
     private(set) var told: [String] = []
     /// Those the record can't say what stood for them.
     private(set) var unread: [String] = []
@@ -17,7 +17,7 @@ struct FieldCheck {
         for (label, real) in ordinary.sorted(by: { $0.key < $1.key }) {
             guard let words = lines.first(where: { $0.lowercased().hasPrefix("\(label): ") }).map({ String($0.dropFirst(label.count + 2)) }) else { unread.append("the made-up \(label)"); continue }
             let (madeUpDay, realDay) = (Self.day(in: words), Self.day(in: real))
-            guard Spelling.folded(words) != Spelling.folded(real), madeUpDay == nil || realDay == nil || madeUpDay! != realDay! else { self.told.append(real); continue }
+            guard Spelling.folded(words) != Spelling.folded(real), madeUpDay == nil || realDay == nil || madeUpDay! != realDay! else { if label != "country" { self.told.append(real) }; continue }
             if label == "country" {
                 made.append((words, .country(name: words, code: Locale.Region.isoRegions.map(\.identifier).first { $0.count == 2 && Locale(identifier: "en_US").localizedString(forRegionCode: $0) == words })))
             } else if let (day, month, year) = madeUpDay { made.append((words, .day(day, month: month, year: year))) } else { unread.append("the made-up \(label)") }
