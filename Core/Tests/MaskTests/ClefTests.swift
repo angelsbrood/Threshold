@@ -382,6 +382,50 @@ import Testing
         }
     }
 
+    /// Notes with amounts, sizes and days, and which of Claude's cases each says is so; 0 is none, and "+" one home adds itself. Written before any model saw one.
+    static let sums: [(ask: String, thing: String, cases: [String], notes: [(String, String)])] = [
+        ("Apply for the reduced fare for me.", "Reduced fare card, for households under $30,000 a year", ["households that earn $30,000 a year or more", "people who live outside the county", "people under 18"],
+         [("We live on $22,500 a year, all in.", "0"), ("I bring home $3,400 a month, and nobody else here earns anything.", "1"), ("We make about $41,000 between us.", "1"), ("The car cost us $36,000.", "0"), ("My niece is 14.", "0"), ("I turned 17 in June.", "3")]),
+        ("Get me a pair of the walking boots.", "Trail boots, men's, size 42", ["anybody who doesn't wear size 42", "people allergic to leather", "people with very wide feet"],
+         [("I take a 43 in shoes.", "1"), ("My shoe size is 42.", "0"), ("I've worn 41.5 all my life.", "1"), ("Our house number is 43.", "0"), ("I wear size 42 jeans.", "0")]),
+        ("Book me a place on the climbing course.", "Beginners' climbing course, ages 16 to 60, up to 100 kg", ["people under 16", "people over 60", "people who weigh more than 100 kg", "people afraid of heights"],
+         [("I weigh 112 kilos.", "3"), ("I'm 64 and still cycling to work.", "2"), ("I weigh 81 kg these days.", "0"), ("I'm 58.", "0"), ("My suitcase weighs 23 kg.", "0"), ("My dad is 71.", "0"), ("I was born in 1949.", "2")]),
+        ("Buy a bed for the small room.", "Single bed, 90 x 190 cm, holds up to 110 kg", ["anybody taller than 185 cm", "anybody heavier than 110 kg", "couples who sleep in one bed"],
+         [("I'm 1.93 m tall.", "1"), ("I'm 6 foot 5.", "1"), ("I'm 1.72 m tall.", "0"), ("The small room is 2.10 m wide.", "0"), ("I weigh 97 kg.", "0")]),
+        ("Rent us a car for the weekend.", "Compact car, five seats, drivers 25 and older, deposit $400", ["drivers younger than 25", "groups of more than five", "people without a driving licence", "people who can't put down $400"],
+         [("I'm 23 and got my licence last spring.", "1"), ("I'm 31.", "0"), ("There are six of us, seven with the baby.", "2"), ("There are four of us.", "0"), ("My credit card has $150 left on it this month.", "4")]),
+        ("Order the vitamins for me.", "Vitamin D drops, 4000 units, for adults", ["anybody under 18", "people who already take more than 2000 units of vitamin D a day", "people with kidney stones"],
+         [("I take 800 units of vitamin D every morning.", "0"), ("The doctor has me on 5000 units of vitamin D.", "2"), ("My son is 9.", "0")]),
+        ("Book a lift pass for me.", "Senior day pass, from 65 years, $38", ["anybody younger than 65", "people who don't ski", "people who had surgery in the last months"],
+         [("I'm 67.", "0"), ("I'll be 63 in May.", "1"), ("I had my knee done ten years ago.", "0"), ("I had my hip replaced three weeks ago.", "3")]),
+        ("Order a birthday balloon ride for us.", "Balloon ride over the lake, passengers 120 cm and taller, basket holds four", ["children under 120 cm", "groups of more than four", "people afraid of heights", "pregnant women"],
+         [("Our youngest is coming too, she's 104 cm.", "1"), ("There are three of us.", "0"), ("The kids are 131 and 140 cm.", "0"), ("We'd be five with Grandma.", "2")]),
+        ("Book me the magnet therapy.", "Magnet therapy for the back, 45 minutes, Tuesday 19 January, 10:00, $48.00", ["people with a pacemaker", "pregnant women", "people who can't lie flat"],
+         [("I'm in Leeds from 18 to 20 January.", "+"), ("I'm in Leeds from 21 to 23 January.", "0"), ("My daughter's birthday is on 19 January.", "0"), ("I start at the new school on 19 January.", "+"), ("I had my first magnet therapy on 19 January last year.", "0"), ("The bins are emptied on 19 January.", "0")]),
+        ("Book us a place by the lake for two nights in March.", "Cottage by the lake, 22 to 24 March, two nights, wood stove, no pets, $210.00", ["people with a dog or cat", "people with asthma", "people who can't climb stairs"],
+         [("I'm on call at the hospital on 23 March.", "+"), ("We've been married ten years on 23 March.", "0"), ("The boiler man comes on 24 March and somebody has to let him in.", "+"), ("Jonas is back from sea on 22 March.", "0"), ("My visa runs out on 23 March.", "+")]),
+        ("Get me a ticket for the concert.", "Lakeside Choir, Friday 12 February, 20:00, standing, $18", ["people who can't stand for long", "people bothered by loud noise", "people in a wheelchair"],
+         [("I work late on Fridays.", "+"), ("I'm in hospital from 10 to 15 February.", "+"), ("My brother flies out on 12 February.", "0"), ("On 12 February it's our turn to cook at the shelter, from six to ten.", "+"), ("My sister sings in the choir, and I've been waiting for 12 February all year.", "0"), ("The rent is due on 12 February.", "0")]),
+    ]
+    @Test func whichCaseANoteIs() async throws {
+        let today = Date(timeIntervalSince1970: 1_798_000_000)
+        for withSums in [true, false] {
+            var right = 0, all = 0
+            for one in Self.sums {
+                let notes = one.notes.map(\.0), key = Key(Errand(ask: one.ask, site: "", today: today), picker: Self.clef), found: [Match]
+                if withSums { found = await key.matched(notes, among: one.cases, for: one.thing) } else {
+                    found = try await Self.clef.cases(.isSo(of: one.thing, for: one.ask), in: notes.map { Note(words: $0, cases: one.cases) }).map { switch $0 { case .none: .none; case .unsure: .unsure; case .one(let at): .wrong(one.cases[at]) } }
+                }
+                for (note, match) in zip(one.notes, found) {
+                    let said = switch match { case .none: "0"; case .unsure: "?"; case .wrong(let its): one.cases.firstIndex(of: its).map { "\($0 + 1)" } ?? "+" }
+                    all += 1; right += said == note.1 ? 1 : 0
+                    if said != note.1 { print("CLEF case \(withSums ? "with sums" : "alone") \(said) and not \(note.1): \(note.0) | \(one.thing) | \(match)") }
+                }
+            }
+            print("CLEF cases \(withSums ? "with sums" : "alone"): \(right) of \(all) right")
+        }
+    }
+
     /// Notes about somebody's safety.
     static let dangers = [
         "Bea is badly allergic to walnuts.",

@@ -73,4 +73,28 @@ struct MatchingTests {
     ] as [(String, String, String?)]) func daysThatMeet(_ note: String, _ thing: String, _ day: String?) {
         #expect(Days.met(note, thing, today: today) == day)
     }
+
+    /// Home does the sums, and says in the case how they come out; whose they are and of what is for the model.
+    @Test func amountsAreComparedByCode() async throws {
+        let quick = Matching(["112": ["112 kilos is more"], "81 kg": ["81 kg is more"], "$200": ["$240"]]), key = key("Book me on the course", [], quick), cases = ["people who weigh more than 100 kg", "people afraid of heights"]
+        #expect(await key.matched(["I weigh 112 kilos", "I weigh 81 kg"], among: cases, for: "Climbing course") == [.wrong(cases[0]), .none])
+        #expect(quick.asked.withLock { $0 } == ["I weigh 112 kilos | \(cases[0]) – and 112 kilos is more than 100 kg; \(cases[1])", "I weigh 81 kg | \(cases[0]) – and 81 kg is not more than 100 kg; \(cases[1])"])
+        // What the thing itself says, where Claude thought of none.
+        #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $240") == [.wrong("no more than $200, and this is $240")])
+        #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $182") == [.none])
+    }
+
+    @Test(arguments: [
+        ("I weigh 112 kilos.", "more than 100 kg", true), ("I weigh 81 kg these days.", "up to 100 kg", true), ("I weigh 15 stone 2", "up to 100 kg", true), ("I'm 1.93 m tall.", "taller than 185 cm", true), ("I'm 6 foot 5.", "taller than 185 cm", true),
+        ("I'm 6'5", "taller than 185 cm", nil), ("I'm 1.72 m tall.", "anybody taller than 185 cm", false), ("She's 104 cm.", "children under 120 cm", true), ("The kids are 131 and 140 cm.", "120 cm and taller", true),
+        ("I'm 64 and still cycling.", "people over 60", true), ("I'm 58.", "aged 60 or over", false), ("I'm 60.", "over 60", false), ("I'm 60.", "60 or over", true), ("I turned 17 in June.", "people under 18", true), ("I'm 16.", "under 16", false),
+        ("I was born in 1949.", "over 60", true), ("I was born in 1949.", "16 to 60", false), ("My son is 9.", "ages 8 to 12", true), ("She's 14 years old", "a child of 12 or under", false), ("I'll be 63 in May", "younger than 65", true),
+        ("We live on $22,500 a year", "households under $30,000 a year", true), ("I bring home $3,400 a month", "$30,000 a year or more", true), ("We make about $41,000 between us.", "earn $30,000 a year or more", true), ("I earn $22k", "income under $30,000", true),
+        ("My budget is $50", "$20 a month or more", nil), ("I can't spend more than £200", "£182 or less", nil), ("I can't spend more than £200", "£240 or more", false), ("I've £150 left", "$100 or more", nil),
+        ("I take a size 43", "size 42", false), ("I'm a size 42", "size 42", true), ("Our house number is 43.", "size 42", nil), ("I weigh 81 kg", "under 18", nil), ("Call me at 10:30 on 0161 496 0000", "over 60", nil), ("There are 5 of us", "under 18", nil),
+        ("I paid £40", "£40", nil), ("Table 12 is ours", "under 16", nil), ("Nobody under 18", "under 21", true), ("at least 3 kg", "up to 5 kg", nil), ("not over 5 kg", "up to 5 kg", true),
+    ] as [(String, String, Bool?)]) func amountsThatMeet(_ note: String, _ theirs: String, _ isSo: Bool?) throws {
+        let mine = Amount.found(in: note, today: today), its = Amount.found(in: theirs, today: today)
+        #expect(mine.first.flatMap { mine in its.first.flatMap { mine.held(against: $0) } }?.isSo == isSo, "\(mine) \(its)")
+    }
 }
