@@ -206,11 +206,12 @@ struct Changed: AsyncParsableCommand {
     @OptionGroup var kinds: Kinds
     @Flag(help: "The local models answer, as in an errand. Without it, a stand-in that's always right.") var local = false
     @Flag(help: "The key gives everything it hides a label.") var labels = false
+    @Flag(help: "With --local: the quick model alone, without the one that reasons.") var quick = false
     @Option(help: "No new errand is begun after so many minutes.") var minutes = 3.0
     @Option(help: "Where they go, one errand a line; what's there is not done again.") var out: String
     @Option(help: "How many are printed.") var show = 30
 
-    struct Done: Codable { var seed: UInt64, shape: Scene.Shape, changes: [Change]?, seconds: Double }
+    struct Done: Codable { var seed: UInt64, shape: Scene.Shape, changes: [Change]?, seconds: Double, tellings: [Scenes.Telling]? }
 
     func run() async throws {
         let trades = try kinds.all(), until = Date.now.addingTimeInterval(minutes * 60), file = URL(filePath: out)
@@ -218,14 +219,18 @@ struct Changed: AsyncParsableCommand {
         let known = Set(done.map(\.seed))
         for seed in kinds.seeds where !known.contains(seed) && Date.now < until {
             let scene = Scene(seed, among: trades), start = Date.now
-            let picker: any Picking = local ? Clef { try KeyAlone.password() } : Knowing(scene.home, scene.asked, on: scene.leaves), careful: (any Picking)? = local ? Inkling { try KeyAlone.password() } : nil
+            let picker: any Picking = local ? Clef { try KeyAlone.password() } : Knowing(scene.home, scene.asked, on: scene.leaves), careful: (any Picking)? = local && !quick ? Inkling { try KeyAlone.password() } : nil
             let seen = await Riddle.seen(scene, Key(scene.asked.errand(of: scene.home), picker: picker, careful: careful, labels: labels, draw: Dice(seed &+ 77)), within: local ? 600 : nil)
-            done.append(Done(seed: seed, shape: scene.shape, changes: seen.map { Change.all(of: scene, told: $0.told, shown: $0.pages) }, seconds: Date.now.timeIntervalSince(start)))
+            done.append(Done(seed: seed, shape: scene.shape, changes: seen.map { Change.all(of: scene, told: $0.told, shown: $0.pages) }, seconds: Date.now.timeIntervalSince(start), tellings: seen.map { Scenes.Telling.all(of: scene, told: $0.told, shown: $0.pages) }))
             try done.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
         }
         let its = done.filter { kinds.seeds.contains($0.seed) }, read = its.filter { $0.changes != nil }, all = read.flatMap { one in one.changes!.map { (one.seed, $0) } }
         print("\(read.count) errands, \(its.count - read.count) given up on, \(read.map(\.seconds).sorted().dropFirst(read.count / 2).first.map { Int($0) } ?? 0) s in the middle")
         print("not private and changed: in \(read.count { !$0.changes!.isEmpty }) errands, where the errand hangs on it in \(read.count { $0.changes!.contains(where: \.isWanted) }); in the ask itself in \(read.count { $0.changes!.contains { $0.place == "the ask" } })")
+        let told = read.compactMap(\.tellings).map { its in its.filter { $0.need == .none && $0.place == "told" } }
+        var kindsTold: [String: Int] = [:]
+        for one in told.joined() { kindsTold[one.about, default: 0] += 1 }
+        print("told at the start though nothing asks for it: in \(told.count { !$0.isEmpty }) of \(told.count) errands; \(kindsTold.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
         for (seed, one) in all.sorted(by: { ($0.1.isWanted ? 0 : 1, $0.1.own.count) < ($1.1.isWanted ? 0 : 1, $1.1.own.count) }).prefix(show) { print("  [\(seed)]\(one.isWanted ? " HANGS ON IT" : "") \(one.lost.prefix(6).joined(separator: " ")) | \(one.own.replacing("\n", with: " / ").prefix(150)) -> \(one.now.replacing("\n", with: " / ").prefix(150))") }
         print("\(kinds.count - its.count) left")
     }

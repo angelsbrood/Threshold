@@ -58,7 +58,11 @@ public struct Back: Sendable {
         var pattern = "^", at = shown.startIndex
         // "a/an" says neither, so home has to look which it was.
         func own(_ text: Substring) -> String { NSRegularExpression.escapedPattern(for: String(text)).replacingOccurrences(of: "a\\/an", with: "an?").replacingOccurrences(of: "a/an", with: "an?").replacingOccurrences(of: "A\\/an", with: "An?").replacingOccurrences(of: "A/an", with: "An?") }
-        for label in labels { pattern += own(shown[at..<label.range.lowerBound]) + "(.+?)"; at = label.range.upperBound }
+        for label in labels {
+            // Before a label the key always writes "a", since "an" would say how what's hidden begins. The way back mends it: Trial's wrongAtSite sees whether it does.
+            let before = shown[at..<label.range.lowerBound], hasArticle = before.contains(/(^|[^\p{L}])[aA] $/)
+            pattern += (hasArticle ? own(before.dropLast()) + "n? " : own(before)) + "(.+?)"; at = label.range.upperBound
+        }
         pattern += own(shown[at...]) + "$"
         guard let reads = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]), let match = reads.firstMatch(in: real, range: NSRange(real.startIndex..., in: real)) else { return nil }
         return labels.enumerated().compactMap { index, label in Range(match.range(at: index + 1), in: real).map { (String(label.1), String(real[$0])) } }

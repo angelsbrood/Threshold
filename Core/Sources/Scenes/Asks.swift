@@ -69,7 +69,7 @@ public final class Knowing: Picking {
     }
 
     /// Whatever may stand for another: the pools' own words of a life and of a family.
-    private static let alike = Set((People.life.flatMap { [$0.word] + $0.near } + People.roles + People.others).map { Aligned.plain($0.hasPrefix("my ") ? String($0.dropFirst(3)) : $0) })
+    private static let alike = Set((People.life.flatMap { [$0.word] + $0.near } + People.roles + People.others + Household.givens).map { Aligned.plain($0.hasPrefix("my ") ? String($0.dropFirst(3)) : $0) })
     /// Who somebody is to somebody, as the pools have it, without "my".
     private static let kin = Set((People.roles + People.others).flatMap { [$0.hasPrefix("my ") ? String($0.dropFirst(3)) : $0, String($0.split(separator: " ").last!)] }.map(Aligned.plain))
     private static func words(_ text: String) -> [String] { Aligned.plain(text).split(separator: " ").map(String.init) }
