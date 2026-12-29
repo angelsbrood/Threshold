@@ -6,30 +6,7 @@ import Testing
 /// The local model on the dev scenarios' own words, where THRESHOLD_CLEF is set: how likely it holds each thing,
 /// against what's true of it. It prints what it was unsure or wrong about; a person reads that and sets the bars.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_CLEF"] != nil), .serialized) struct ClefOnRealWords {
-    static let clef = Clef(key: key), careful = Reasoner()
-
-    /// The local model that reasons, asked just as the errand's `Inkling` does.
-    struct Reasoner: Picking {
-        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-            var request = URLRequest(url: URL(string: "http://127.0.0.1:8000/v1/chat/completions")!, timeoutInterval: 120)
-            request.httpMethod = "POST"
-            for (field, value) in ["Content-Type": "application/json", "Authorization": "Bearer \(try key())", "X-oMLX-Cache-Store": "off"] { request.setValue(value, forHTTPHeaderField: field) }
-            let words = """
-                \(question.context)
-
-                \(things.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "\n"))
-
-                Ask yourself of each numbered line: \(question.each)
-                Answer with the numbers of the lines where it's yes, with commas between them, and nothing else. Answer 0 if there's none.
-                """
-            request.httpBody = try JSONSerialization.data(withJSONObject: ["model": "Inkling-2-Mini-oQ4e-mtp", "max_tokens": 4096, "temperature": 0, "enable_thinking": true, "reasoning_effort": "low", "messages": [["role": "user", "content": words]]] as [String: Any])
-            let object = try JSONSerialization.jsonObject(with: await URLSession.shared.data(for: request).0) as? [String: Any], choice = (object?["choices"] as? [[String: Any]])?.first
-            if ProcessInfo.processInfo.environment["THRESHOLD_TOKENS"] != nil { print("CLEF     \(question.kind) of \(things.count): \((object?["usage"] as? [String: Any])?["completion_tokens"] ?? "?") tokens, \(choice?["finish_reason"] ?? "?")") }
-            let said = ((choice?["message"] as? [String: Any])?["content"] as? String ?? "?").split { $0 == "," || $0.isWhitespace }.map { Int($0) }
-            guard !said.isEmpty, said.allSatisfy({ $0.map { (0...things.count).contains($0) } == true }) else { throw Clef.Failure(description: "no numbers") }
-            return Set(said.compactMap(\.self).filter { $0 > 0 }.map { $0 - 1 })
-        }
-    }
+    static let clef = Clef(key: key)
 
     @Sendable static func key() throws -> String {
         let security = Process(), out = Pipe()
