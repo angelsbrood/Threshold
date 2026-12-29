@@ -36,6 +36,12 @@ struct FieldCheck {
         }.map(\.words)
     }
 
+    /// Whether `text` says a country or a day as it is, the day in any of its ways.
+    static func says(_ text: String, _ real: String) -> Bool {
+        if let (day, month, year) = day(in: real) { return says(text, day, month, year) }
+        return Spelling(real, isWhole: true).isIn(Spelling.readings(of: text))
+    }
+
     /// Every value of an address, a form, JSON or a form in parts; of anything else, all of it.
     static func fields(of text: String) -> [String] {
         func plain(_ words: Substring) -> String { let words = words.replacingOccurrences(of: "+", with: " "); return words.removingPercentEncoding ?? words }

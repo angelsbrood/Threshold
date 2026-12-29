@@ -34,7 +34,7 @@ struct Scripted: Picking {
             case .isLike: isLike
             case .givesAway: clues.contains { things[index].contains($0) }
             case .isNeeded: !needless.contains { things[index].contains($0) }
-            case .isFinal, .isAgainst, .isMissed, .signsIn: false
+            case .isFinal, .isAgainst, .isMissed, .fits, .signsIn: false
             }
         })
     }

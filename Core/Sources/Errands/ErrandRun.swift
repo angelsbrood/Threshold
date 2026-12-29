@@ -117,6 +117,8 @@ public final class ErrandRun {
     /// What the person has answered, in their own words and the page's: the last look reads it beside their notes. And how often they were asked.
     private var answers: [String] = [], questions = 0
     private static let mostQuestions = 3
+    /// The lists home has answered, each with the name Claude gave for it: which answer it is, Claude doesn't see.
+    private var filled: [[String]: String] = [:]
 
     /// `site` is its address as the person sees it on the sheet. Without a `judge` the person is asked before every press that sends something.
     public init(_ errand: Errand, site: String, mask: any Masking, page: any SitePage, claude: any Doing, person: any Approving, judge: (any Judging)? = nil, record: Record, own: Own = Own(),
@@ -136,7 +138,7 @@ public final class ErrandRun {
     /// The first request, as it would go. Nothing is asked.
     public func firstAsking() async throws -> Asking {
         let real = try await signedIn(), told = try await told(at: real), shown = try await shown(real)
-        return Asking(instructions: Talk.instructions, words: Talk.words(errand: told, today: today, soFar: [], page: shown))
+        return Asking(instructions: Talk.instructions(fills: mask is any Filling), words: Talk.words(errand: told, today: today, soFar: [], page: shown))
     }
 
     public func run() async throws -> Ending {
@@ -156,8 +158,15 @@ public final class ErrandRun {
 
     /// What Claude sees of a page: without the boxes that are Threshold's, without what it entered in them, and through the mask.
     private func shown(_ page: Page, isDecoy: Bool = false) async throws -> Page {
-        let page = own.hidden(in: OwnSteps.without(page), codes: codes, told: errand.details.values)
-        return if isDecoy, let mask = mask as? any DecoyMasking { try await mask.decoy(page) } else { try await mask.shown(page) }
+        var page = own.hidden(in: OwnSteps.without(page), codes: codes, told: errand.details.values), lists: [Int: String] = [:]
+        for index in page.lines.indices where !filled.isEmpty && page.lines[index].kind == .choice {
+            guard let name = filled[page.list(of: page.lines[index]).asList] else { continue }
+            lists[page.lines[index].place] = name
+            page.lines[index].isOn = nil
+        }
+        var shown = if isDecoy, let mask = mask as? any DecoyMasking { try await mask.decoy(page) } else { try await mask.shown(page) }
+        for index in shown.lines.indices { if let name = lists[shown.lines[index].place] { shown.lines[index].question = (shown.lines[index].question ?? "Answers") + Talk.filledIn(name) } }
+        return shown
     }
 
     /// The errand as Claude is told it. The key sees the first page before that, so that what it makes up for a fact is something the site has.
@@ -177,7 +186,8 @@ public final class ErrandRun {
             defer { finals.cancel() }
             let shown = try await record.timing("mask") { try await shown(its ?? real, isDecoy: its != nil) }
             try record.page(real, shown: shown, decoy: its, turn: turn)
-            var asking = Asking(instructions: Talk.instructions, words: Talk.words(errand: told!, today: today, soFar: soFar, page: shown))
+            if let mask = mask as? any Filling { try record.tellings(mask.tellings()) }
+            var asking = Asking(instructions: Talk.instructions(fills: mask is any Filling), words: Talk.words(errand: told!, today: today, soFar: soFar, page: shown))
             if let place = lookAt {
                 asking.words += "\n\n" + Talk.picture
                 asking.picture = try await record.timing("page") { try await (decoy ?? page).picture(of: shown, around: place) }
@@ -242,6 +252,13 @@ public final class ErrandRun {
                     isFresh = true
                 }
                 try await both(.press(place: place), .press(place: line.place), mayLeave: asked(about: own, on: real, finals))
+            case (.choose, .choice) where mask is any Filling && Named.isOne(step.words):
+                let list = real.list(of: own)
+                guard let pick = try await answer(step.words!, for: line, in: list) else { return Talk.noSuchAnswer }
+                let there = decoy == nil ? pick : try await decoy?.read().lines.first { $0.kind == .choice && $0.question == pick.question && $0.words == pick.words }
+                guard let there else { throw Parted() }
+                filled[list.asList] = step.words!.trimmingCharacters(in: .whitespaces)
+                try await both(.choose(place: pick.place), .choose(place: there.place), mayLeave: asked(about: pick, on: real))
             // Pressing an answer or a tick box can only mean choosing it.
             case (.choose, .tick), (.choose, .choice), (.press, .tick), (.press, .choice): try await both(.choose(place: place), .choose(place: line.place), mayLeave: asked(about: own, on: real))
             case (.write, .box):
@@ -261,6 +278,14 @@ public final class ErrandRun {
             for words in against { guard let its = try? await mask.told(words) else { throw held }; reasons.append(its) }
             return Talk.against(reasons)
         }
+    }
+
+    /// The answer of a list that's right by what's kept at home: the one that says just that, or else the one home's judge is sure of.
+    private func answer(_ name: String, for line: Line, in list: [Line]) async throws -> Line? {
+        let kept = try await mask.real(name, for: line), same = list.filter { Spelling.folded($0.words) == Spelling.folded(kept) }
+        if same.count == 1 { return same[0] }
+        guard mask.madeUp(in: kept).isEmpty, let judge else { return nil }
+        return await record.timing("home") { try? await judge.answer(kept, called: name, to: line.question ?? "", among: list.map(\.said)) }.map { list[$0] }
     }
 
     /// Whether what a deed sends may leave: at once where it can be undone, and otherwise after the person's yes. That holds for all of the

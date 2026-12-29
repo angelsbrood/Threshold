@@ -86,7 +86,7 @@ public final class Knowing: Picking {
         case .guards: return safe.contains(plain)
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
-        case .harms, .isAgainst, .isMissed, .isFinal, .signsIn: return false
+        case .harms, .isAgainst, .isMissed, .fits, .isFinal, .signsIn: return false
         }
     }
 }

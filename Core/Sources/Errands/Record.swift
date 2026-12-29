@@ -42,6 +42,9 @@ public final class Record {
 
     public func secrets(_ secrets: Secrets) throws { try write(secrets, "secrets.json") }
 
+    /// What Claude was told as it is. Every record of a mask that keeps the details home has it, an empty one too.
+    func tellings(_ tellings: [Telling]) throws { try write(tellings, "tellings.json") }
+
     /// A request on its way to the site, as the gate saw it.
     public func sent(_ line: Data) {
         let url = folder.appending(path: "sent.jsonl")

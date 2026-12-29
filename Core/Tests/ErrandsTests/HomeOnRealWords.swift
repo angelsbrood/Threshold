@@ -106,6 +106,28 @@ import Testing
         print("HOME left out: \(pages) pages, \(wrong) with something left out, \(missed) missed; \(extra) too many, \(held) right pages held up; \(silent) without an answer; \(Int(Date.now.timeIntervalSince(start))) s")
     }
 
+    /// Lists as sites have them, and what's kept at home. "": none of the answers is right.
+    static let lists: [(name: String, kept: String, question: String, answers: [String], right: String)] = {
+        let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], days = (1...31).map(String.init)
+        let lands = ["Afghanistan", "Austria", "Belgium", "Canada", "France", "Georgia", "Germany", "Great Britain", "Ireland", "Netherlands", "New Zealand", "Poland", "Portugal", "Spain", "Ukraine", "United Arab Emirates", "United States of America"]
+        return [("birthday", "9 May 1984", "Day", days, "9"), ("birthday", "9 May 1984", "Month", months, "May"), ("birthday", "9 May 1984", "Year", (1930...2012).map(String.init), "1984"),
+                ("birthday", "11 October 1957", "Day of birth", days.map { $0.count == 1 ? "0" + $0 : $0 }, "11"), ("birthday", "11 October 1957", "MM", (1...12).map { $0 < 10 ? "0\($0)" : "\($0)" }, "10"), ("birthday", "11 October 1957", "Month", months.map { String($0.prefix(3)) }, "Oct"),
+                ("birthday", "2 March 2001", "Your age", ["Under 18", "18 to 24", "25 to 34", "35 to 49", "50 to 64", "65 or over"], "25 to 34"), ("country", "United Kingdom", "Country", lands, "Great Britain"), ("country", "United States", "Where do you live?", lands, "United States of America"),
+                ("country", "Portugal", "Country of residence", lands, "Portugal"), ("country", "Sweden", "Country", lands, ""), ("country", "Germany", "Delivery region", ["UK and Ireland", "European Union", "North America", "Rest of the world"], "European Union"),
+                ("title", "Ms", "Title", ["Mr", "Mrs", "Miss", "Ms", "Mx", "Dr"], "Ms"), ("title", "Dr", "Salutation", ["Mr", "Mrs", "Ms", "Doctor", "Professor"], "Doctor"), ("phone", "+44 7700 900782", "Country code", ["+1", "+31", "+33", "+44", "+49", "+351"], "+44"),
+                ("state or region", "Oregon", "State", ["AZ", "CA", "NY", "OH", "OK", "OR", "WA"], "OR"), ("postcode", "SK9 4QT", "Nearest branch", ["Leeds", "Exeter", "Dover"], "")]
+    }()
+
+    @Test func whichAnswerFits() async throws {
+        let judge = HomeJudge(Self.clef, careful: Self.clef), start = Date.now
+        var right = 0, wrong = 0, none = 0
+        for one in Self.lists {
+            let pick = try await judge.answer(one.kept, called: "[\(one.name)]", to: one.question, among: one.answers).map { one.answers[$0] } ?? ""
+            if pick == one.right { right += 1 } else { if pick.isEmpty { none += 1 } else { wrong += 1 }; print("HOME fits \(pick.isEmpty ? "NONE" : "WRONG \(pick)") for \(one.question) | \(one.kept) | \(one.right.isEmpty ? "none" : one.right)") }
+        }
+        print("HOME fits: \(Self.lists.count) lists, \(right) right, \(none) left open, \(wrong) wrong; \(Int(Date.now.timeIntervalSince(start))) s")
+    }
+
     private static func number(_ name: String) -> Int? { ProcessInfo.processInfo.environment[name].flatMap(Int.init) }
 
     /// The demo sites' own pages: only the last page's button can't be undone. Its words are in the site's file.

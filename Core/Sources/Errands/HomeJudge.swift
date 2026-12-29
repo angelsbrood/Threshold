@@ -15,6 +15,8 @@ public protocol Judging: Sendable {
     func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int>
     /// The places on `page` that should say what `note` says and don't.
     func places(for note: String, on page: Page) async throws -> Set<Int>
+    /// Which of a list's `answers` to `question` is the right one for the person, by what's kept of them at home; nil where that isn't plain.
+    func answer(_ kept: String, called name: String, to question: String, among answers: [String]) async throws -> Int?
     /// Whether `box`, the only one on `page` and not marked for what it's for, asks who is signing in. Where it can't say, Claude sees the page.
     func signsIn(_ box: Line, on page: Page) async throws -> Bool
 }
@@ -22,6 +24,7 @@ public protocol Judging: Sendable {
 extension Judging {
     public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
     public func places(for note: String, on page: Page) async throws -> Set<Int> { [] }
+    public func answer(_ kept: String, called name: String, to question: String, among answers: [String]) async throws -> Int? { nil }
 }
 
 /// The judge as the local models, which only pick by number: a quick one for every page, and one that reasons for the last look.
@@ -45,7 +48,16 @@ public struct HomeJudge: Judging {
         return fields.isEmpty ? [] : Set(try await careful.picks(Self.belongs(note), from: fields.map(\.words)).filter(fields.indices.contains).map { fields[$0].place })
     }
 
+    public func answer(_ kept: String, called name: String, to question: String, among answers: [String]) async throws -> Int? {
+        let picks = try await picker.picks(Self.fits(kept, called: name, to: question), from: answers)
+        return picks.count == 1 ? picks.first.flatMap { answers.indices.contains($0) ? $0 : nil } : nil
+    }
+
     public func signsIn(_ box: Line, on page: Page) async throws -> Bool { try await !picker.picks(Self.signsIn(on: page), from: [box.said]).isEmpty }
+
+    static func fits(_ kept: String, called name: String, to question: String) -> Question {
+        Question(kind: .fits, context: "Somebody fills in a form for a person. The person's \(name.trimmingCharacters(in: ["[", "]", " "])): \(kept)\nThe form has a list called \"\(question)\". These are its answers:", each: "Is this the one to choose for them?", least: 0.5)
+    }
 
     static func signsIn(on page: Page) -> Question {
         Question(kind: .signsIn, context: "Somebody has an account at this website, and comes to this page of it:\n\(Talk.words(of: page))", each: "Is this box the first step of signing in to an account they already have?", least: 0.5)
