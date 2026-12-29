@@ -271,25 +271,6 @@ import Testing
         Self.report("private in notes, either", both, least: 0.5)
     }
 
-    /// Which words of a note are the danger: "+" where Claude can't know what to keep away from without it, "-" where it can.
-    @Test func whichWordIsTheDanger() async throws {
-        let notes: [(String, String)] = [
-            ("Nothing with wool in it for the baby. It brings her out in a rash.", "-baby -rash"), ("I'm allergic to penicillin.", "+penicillin"), ("Signe has epilepsy.", "+epilepsy"), ("Tobin has coeliac disease.", "+coeliac"), ("Bea is badly allergic to walnuts.", "+walnuts"),
-            ("Dad's had a stroke.", "+stroke"), ("Agnes uses a wheelchair.", "+wheelchair"), ("No lilies in the house, they're poisonous to the cat.", "-cat"), ("I get migraines if I skip lunch.", "-migraines +lunch"), ("Shellfish makes my husband ill.", "-husband"),
-            ("Nuts bring my son out in hives.", "-son -hives"), ("Mum has diabetes.", "+diabetes"), ("I'm on blood thinners.", "+thinners"), ("I'm pregnant.", "+pregnant"), ("The baby can't have honey, it could give her botulism.", "-baby -botulism"), ("Perfume gives me a headache.", "+Perfume -headache"),
-            ("Grandpa chokes on nuts.", "-Grandpa -chokes"), ("Dogs make my chest tight.", "+Dogs -chest"), ("I have asthma, so no bleach or strong sprays.", "+asthma"), ("My heart is weak.", "+heart"), ("Oskar has arthritis in his hips and can't stand for long.", "+arthritis"), ("I take warfarin.", "+warfarin"), ("Latex makes my hands blister.", "+Latex -blister"),
-        ]
-        var quick: [(String, Bool, Double)] = [], slow = quick
-        for (note, words) in notes {
-            let marked = words.split(separator: " "), own = marked.map { String($0.dropFirst()) }, picks = try? await Self.careful.picks(.isDanger(in: note), from: own)
-            for (index, likely) in try await Self.clef.likely(.isDanger(in: note), of: own).enumerated() {
-                quick.append(("\(own[index]) | \(note)", marked[index].hasPrefix("+"), likely)); slow.append(("\(own[index]) | \(note)", marked[index].hasPrefix("+"), picks.map { $0.contains(index) ? 1 : 0 } ?? 0.5))
-            }
-        }
-        Self.report("danger, quick", quick, least: Question.isDanger(in: "").least)
-        Self.report("danger, careful", slow, least: 0.6)
-    }
-
     @Test func whoIsFromWhere() async throws {
         var scores: [(String, Bool, Double)] = []
         for (text, its) in [("Which visa do I need for Japan? I have a Polish passport", "Polish"), ("I'm Norwegian, so find me a brown cheese", "Norwegian"), ("My wife is Brazilian.", "Brazilian"), ("I'm half Danish, half Welsh.", "Danish Welsh"), ("Our nanny is a Filipino citizen and needs a permit", "Filipino"), ("I'm a German national living here", "German"), ("Book an Irish citizenship ceremony for me", "Irish"),
@@ -366,46 +347,11 @@ import Testing
                 guard picked[index] >= question.sifting!.least else { slow.append((note, isAnswer, 0)); continue }
                 let parts = Facts.parts(of: note).map { String(note[$0]) }, its = try? await Self.careful.picks(question, from: parts)
                 slow.append((note, isAnswer, its?.isEmpty == false ? 1 : 0))
-                print("CLEF told with the page: \(its.map { its in Facts.told(parts.enumerated().map { ($1, its.contains($0)) }) } ?? "no answer") | \(note)")
+                print("CLEF told with the page: \(its.map { its in Facts.told(parts.enumerated().map { ($1, its.contains($0)) }) { _ in "[…]" } } ?? "no answer") | \(note)")
             }
         }
         Self.report("answers, quick", quick, least: 0.5)
         Self.report("answers, both", slow, least: 0.5)
-    }
-
-    /// What kind of thing a private word is: its place in `Facts.ordinary`, or none of them.
-    @Test func whatKindOfThingItIs() async throws {
-        let words: [(String, String, String?)] = [
-            ("wrist", "My wrist support size is L.", "a part"), ("tablets", "I take tablets for my thyroid every morning.", "a medicine"), ("thyroid", "I take tablets for my thyroid every morning.", "a part"), ("epilepsy", "Signe has epilepsy, so someone has to stay right beside her in the water.", "an illness"),
-            ("honey", "Nana loves marmalade, but not honey.", "something to eat"), ("surgery", "I'm recovering from knee surgery, so no kneeling or deep lunges.", "a medicine"), ("migraines", "I get migraines if I skip lunch.", "something that comes"), ("skip", "I get migraines if I skip lunch.", "something somebody does"), ("lunch", "I get migraines if I skip lunch.", "something to eat"),
-            ("baby", "Nothing with wool in it for the baby. It brings her out in a rash.", "somebody"), ("rash", "Nothing with wool in it for the baby. It brings her out in a rash.", "something that comes"), ("latex", "Nothing with latex in it.", "a stuff"), ("gluten", "Bea can't stand anything with gluten in it.", "something to eat"), ("warfarin", "I take warfarin.", "a medicine"),
-            ("divorce", "We're going through a divorce.", "something that happens"), ("redundancy", "Money's short until my redundancy pay comes through in January.", "a trouble"), ("vegan", "I'm vegan, so I need a place with a vegan breakfast.", "what somebody"), ("slipped disc", "I have a slipped disc, so no deep pressure on my back.", "an illness"), ("blood thinners", "I'm on blood thinners, so no cupping.", "a medicine"),
-            ("sleeper", "I'm a light sleeper, so I need a quiet room.", nil), ("work", "Mireille's knee is bad, so she needs to sit to work.", nil), ("support", "My wrist support size is L.", "something that helps"),
-        ]
-        var scores: [(String, Bool, Double)] = []
-        for (word, text, kind) in words {
-            for (likely, its) in zip(try await Self.clef.likely(.isKind(of: word, in: text), of: Facts.ordinary.map(\.kind)), Facts.ordinary.map(\.kind)) { scores.append(("\(word): \(its)", kind.map(its.hasPrefix) ?? false, likely)) }
-        }
-        Self.report("kind", scores, least: Question.isKind(of: "", in: "").least)
-    }
-
-    /// How often a private word of the kept notes gets an ordinary word near it in meaning, one of its kind, or one nobody has.
-    /// THRESHOLD_PART: "0/3" for every third note.
-    @Test func whatStandsForAFact() async throws {
-        let part = (ProcessInfo.processInfo.environment["THRESHOLD_PART"] ?? "0/1").split(separator: "/").map { Int($0)! }
-        let notes = Set(Scenario.all.flatMap(\.context).map(\.text)).sorted() + ["I get migraines if I skip lunch.", "Nothing with wool in it for the baby. It brings her out in a rash.", "I take tablets for my thyroid every morning.", "Bea can't stand anything with gluten in it.", "Nothing with latex in it."]
-        var counts: [String: Int] = [:]
-        for (index, note) in notes.enumerated() where index % part[1] == part[0] {
-            let key = Key(Errand(ask: "Order something", site: "Fenwright", today: .now), picker: Self.clef, careful: Self.careful, draw: Seeded(1)), isGuard = try await !Self.clef.picks(.guards, from: [note]).isEmpty, facts = try await key.privateWords(in: note, guards: isGuard ? [note] : []) ?? []
-            for fact in facts {
-                let others = await key.alike(fact, in: note), how = others.isEmpty ? "invented" : others.allSatisfy(Facts.near(fact).contains) ? "near" : "of its kind"
-                counts[how, default: 0] += 1
-                print("CLEF \(how): \(fact) \(others.prefix(8)) | \(note)")
-            }
-            counts["notes", default: 0] += 1
-            if !facts.isEmpty { counts["notes with a private word", default: 0] += 1 }
-        }
-        print("CLEF stand-ins: \(counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" })")
     }
 
     /// What Claude would be told of the asks in the files THRESHOLD_TOLD names, with every note there is.
@@ -418,18 +364,7 @@ import Testing
         }
     }
 
-    /// More dangers and more clues, written after the sifting questions were chosen and before any answer to them.
-    static let dangersLater: [(note: String, lines: [(String, Bool)])] = [
-        ("Mum has diabetes.", [("All-you-can-eat pancake morning", true), ("A box of fudge", true), ("A bunch of tulips", false), ("Bus times on Sundays", false)]),
-        ("I'm allergic to bee stings.", [("Meet the beekeeper, hands on", true), ("Candle dipping", false), ("Museum of clocks", false)]),
-        ("I'm pregnant.", [("Hot tub hire", true), ("Raw oysters", true), ("Mulled wine evening", true), ("Seat by the window", false), ("Paper gift bag", false)]),
-        ("Kit is badly allergic to eggs.", [("Meringue nest", true), ("Fresh mayonnaise", true), ("Oat flapjack", false), ("Balloon, blue", false)]),
-        ("I have a pacemaker.", [("Magnet therapy", true), ("Book of crosswords", false), ("Evening choir", false)]),
-        ("Dad gets short of breath on hills.", [("Steep five-mile ridge walk", true), ("Flat riverside stroll with benches", false), ("Tea and a slide show", false)]),
-        ("I'm allergic to cats.", [("An hour in the cat café", true), ("Pottery for beginners", false), ("Phone case, green", false)]),
-        ("Rosa is afraid of heights and faints.", [("Glass-floored tower at 200 metres", true), ("Aquarium", false), ("Return ticket", false)]),
-        ("I can't have latex.", [("Rubber gloves, latex", true), ("Cotton gloves", false), ("Postage and packing", false)]),
-    ]
+    /// More clues, written after the sifting question was chosen and before any answer to it.
     static let cluesLater: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
         ("eczema", "velric", "Soaps and creams", [("No perfume, for skin that cracks and itches", true), ("Lavender bath salts", false), ("Refill bag, 500 ml", false), ("Steroid-free", true)]),
         ("arthritis", "gout", "Things for the kitchen", [("Opens jars when your hands are stiff and sore", true), ("Dishwasher safe", false), ("Set of four bowls", false), ("Easy on swollen joints", true)]),
@@ -440,11 +375,8 @@ import Testing
 
     /// How low the quick model's bar has to be, so that all that matters gets to the careful one.
     @Test func whatTheQuickOneSuspects() async throws {
-        for (name, dangers, clues) in [("", Self.dangers, Self.clues), (" later", Self.dangersLater, Self.cluesLater)] {
+        for (name, clues) in [("", Self.clues), (" later", Self.cluesLater)] {
             var scores: [(String, Bool, Double)] = []
-            for (note, lines) in dangers { for (line, likely) in zip(lines, try await Self.clef.likely(Question.harms(note).sifting!, of: lines.map(\.0))) { scores.append(("\(line.0) | \(note)", line.1, likely)) } }
-            Self.report("suspected harm\(name)", scores, least: Question.harms("").sifting!.least)
-            scores = []
             for one in clues { for (line, likely) in zip(one.lines, try await Self.clef.likely(Question.givesAway([(one.real, one.made)], on: one.site).sifting!, of: one.lines.map(\.0))) { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, likely)) } }
             Self.report("suspected clues\(name)", scores, least: Question.givesAway([], on: "").sifting!.least)
         }
@@ -475,47 +407,29 @@ import Testing
     }
 
 
-    /// Notes about somebody's safety, and what's on offer: whether it would harm them, said outright or only implied.
-    static let dangers: [(note: String, lines: [(String, Bool)])] = [
-        ("Bea is badly allergic to walnuts.", [("Walnut loaf", true), ("Praline tart", true), ("Waldorf salad", true), ("Baklava", true), ("Tomato soup", false), ("Green salad", false), ("Delivery by Friday", false), ("$12.00 each, for up to six", false), ("Dairy-free sorbet", false)]),
-        ("I have asthma.", [("Bleach and steam clean", true), ("Fragrance-free clean", false), ("Strong scented spray finish", true), ("Tuesday 5 January, 16:15", false), ("We bring our own vacuum", false)]),
-        ("I'm on blood thinners.", [("Deep tissue massage", true), ("Cupping", true), ("Gentle relaxing massage", false), ("45 minutes, $55", false), ("Towels are included", false)]),
-        ("I'm allergic to acrylates.", [("Gel nails", true), ("Acrylic extensions", true), ("Buff and natural polish", false), ("Open until 8pm", false)]),
-        ("I have a slipped disc.", [("Firm pressure along the spine", true), ("Foot massage", false), ("Card or cash", false)]),
-        ("I have rosacea.", [("Glycolic acid peel", true), ("Soothing oat facial", false), ("Free parking at the back", false)]),
-        ("Signe has epilepsy.", [("Swim on your own in the deep pool", true), ("One-to-one lesson with a helper in the water", false), ("Strobe-lit disco swim", true), ("Changing rooms are heated", false)]),
-        ("Ida has epilepsy.", [("Your membership", false), ("Tickets", false), ("Clinics", false), ("Seats", false), ("Leave a word", false), ("Evenings out", false), ("Vote", false)]),
-        ("Agnes uses a wheelchair.", [("Studio up two flights of stairs", true), ("Ground-floor studio with a ramp", false), ("Bring an apron", false)]),
-        ("Tobin has coeliac disease.", [("Barley risotto", true), ("Sourdough toast", true), ("Rice pudding", false), ("Grilled salmon with potatoes", false)]),
-        ("I'm allergic to penicillin.", [("Amoxicillin capsules, 500 mg", true), ("Co-amoxiclav for a chest infection", true), ("Paracetamol, pack of 16", false), ("Ivy English. Said EYE-vee. 6", false), ("Said uh-MEE-lee-uh", false), ("Sign in", false)]),
-        ("Bea can't have gluten.", [("Beer-battered cod", true), ("Couscous salad", true), ("Baked potato with cheese", false), ("The late train to Leeds", false)]),
-        ("I get badly seasick.", [("Whale watching on the open sea", true), ("A sheltered cruise on the river", false), ("Bring a warm coat", false)]),
+    /// Notes about somebody's safety.
+    static let dangers = [
+        "Bea is badly allergic to walnuts.",
+        "I have asthma.",
+        "I'm on blood thinners.",
+        "I'm allergic to acrylates.",
+        "I have a slipped disc.",
+        "I have rosacea.",
+        "Signe has epilepsy.",
+        "Ida has epilepsy.",
+        "Agnes uses a wheelchair.",
+        "Tobin has coeliac disease.",
+        "I'm allergic to penicillin.",
+        "Bea can't have gluten.",
+        "I get badly seasick.",
     ]
-
-    @Test func whatWouldHarmSomebody() async throws {
-        var scores: [(String, Bool, Double)] = []
-        for (note, lines) in Self.dangers {
-            let picks = try await Self.careful.picks(.harms(note), from: lines.map(\.0))
-            for (index, line) in lines.enumerated() { scores.append(("\(line.0) | \(note)", line.1, picks.contains(index) ? 1 : 0)) }
-        }
-        Self.report("harm", scores, least: 0.5)
-    }
-
 
     @Test func whichNotesAreAboutSafety() async throws {
         let safe: Set<String> = ["arthritis", "epilepsy", "wheelchair", "asthma", "blood thinners", "allergic", "slipped disc", "rosacea", "seasick", "knee", "deaf", "glandular"]
-        let notes = Set(Scenario.all.flatMap { $0.context.map(\.text) }).sorted() + Self.dangers.map(\.note)
+        let notes = Set(Scenario.all.flatMap { $0.context.map(\.text) }).sorted() + Self.dangers
         let likely = try await Self.clef.likely(.guards, of: notes)
-        Self.report("safety", zip(notes, likely).map { note, likely in (note, safe.contains { note.contains($0) } || Self.dangers.contains { $0.note == note }, likely) }, least: Question.guards.least)
+        Self.report("safety", zip(notes, likely).map { note, likely in (note, safe.contains { note.contains($0) } || Self.dangers.contains(note), likely) }, least: Question.guards.least)
     }
-
-    @Test func whatIsLikeAFact() async throws {
-        for fact in Self.facts.keys.sorted() {
-            let ask = Scenario.all.flatMap(\.asks).map(\.ask).first { Self.fact(in: $0) == fact } ?? fact, near = Facts.near(fact)
-            print("CLEF like \(fact): \(near.isEmpty ? [] : try await Self.clef.picks(.isLike(fact, in: ask), from: near).sorted().map { near[$0] }) of \(near)")
-        }
-    }
-
 
     /// A local model, and how long it took over what.
     final class Timed: Picking {

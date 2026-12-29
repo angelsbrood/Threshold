@@ -2,32 +2,6 @@ import Foundation
 
 /// Something on its way to the site, a URL, a form's body or JSON, read in every way it may be written.
 struct Sent {
-    /// A reading's letters and digits, small and without accents, with nothing between them, and where a word begins.
-    private struct Reading: Hashable {
-        var bytes: [UInt8] = [], begins: [Bool] = []
-
-        init(_ text: String) {
-            var isNew = true
-            for scalar in text.folded.unicodeScalars {
-                guard CharacterSet.alphanumerics.contains(scalar) else { isNew = true; continue }
-                for byte in String(scalar).utf8 { bytes.append(byte); begins.append(isNew); isNew = false }
-            }
-        }
-
-        /// Whether `made` stands in it: within a word, or over several from the first's beginning to the last's end,
-        /// "Het-tie". "Siobhan sent" doesn't hold a Hansen.
-        func holds(_ made: [UInt8]) -> Bool {
-            guard !made.isEmpty, bytes.count >= made.count else { return false }
-            return (0...(bytes.count - made.count)).contains { at in
-                let end = at + made.count
-                guard bytes[at] == made[0], made.indices.allSatisfy({ bytes[at + $0] == made[$0] }) else { return false }
-                return !begins[(at + 1)..<end].contains(true) || begins[at] && (end == bytes.count || begins[end])
-            }
-        }
-    }
-    private var readings: Set<Reading> = []
-    /// Every word of every reading.
-    private var words: Set<String> = []
     private var texts: Set<String> = []
 
     init(_ sent: String) {
@@ -38,8 +12,6 @@ struct Sent {
             open = next.filter { !seen.contains($0) }
         }
         texts = seen.union(open)
-        words = Set(texts.flatMap { $0.words.map(\.folded) })
-        readings = Set(texts.map(Reading.init))
     }
 
     /// Which of `names` were left over in it, "[email]", which "user[email]=" isn't: there it's how a site calls a box.
@@ -49,17 +21,6 @@ struct Sent {
         return names.filter { name in left.contains { $0 == name || $0.hasPrefix(name + " as ") } }
     }
     private static let bracket = Pattern(#"(?<![\p{L}\p{N}_\]])\[([^\[\]\n]{2,120})\]"#)
-
-    /// Which of `made` are words of it, by themselves or one after the other.
-    func says(_ made: [String]) -> [String] { made.filter { words.isSuperset(of: Table.key($0)) } }
-
-    /// Which of `made` stand in it, within other words too.
-    func holds(_ made: [String]) -> [String] {
-        made.filter { made in
-            let made = Reading(made).bytes
-            return readings.contains { $0.holds(made) }
-        }
-    }
 
     /// "%48" read as what it stands for, and "%zz" left alone.
     private static func percent(_ text: String) -> String {

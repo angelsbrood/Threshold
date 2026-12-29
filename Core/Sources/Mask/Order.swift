@@ -1,11 +1,10 @@
 import Foundation
 
-/// A list that stood in alphabetical order stands so again once its words are swapped: one that's out of
-/// order would say which word isn't its own, and all of them out of order would say how the real ones begin.
+/// A list that stood in alphabetical order stands in the order of its labels instead: as it stood it would say how the real words begin.
 enum Order {
-    /// `shown`, the lines of `real` one for one with their words swapped, in an order that tells nothing.
+    /// `shown`, the lines of `real` one for one with their labels, in an order that tells nothing.
     static func mended(_ shown: [Line], of real: [Line]) -> [Line] {
-        // "H" above the names that begin with it: in the made-up ones' order it can't stand there.
+        // "H" above the names that begin with it: in the labels' order it can't stand there.
         let kept = real.indices.filter { !isLetter(real, $0) }
         let real = kept.map { real[$0] }, shown = kept.map { shown[$0] }
         var lines = shown, done = 0
@@ -40,7 +39,7 @@ enum Order {
         return runs
     }
 
-    /// Rows of plain text that each begin with a word that was swapped: a list of people. Any other text stays where it is, a
+    /// Rows of plain text that each begin with a label: a list of people. Any other text stays where it is, a
     /// label over what it's the label of.
     private static func rows(of real: [Line], as shown: [Line]? = nil) -> [[Range<Int>]] {
         var rows: [[Range<Int>]] = []

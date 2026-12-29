@@ -64,8 +64,6 @@ public protocol DecoyMasking: Masking {
     func decoy(_ page: Page) async throws -> Page
 }
 
-extension Key: DecoyMasking {}
-
 /// A mask that says itself whether a page asks for one of the person's notes, and whether that may be told.
 public protocol Reminding: Masking {
     /// Nil where by the key's own judgement nothing on `page`, the real one, or on those before it asks for `note`.

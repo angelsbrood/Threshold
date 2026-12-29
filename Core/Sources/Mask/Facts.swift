@@ -1,21 +1,18 @@
 import Foundation
 import NaturalLanguage
 
-/// Words for one's own people and titles. They're of closed sets in the language, so code knows them, and
-/// a whole set is moved round at once: "my sister" is "my aunt" and "my aunt" is "my cousin", all through.
+/// Words for one's own people and titles. They're of closed sets in the language, so code knows them. One of a set in the key brings
+/// the others in, so that none of them stands open beside a label.
 enum Kin {
     static let titles = ["Mr", "Mrs", "Ms", "Miss"]
-    /// "She" and "his" stand around them, so a woman is exchanged with a woman and a man with a man.
     static let sets: [[String]] = [
         titles, ["mum", "gran", "nan", "mom", "grandma", "mummy"], ["dad", "grandad", "grandpa", "daddy", "papa"], ["mother", "grandmother", "stepmother"], ["father", "grandfather", "stepfather"],
         ["sister", "aunt", "niece"], ["brother", "uncle", "nephew"], ["cousin", "sibling", "godparent"], ["son", "grandson", "stepson"], ["daughter", "granddaughter", "stepdaughter"],
         ["wife", "girlfriend", "fiancée"], ["husband", "boyfriend", "fiancé"], ["ex-wife", "ex-girlfriend"], ["ex-husband", "ex-boyfriend"],
     ]
-    /// What stands for whoever else somebody is to them.
-    static let others = ["neighbour", "friend", "colleague", "lodger", "tutor", "partner", "carer", "classmate"]
 }
 
-/// Other facts, and what's exchanged for each.
+/// Other facts.
 enum Facts {
     /// The words of a text that may say something of a person: its nouns, adjectives and verbs, without what
     /// has its own entry already.
@@ -74,29 +71,17 @@ enum Facts {
         return Tagger.read(text, [.lexicalClass]) { $0.tag(at: text.index(text.startIndex, offsetBy: lead.count), unit: .word, scheme: .lexicalClass).0 } == .verb
     }
 
-    /// A text of such parts, with those that aren't told covered, each run of them once: "I need Thursday evening free ▇▇▇."
-    /// `label`: gives such a run a label of its own, and then what joins it to the rest stands, "because [private 1]".
-    static func told(_ parts: [(text: String, isTold: Bool)], label: ((String) -> String)? = nil) -> String {
-        guard parts.contains(where: \.isTold) else { return covered }
-        var text = ""
-        if let label {
-            var run = ""
-            for (index, part) in parts.enumerated() {
-                if part.isTold { text += part.text; continue }
-                run += part.text
-                guard index + 1 == parts.count || parts[index + 1].isTold else { continue }
-                let words = run.words, first = words.first { !opens.contains($0.folded) } ?? words.first, last = words.last
-                if let first, let last { text += run[..<first.range.lowerBound] + label(String(run[first.range.lowerBound..<last.range.upperBound])) + run[last.range.upperBound...] } else { text += run }
-                run = ""
-            }
-            return text
-        }
+    /// A text of such parts, with a label of its own for each run of those that aren't told. What joins it to the rest stands: "because
+    /// [private 1]".
+    static func told(_ parts: [(text: String, isTold: Bool)], label: (String) -> String) -> String {
+        var text = "", run = ""
         for (index, part) in parts.enumerated() {
-            if part.isTold { text += part.text } else if index + 1 == parts.count || parts[index + 1].isTold {
-                // The last one's stop stays, for what comes after it.
-                let own = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                text += covered + own.suffix(1).filter { ".,;:!?".contains($0) } + part.text.reversed().prefix(while: \.isWhitespace).reversed()
-            }
+            if part.isTold { text += part.text; continue }
+            run += part.text
+            guard index + 1 == parts.count || parts[index + 1].isTold else { continue }
+            let words = run.words, first = words.first { !opens.contains($0.folded) } ?? words.first
+            if let first, let last = words.last { text += run[..<first.range.lowerBound] + label(String(run[first.range.lowerBound..<last.range.upperBound])) + run[last.range.upperBound...] } else { text += run }
+            run = ""
         }
         return text
     }
@@ -116,8 +101,7 @@ enum Facts {
     /// What a thing does to somebody, said after the thing itself: "a walnut allergy".
     private static let effects: Set<String> = ["allergy", "allergies", "intolerance", "intolerances", "sensitivity"]
 
-    /// The terms of `texts` that begin with one of `words`, which have no other of their kind: exchanged by itself in "blood
-    /// pressure", the other word would tell it.
+    /// The terms of `texts` that begin with one of `words`, where in "blood pressure" the other word would tell the one.
     static func terms(of words: [String], in texts: [String]) -> [[String]] {
         let own = Set(words.map(\.folded))
         return texts.flatMap { text in
@@ -155,32 +139,6 @@ enum Facts {
             }
         }
         return facts
-    }
-
-    /// Ordinary words for what's private in anybody's life, by its kind. One of them stands for a word that has no like near it,
-    /// so that what Claude reads still makes sense, "I get migraines", and doesn't show where something is hidden.
-    static let ordinary: [(kind: String, words: [String])] = [
-        ("a part of somebody's body", "knee shoulder elbow ankle wrist hip neck thumb jaw heel spine toe"),
-        ("an illness or a condition somebody has", "asthma eczema arthritis glaucoma epilepsy gout anaemia psoriasis bronchitis pneumonia tinnitus insomnia"),
-        ("something that comes over somebody or shows on them", "headache cramp cough rash fever dizziness nausea swelling itch blister nosebleed tremor"),
-        ("a medicine or a treatment", "tablet injection inhaler ointment antibiotic painkiller vitamin physiotherapy acupuncture dialysis radiotherapy counselling"),
-        ("something that helps somebody to walk, hear, see or sit", "crutch splint wheelchair brace walker cane sling bandage cushion magnifier"),
-        ("something to eat or drink, or a meal", "breakfast lunch dinner egg milk celery mustard sesame walnut shrimp strawberry wheat"),
-        ("a stuff that things are made of or have in them", "wool latex nickel bleach perfume dye lanolin resin feather silicone rubber solvent"),
-        ("somebody of a certain age or closeness to them", "baby toddler teenager pensioner neighbour friend lodger colleague partner twin"),
-        ("something that happens in a family or between two people", "wedding divorce engagement separation adoption pregnancy christening reunion funeral honeymoon"),
-        ("a trouble with money, work or the law", "debt redundancy eviction bankruptcy lawsuit overdraft burglary dismissal probation strike"),
-        ("what somebody believes, or how they've chosen to live", "vegan vegetarian pacifist atheist agnostic humanist teetotaller feminist"),
-        ("something somebody does or leaves out", "skip miss drop forget delay shorten"),
-    ].map { ($0, $1.split(separator: " ").map(String.init)) }
-
-    /// Words of the same kind, as far as this Mac knows: the nearest in meaning that don't have the word in them.
-    static func near(_ word: String) -> [String] {
-        guard let embedding = NLEmbedding.wordEmbedding(for: .english) else { return [] }
-        let own = singular(word.folded), stem = own.prefix(max(4, own.count - 2))
-        return embedding.neighbors(for: own, maximumCount: 24).map(\.0).filter { other in
-            other.allSatisfy(\.isLetter) && other.count > 2 && !other.hasPrefix(stem) && !own.hasPrefix(other.prefix(max(4, other.count - 2))) && Lexicon.isOrdinary(other) && !isPlural(other)
-        }.prefix(12).map(\.self)
     }
 
     /// What `word`, or a thing of several words, could be in the lists of `pages`: where one answer has it and another is the same
@@ -223,74 +181,10 @@ enum Facts {
     }
 }
 
-/// Two answers of a list exchanged whole: Claude reads each at the other's place, with its small print, so
-/// nothing in it sounds wrong. The numbers stay where they are, since what Claude reckons with is real.
-enum Answers {
-    /// `lines` with the answers of each fact exchanged where the page offers both, and which lines those are.
-    static func exchanged(_ lines: [Line], facts: [(real: String, made: String)]) -> (lines: [Line], done: Set<Int>) {
-        var exchanged = lines, done: Set<Int> = []
-        for (real, made) in facts {
-            for blocks in Order.lists(in: lines) {
-                func words(_ block: Range<Int>) -> String { lines[block].map(\.words).joined(separator: "\n") }
-                let ours = blocks.filter { words($0).has(real) && !words($0).has(made) }, others = blocks.filter { words($0).has(made) && !words($0).has(real) }
-                for block in ours where done.isDisjoint(with: block) {
-                    let title = lines[block.lowerBound].words.swapping(real, for: made)
-                    guard let other = others.first(where: { lines[$0.lowerBound].words.titled == title.titled }) ?? (ours.count == 1 && others.count == 1 ? others[0] : nil), done.isDisjoint(with: other) else { continue }
-                    guard block.count == other.count, zip(block, other).allSatisfy({ lines[$0].kind == lines[$1].kind }), fits(piece(lines[block.lowerBound]), piece(lines[other.lowerBound])) else { continue }
-                    for (one, two) in zip(block, other) {
-                        exchanged[one].words = crossed(lines[one].words, lines[two].words)
-                        exchanged[two].words = crossed(lines[two].words, lines[one].words)
-                        done.formUnion([one, two])
-                    }
-                }
-            }
-        }
-        return (exchanged, done)
-    }
-
-    private static func piece(_ line: Line) -> String { line.words.split(separator: "\n").first.map(String.init) ?? "" }
-
-    /// `own`, piece by piece, with the words of `other` and its own numbers. A piece that has no counterpart
-    /// would tell which of the two this is, so it's covered; one that's all numbers stays.
-    private static func crossed(_ own: String, _ other: String) -> String {
-        let theirs = other.split(separator: "\n").map(String.init)
-        return own.split(separator: "\n").map(String.init).enumerated().map { index, piece in
-            if theirs.indices.contains(index), fits(piece, theirs[index]) { return numbered(theirs[index], as: piece) }
-            return number.matches(in: piece).count > 0 && piece.words.count(where: \.isLetters) < 3 ? piece : covered
-        }.joined(separator: "\n")
-    }
-
-    private static let number = Pattern(#"([£$€]?)\d(?:[\d.,:]*\d)?\s?([\p{L}%]*)"#)
-    /// Whether each number of one has one of the same sort in the other: a price for a price, minutes for minutes.
-    private static func fits(_ one: String, _ other: String) -> Bool {
-        let ours = number.matches(in: one), theirs = number.matches(in: other)
-        return ours.count == theirs.count && zip(ours, theirs).allSatisfy { $0[1] == $1[1] && Facts.plural($0[2]!) == Facts.plural($1[2]!) }
-    }
-
-    /// `text` with the numbers of `other` in its own numbers' places.
-    private static func numbered(_ text: String, as other: String) -> String {
-        var numbered = "", end = text.startIndex
-        for (own, its) in zip(number.matches(in: text), number.matches(in: other)) {
-            numbered += text[end..<own.range.lowerBound] + its[0]!
-            end = own.range.upperBound
-        }
-        return numbered + text[end...]
-    }
-}
-
 extension String {
     /// Whether a word stands in it, by itself or as several.
     func has(_ word: String) -> Bool {
         let own = words.map(\.folded), sought = Table.key(word), many = Table.key(Facts.plural(word))
         return own.indices.contains { own[$0...].starts(with: sought) || own[$0...].starts(with: many) }
     }
-
-    fileprivate func swapping(_ word: String, for other: String) -> String {
-        var table = Table()
-        table.add(Pair(kind: .fact, real: word, made: other))
-        return table.swap(self, to: .made)
-    }
-
-    /// Its words up to the first number.
-    fileprivate var titled: [String] { words.prefix(while: \.isLetters).map(\.folded) }
 }

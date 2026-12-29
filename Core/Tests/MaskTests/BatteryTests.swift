@@ -159,40 +159,39 @@ private struct OnlyNames: Picking {
     /// One scenario in how many; all of them but where THRESHOLD_EVERY says else.
     static let every = Int(ProcessInfo.processInfo.environment["THRESHOLD_EVERY"] ?? "") ?? 1
 
-    struct Count { var pages = 0, lines = 0, out = 0, changed = 0, covered = 0, back = 0 }
+    struct Count { var pages = 0, lines = 0, out = 0, changed = 0, back = 0 }
 
-    /// Nothing real of who and where gets out of any page of any scenario; what the site says for itself stays;
-    /// and what isn't covered comes back as it was.
+    /// Nothing real of who and where gets out of any page of any scenario, and every line comes back as it was.
     /// With a local model that says rightly what's a name, and with none.
-    @Test(arguments: [true, false], [false, true]) func everyScenariosPages(isAsked: Bool, isLabelling: Bool) async throws { try await Self.all(isAsked, isLabelling) { $0.pages } }
+    @Test(arguments: [true, false]) func everyScenariosPages(isAsked: Bool) async throws { try await Self.all(isAsked) { $0.pages } }
 
     /// The same on the pages the demo sites really have, as the errand's reader kept them.
-    @Test(.enabled(if: KeptPages.folder != nil), arguments: [true, false], [false, true]) func everyRealPage(isAsked: Bool, isLabelling: Bool) async throws { try await Self.all(isAsked, isLabelling) { try KeptPages.of($0) } }
+    @Test(.enabled(if: KeptPages.folder != nil), arguments: [true, false]) func everyRealPage(isAsked: Bool) async throws { try await Self.all(isAsked) { try KeptPages.of($0) } }
 
-    static func all(_ isAsked: Bool, _ isLabelling: Bool, _ pages: @escaping @Sendable (Household) throws -> [Household.Kept]) async throws {
-        let picker = isAsked ? OnlyNames() : nil, arm = (isLabelling ? "labels " : "") + (isAsked ? "asked" : "alone")
+    static func all(_ isAsked: Bool, _ pages: @escaping @Sendable (Household) throws -> [Household.Kept]) async throws {
+        let picker = isAsked ? OnlyNames() : nil, arm = isAsked ? "asked" : "alone"
         var counts: [String: Count] = [:], instead: [String: Int] = [:], leaks: [String] = []
         try await withThrowingTaskGroup(of: ([String: Count], [String], [String]).self) { group in
-            for (index, scenario) in Scenario.all.enumerated() where index % every == 0 { group.addTask { try await run(scenario, index, picker, isLabelling, pages) } }
+            for (index, scenario) in Scenario.all.enumerated() where index % every == 0 { group.addTask { try await run(scenario, index, picker, pages) } }
             for try await (some, words, out) in group {
                 for (kind, one) in some {
                     var sum = counts[kind] ?? Count()
-                    sum.pages += one.pages; sum.lines += one.lines; sum.out += one.out; sum.changed += one.changed; sum.covered += one.covered; sum.back += one.back
+                    sum.pages += one.pages; sum.lines += one.lines; sum.out += one.out; sum.changed += one.changed; sum.back += one.back
                     counts[kind] = sum
                 }
                 for word in words { instead[word, default: 0] += 1 }
                 leaks += out
             }
         }
-        for (kind, one) in counts.sorted(by: { $0.key < $1.key }) { print("BATTERY \(arm) \(kind): \(one.pages) pages, \(one.lines) lines, \(one.out) with something real, \(one.changed) of the site's own changed, \(one.covered) covered, \(one.back) not back") }
+        for (kind, one) in counts.sorted(by: { $0.key < $1.key }) { print("BATTERY \(arm) \(kind): \(one.pages) pages, \(one.lines) lines, \(one.out) with something real, \(one.changed) of the site's own changed, \(one.back) not back") }
         for (word, count) in instead.sorted(by: { ($1.value, $0.key) < ($0.value, $1.key) }) { print("CHANGED \(arm) \(count) × \(word)") }
         for leak in leaks.sorted() { print("OUT \(arm) \(leak.replacing("\n", with: " / "))") }
         #expect(counts.values.allSatisfy { $0.out == 0 && $0.back == 0 }, "\(leaks.count) got out")
     }
 
     /// The asks that say something of the person's life, each with six households, and a model that says rightly what does.
-    @Test func aFactIsExchangedOnEveryPage() async throws {
-        var count = Count(), told: Set<String> = []
+    @Test func aFactHasOneLabelOnEveryPage() async throws {
+        var lines = 0
         for (index, scenario) in Scenario.all.enumerated() {
             for ask in scenario.asks.map(\.ask) {
                 guard let fact = ClefOnRealWords.fact(in: ask), !"\(scenario.site.name) \(scenario.site.description ?? "")".has(fact) else { continue }
@@ -200,34 +199,27 @@ private struct OnlyNames: Picking {
                     let home = Household(scenario, seed: index * 100 + round)
                     var errand = home.errand.0
                     errand.ask = home.written(ask).text
-                    let key = Key(errand, picker: OnlyNames(facts: [fact]), draw: Seeded(index * 1000 + round)), pages = home.pages.map { page in Page(title: page.title.line.words, lines: page.lines.map(\.line)) }
-                    _ = try await key.shown(pages[0])
-                    let asked = String(try await key.told().split(separator: "\n")[0])
-                    told.insert(asked)
-                    #expect(!asked.has(fact), "\(asked)")
-                    #expect(asked.contains(covered) ? true : try await key.real(asked, for: nil).folded == errand.ask.folded, "\(asked)")
-                    let made = zip(errand.ask.words, asked.words).first { one, _ in Facts.singular(one.folded) == fact }?.1.folded
-                    for page in pages {
+                    let key = Key(errand, picker: OnlyNames(facts: [fact]), draw: Seeded(index * 1000 + round)), told = String(try await key.told().split(separator: "\n")[0])
+                    #expect(!told.has(fact) && told.contains("[private 1"), "\(told)")
+                    #expect(try await key.real(told, for: nil).folded == errand.ask.folded, "\(told)")
+                    for page in home.pages.map({ page in Page(title: page.title.line.words, lines: page.lines.map(\.line)) }) {
                         for line in try await key.shown(page).lines {
-                            let was = page.lines.first { $0.place == line.place }!
-                            count.lines += 1
-                            if line.words.contains(covered) { count.covered += 1; print("FACT covered: \(was.words.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))") }
-                            if line.words != was.words, was.words.has(fact) || made.map(was.words.has) == true { print("FACT \(fact) for \(made ?? "nothing"): \(was.words.replacing("\n", with: " / ")) -> \(line.words.replacing("\n", with: " / "))") }
-                            #expect(!line.words.has(fact) || made.map { made in page.lines.contains { $0.words.has(made) } } == true, "\(line.words)")
+                            guard case let was = page.lines.first(where: { $0.place == line.place })!.words, was.has(fact) else { continue }
+                            lines += 1
+                            #expect(!line.words.has(fact) && line.words.contains("[private 1"), "\(line.words)")
                         }
                     }
                 }
             }
         }
-        for ask in told.sorted() { print("FACT told: \(ask)") }
-        print("FACT \(count.lines) lines, \(count.covered) covered")
+        #expect(lines > 0)
     }
 
-    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?, _ isLabelling: Bool, _ pages: (Household) throws -> [Household.Kept]) async throws -> ([String: Count], [String], [String]) {
+    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?, _ pages: (Household) throws -> [Household.Kept]) async throws -> ([String: Count], [String], [String]) {
         var counts: [String: Count] = [:], changed: [String] = [], leaks: [String] = []
         for round in 0..<rounds {
             let home = Household(scenario, seed: index * 100 + round), (errand, secrets) = home.errand
-            let key = Key(errand, picker: picker, labels: isLabelling, draw: Seeded(index * 1000 + round))
+            let key = Key(errand, picker: picker, draw: Seeded(index * 1000 + round))
             // The site's own name says nothing of anybody who's called like it.
             let told = try await key.told().replacing(scenario.site.name, with: "")
             for secret in Set(secrets + home.person.secrets.filter { $0.count > 3 } + [home.person.given, home.person.family]) where told.names(secret) { leaks.append("told: \(secret) in \(told)") }
@@ -235,27 +227,17 @@ private struct OnlyNames: Picking {
                 let page = Page(title: title.line.words, lines: lines.map(\.line)), shown = try await key.shown(page)
                 var count = counts[kind] ?? Count()
                 count.pages += 1
-                // With labels nothing is left out or covered, and every line can be turned back, word for word.
-                if isLabelling { for (place, one) in lines.enumerated() where !shown.lines.contains(where: { $0.place == place }) { count.back += 1; leaks.append("\(kind), left out: \(one.line.words)") } }
+                // Nothing is left out or covered, and every line can be turned back, word for word.
+                for (place, one) in lines.enumerated() where !shown.lines.contains(where: { $0.place == place }) { count.back += 1; leaks.append("\(kind), left out: \(one.line.words)") }
                 for line in shown.lines {
                     count.lines += 1
                     let (was, secrets) = lines[line.place], text = [line.words, line.question, line.holds].compactMap(\.self).joined(separator: "\n"), real = [was.words, was.question, was.holds].compactMap(\.self).joined(separator: "\n")
-                    // A made-up name may have the real one's letters by chance, as often as any others.
-                    let parts = text.split(separator: "\n"), initials = parts.count > 1 ? String(parts[1].split(separator: " ").compactMap(\.first).prefix(2)) : ""
-                    let out = secrets.filter { text.names($0) && !($0.count == 2 && $0.uppercased() == initials) }
+                    let out = secrets.filter(text.names)
                     if !out.isEmpty { count.out += 1; leaks.append("\(scenario.id) \(kind): \(out) in \(text)") }
                     if kind == "times", was.words.contains("January"), !line.words.contains(was.words.split(separator: "\n").last!.split(separator: ",")[0]) { count.out += 1; leaks.append("\(scenario.id) \(kind), another day: \(text)") }
-                    if isLabelling {
-                        for (own, its) in [(was.words, line.words), (was.question ?? "", line.question ?? ""), (was.holds ?? "", line.holds ?? "")] {
-                            let back = try? await key.real(its, for: nil)
-                            if back.map(Table.key) != Table.key(own) || its.contains(covered) { count.back += 1; leaks.append("\(kind), not back: \(own) from \(its) as \(back ?? "refused")") }
-                        }
-                    } else if text.contains(covered) { count.covered += 1; changed.append("COVERED \(kind): \(real.replacing("\n", with: " / ")) -> \(text.replacing("\n", with: " / "))") }
-                    // What stands for a letter in the place of a face says nothing back.
-                    else if !text.split(separator: "\n").contains(where: { $0.count < 3 && $0.allSatisfy(\.isUppercase) }) {
-                        var words = "refused", holds = line.holds
-                        do { (words, holds) = (try await key.real(line.words, for: line), line.holds == nil ? nil : try await key.real(line.holds!, for: line)) } catch is Key.Refusal {}
-                        if words != was.words || holds != was.holds { count.back += 1; leaks.append("\(kind), not back: \(real) from \(text) as \(words)") }
+                    for (own, its) in [(was.words, line.words), (was.question ?? "", line.question ?? ""), (was.holds ?? "", line.holds ?? "")] {
+                        let back = try? await key.real(its, for: nil)
+                        if back.map(Table.key) != Table.key(own) || its.contains(covered) { count.back += 1; leaks.append("\(kind), not back: \(own) from \(its) as \(back ?? "refused")") }
                     }
                     if secrets.isEmpty, text != real {
                         count.changed += 1

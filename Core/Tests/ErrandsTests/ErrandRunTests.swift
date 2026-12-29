@@ -72,7 +72,7 @@ private struct Swap: Reminding {
         for index in page.lines.indices where ![.heading, .text, .picture].contains(page.lines[index].kind) { page.lines[index].number = 11 + index }
         return page
     }
-    func real(_ words: String, for line: Line?) async throws -> String { if words.localizedCaseInsensitiveContains(refuses) { throw Key.Refusal.holdsHalf }; return unswapped ? words : words.replacingOccurrences(of: "Robin", with: "Hettie") }
+    func real(_ words: String, for line: Line?) async throws -> String { if words.localizedCaseInsensitiveContains(refuses) { throw Key.Refusal.hasNoSuch }; return unswapped ? words : words.replacingOccurrences(of: "Robin", with: "Hettie") }
     func madeUp(in sent: String) -> [String] { blind ? [] : ["Robin", "Ashdown"].filter(sent.contains) }
 }
 
@@ -369,7 +369,7 @@ struct ErrandRunTests {
 
     @Test func aClosingWordThatWontDoIsSaidAgain() async throws {
         let (ending, _, claude, _, _) = try await run(Swap(refuses: "half"), [Answer(note: "", done: "Half of it."), Answer(note: "", done: "All of it, Robin.")])
-        #expect(ending == .done("All of it, Hettie.") && claude.heard[1].contains(Key.Refusal.holdsHalf.description))
+        #expect(ending == .done("All of it, Hettie.") && claude.heard[1].contains(Key.Refusal.hasNoSuch.description))
         let (other, _, _, _, _) = try await run(Swap(refuses: "half"), [Answer(note: "", done: "Half of it."), Answer(note: "", done: "Half of it.")])
         #expect(other == .done(Talk.unsaid))
     }

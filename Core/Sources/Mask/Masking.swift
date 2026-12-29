@@ -22,8 +22,8 @@ public struct Errand: Sendable {
     }
 }
 
-/// The mask between home and Claude (DESIGN-The-Loop): one key for one errand, made at home. It swaps
-/// both ways, grows with each page, and blacks out what it isn't sure of.
+/// The mask between home and Claude (DESIGN-The-Loop): one key for one errand, made at home. It puts a label in the place of all that's
+/// private, grows with each page, and turns whatever Claude writes back. What it isn't sure of has a label too.
 ///
 /// Whoever calls it keeps to three rules. Claude gets nothing but `told`, `shown` and Threshold's own
 /// fixed words. The site gets nothing Claude wrote but through `real`. And nothing leaves for the site
@@ -38,12 +38,12 @@ public protocol Masking: Sendable {
     /// `isAnswer`: the person was asked for it, so nothing is left out as not needed.
     func told(_ words: String, isAnswer: Bool) async throws -> String
     /// The real page as Claude is shown it, once the key has learned what's new on it. Its lines are
-    /// numbered here, and each keeps its `place`. Lines may be left out, covered or put in another order.
+    /// numbered here, and each keeps its `place`. Lines may be put in another order.
     func shown(_ page: Page) async throws -> Page
-    /// What Claude wrote for `line`, with the real details in the made-up ones' place. Nil for no line:
+    /// What Claude wrote for `line`, with what's real in each label's place. Nil for no line:
     /// its closing words, for the person.
     func real(_ words: String, for line: Line?) async throws -> String
-    /// The made-up details `sent` holds, in whatever way it's written.
+    /// The labels `sent` still holds, in whatever way it's written.
     func madeUp(in sent: String) -> [String]
 }
 
@@ -57,5 +57,5 @@ extension Masking {
     }
 }
 
-/// What stands where a page's words are covered.
+/// What stands where a page's words are covered: what Threshold typed there itself.
 public let covered = "▇▇▇"

@@ -90,23 +90,6 @@ public struct Question: Sendable {
             """, least: 0.15)
     }
 
-    /// Whether something would harm the one a note is about, whether it says so or only implies it.
-    static func harms(_ note: String) -> Question {
-        Question(kind: .harms, context: "Something is chosen on a website for somebody of whom this is true: \(note)\n\nThe website offers:", each: """
-            Would this harm somebody for whom that's true, by what it is or what usually goes into it? It would only if such a thing is usually bad for them, not if it's usually fine for them, \
-            is there to help them or has nothing to do with it.
-            """, least: 0.5)
-            .sifted(at: 0.3, context: "Of somebody this is true: \(note)", each: "Could this be bad for them because of that, by what it is, what's in it or what happens there?")
-    }
-
-    /// Which of the words of a note about somebody's safety that Claude reads another for are the danger itself. Where none is, it can
-    /// read what to keep away from.
-    static func isDanger(in note: String) -> Question {
-        Question(kind: .isDanger, context: "Somebody has to choose things for the people in this note without harming them:\n\(note)\n\nOne of its words is made unreadable for them.", each: """
-            If this word can't be read, could something be chosen that's bad for them, and nobody would see it? It couldn't if the word only says who it's about, or what a thing that the note still names does to them.
-            """, least: 0.3)
-    }
-
     /// Whether a note, or a part of one, says what to answer on a page. `questions`: each with its answers to choose from.
     static func answers(_ questions: [String], on site: String) -> Question {
         Question(kind: .answers, context: "Somebody fills in a page of a website (\(site)) for the one who wrote these notes. The page asks:\n\(questions.joined(separator: "\n"))",
@@ -126,29 +109,19 @@ public struct Question: Sendable {
             """, least: 0.3)
     }
 
-    static func isLike(_ word: String, in text: String) -> Question {
-        Question(kind: .isLike, context: "In this text the word \"\(word)\" will be replaced by another of the same kind, so that nobody learns the real one:\n\(text)",
-                 each: "Is this another thing of the same kind as \"\(word)\", as common and as likely in its place, and not another word for \"\(word)\" or for a part of it?", least: 0.6)
-    }
-
     /// Whether something a list offers beside `word` is another of its kind. Asked low, since a label too many costs little.
     static func isBeside(_ word: String) -> Question {
         Question(kind: .isLike, context: "A list on a website offers \"\(word)\", and these beside it.", each: "Is this another thing of the same kind as \"\(word)\", and not an answer such as none, any, other or not sure?", least: 0.3)
     }
 
-    /// What kind of thing a private word is, of those that ordinary words are known for.
-    static func isKind(of word: String, in text: String) -> Question {
-        Question(kind: .isKind, context: "Somebody wrote this to their assistant:\n\(text)", each: "Is what \"\(word)\" means there this?", least: 0.55)
-    }
-
     /// `site`: what it's for, which everybody knows.
-    static func givesAway(_ facts: [(real: String, made: String)], on site: String) -> Question {
-        let secrets = facts.map { "\"\($0.real)\"" }.joined(separator: " or "), instead = facts.map { "\"\($0.made)\"" }.joined(separator: " or ")
+    static func givesAway(_ facts: [(real: String, label: String)], on site: String) -> Question {
+        let secrets = facts.map { "\"\($0.real)\"" }.joined(separator: " or "), instead = facts.map { "\"\($0.label)\"" }.joined(separator: " or ")
         return Question(kind: .givesAway, context: """
-            This is a page of a website (\(site)). \(facts.map { "Where it really says \"\($0.real)\", it now says \"\($0.made)\"." }.joined(separator: " ")) That's so that a stranger who reads it \
+            This is a page of a website (\(site)). \(facts.map { "Where it really says \"\($0.real)\", it now says \"\($0.label)\"." }.joined(separator: " ")) That's so that a stranger who reads it \
             doesn't find out that somebody here has to do with \(secrets). Everything else on the page is the same for every visitor.
             """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4)
-            // What the made-up one is only muddles the quick one: to it, any odd word gives something away.
+            // What stands there instead only muddles the quick one: to it, any odd word gives something away.
             .sifted(at: 0.15, context: "These lines stand on a page of a website (\(site)).", each: "Has this line to do with \(secrets): does it speak of it, of who has it, or of what's good or bad for it?")
     }
 }

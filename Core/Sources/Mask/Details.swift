@@ -8,24 +8,11 @@ struct Detail: Hashable, Sendable {
     let key: String
 }
 
-/// The details with a form of their own, and what stands for each. Every made-up one of a kind looks the
-/// same whoever it's for, as in the made-up home's country, so it tells neither a length nor a country. Emails are at
-/// example addresses, and phone numbers are kept for fiction.
+/// The details with a form of their own: where they stand in a text, and which are the person's.
 struct Details: Sendable {
-    struct Entry: Sendable {
-        let real: String, made: String
-        /// What of the made-up one is looked for in what goes to the site.
-        let marks: [String]
-    }
     struct Found { let range: Range<String.Index>; var could: [Detail]; var day: (Day, Day.Form)? }
 
-    /// This month. A made-up birthday isn't in it or the seven after it, or it could be a day there's to choose.
-    let month: Int
-    let home: Home
-    private(set) var entries: [Entry] = []
-    private var byReal: [Detail: Int] = [:]
-    private var byMade: [Detail: Int] = [:]
-    /// What the vault's own are, where Claude is only told that.
+    /// What the vault's own are called.
     private var names: [Detail: String] = [:]
     private(set) var birthdays: Set<Day> = []
 
@@ -44,7 +31,6 @@ struct Details: Sendable {
     private static let digits = Pattern(#"(?<![\w.,£$€\-/:])(?:\+|\()?\d(?:[ .()\-]{0,2}\d){6,18}(?![\w:%]|[.,\-/]\d)"#)
     /// Letters and digits, or digits alone: "FW-2024-01934", "GB29 NWBK 6016", "#40213".
     private static let code = Pattern(#"(?<![\p{L}\p{N}.,£$€\-/:])(?:[A-Z\d]+(?:[\-/][A-Z\d]+)*|[A-Z]{2}\d{2}(?: [A-Z\d]{2,4}){3,8})(?![\p{L}\p{N}%]|[.,:\-/]\p{N})"#)
-    private static let four = Pattern(#"(?<![\p{L}\p{N}.,£$€\-/:])\d{4}(?![\p{L}\p{N}%]|[.,:\-/]\d)"#)
     /// "2026/2027".
     private static let years = Pattern(#"^(?:19|20)\d{2}[\-/](?:19|20)?\d{2}$"#)
 
@@ -73,8 +59,6 @@ struct Details: Sendable {
             guard digits.count >= 5 || digits.count == 4 && key.count >= 5, years.matches(in: match[0]!).isEmpty, !(digits == key && isCount(digits, before: text[match.range.upperBound...])) else { continue }
             take(match.range, [Detail(kind: .number, key: key)] + (digits.count == 5 && key.count == 5 ? [Detail(kind: .postcode, key: key)] : []))
         }
-        // A made-up ending may be typed alone, so four digits by themselves are looked up, and only looked up.
-        for match in four.matches(in: text) { take(match.range, [Detail(kind: .ending, key: "?" + match[0]!)]) }
         return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 
@@ -92,7 +76,7 @@ struct Details: Sendable {
         return words.joined(separator: " ")
     }
 
-    // MARK: - Its entries
+    // MARK: - Whose they are
 
     /// The person's birthday is a secret wherever it stands, without its year too.
     mutating func addBirthday(_ text: String) { if let day = Day.found(in: text).first?.day { birthdays.insert(day) } }
@@ -106,54 +90,6 @@ struct Details: Sendable {
 
     mutating func call(_ found: Found, _ name: String) { for one in found.could where names[one] == nil { names[one] = name } }
     func name(of found: Found) -> String? { found.could.lazy.compactMap { names[$0] }.first }
-
-    /// What stands for what's found, if there's anything yet.
-    func made(for found: Found) -> String? { found.could.lazy.compactMap { byReal[$0] }.first.map { entries[$0].made } }
-
-    /// Makes what stands for it from here on. `real`: as it's written here; `names`: a made-up given name
-    /// and surname to make it of; `isSeen`: whether a number stands on a page.
-    mutating func make(for found: Found, real: String, names: (given: String, family: String), by draw: inout some RandomNumberGenerator, isSeen: (String) -> Bool = { _ in false }) -> String {
-        let detail = found.could[0]
-        for more in 0... {
-            func digits(_ count: Int) -> String { (0..<count).map { "\(Int.random(in: ($0 == 0 ? 1 : 0)...9, using: &draw))" }.joined() }
-            let made: String, marks: [String]
-            switch detail.kind {
-            case .email: let local = (names.given + names.family).lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
-            case .handle: let word = (names.given + names.family).lowercased() + digits(more); (made, marks) = ("@" + word, [word])
-            case .phone, .postcode: made = detail.kind == .phone ? home.phone(after: more, by: &draw) : home.postcode(after: more, by: &draw); marks = [made]
-            case .number: made = digits(8); marks = [made]
-            case .ending: made = digits(4); marks = [made]
-            case .street: (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(names.family) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [names.family])
-            case .day:
-                // A child's stays a child's of about its age.
-                let its = Day(key: real), year = its?.year.flatMap { $0 > 2004 ? $0 - Int.random(in: 0...1, using: &draw) : nil }
-                let months = (7...10).map { (month + $0) % 12 + 1 }.filter { $0 != its?.month }
-                // A day past the twelfth reads one way only, however it's written.
-                let day = Day(year: year ?? Int.random(in: 1952...2004, using: &draw), month: months.randomElement(using: &draw)!, day: Int.random(in: 13...28, using: &draw))
-                made = day.key; marks = []
-            }
-            let itself = Self.found(in: detail.kind == .ending ? "ending " + made : made).flatMap(\.could)
-            guard itself.allSatisfy({ byMade[$0] == nil && byReal[$0] == nil && !found.could.contains($0) }) else { continue }
-            // "© 2026" is the year, whatever a card ends in.
-            if detail.kind == .ending && ["19", "20"].contains(made.prefix(2)) || [.ending, .number].contains(detail.kind) && isSeen(made) { continue }
-            entries.append(Entry(real: real, made: made, marks: marks))
-            for one in found.could { byReal[one] = entries.count - 1 }
-            for one in itself { byMade[one] = entries.count - 1 }
-            return made
-        }
-        fatalError("There's always another.")
-    }
-
-    /// What `found` stands for, in a text Claude wrote.
-    func real(for found: Found) -> String? {
-        if let (day, form) = found.day {
-            let entry = byMade[found.could[0]] ?? entries.firstIndex { day.year == nil && Day(key: $0.made).map { $0.month == day.month && $0.day == day.day } == true }
-            guard let entry, var real = Day(key: entries[entry].real) else { return nil }
-            if day.year == nil { real.year = nil }
-            return real.written(form)
-        }
-        return found.could.lazy.compactMap { byMade[$0] ?? ($0.key.hasPrefix("?") ? byMade[Detail(kind: .ending, key: String($0.key.dropFirst()))] : nil) }.first.map { entries[$0].real }
-    }
 }
 
 /// A day as a page or a person writes it, and written again the same way for another day.

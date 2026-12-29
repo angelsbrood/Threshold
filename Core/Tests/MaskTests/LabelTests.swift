@@ -29,7 +29,7 @@ import Testing
     static let details = ["name": "Hettie Marlowe", "email": "hettie@marlowe.test", "tel": "07700 900123", "bday": "1991-04-07", "street-address": "12 Mill Lane", "address-level2": "Leeds", "postal-code": "LS6 2AB", "country-name": "United Kingdom"]
 
     private func key(_ ask: String, notes: [String] = [], details: [String: String] = Self.details, site: String = "Fernleigh Clinic", _ knowing: Knowing = Knowing()) -> Key {
-        Key(Errand(ask: ask, notes: notes, details: details, site: site, purpose: "appointments", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: knowing, labels: true, draw: Seeded(5))
+        Key(Errand(ask: ask, notes: notes, details: details, site: site, purpose: "appointments", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: knowing, draw: Seeded(5))
     }
     private func page(_ lines: [String], _ kind: Line.Kind = .text) -> Page { Page(title: "Fernleigh Clinic", lines: lines.enumerated().map { Line(kind, $1, place: $0) }) }
     private func shown(_ key: Key, _ lines: [String], _ kind: Line.Kind = .text) async throws -> [String] { try await key.shown(page(lines, kind)).lines.sorted { $0.place < $1.place }.prefix(lines.count).map(\.words) }
@@ -160,7 +160,7 @@ import Testing
 
     /// "Duluth, MN", without a postcode: the two letters after the town are the state's, and those of somebody called so elsewhere are theirs.
     @Test func aStateAfterItsTown() async throws {
-        let key = Key(Errand(ask: "Order a kettle.", details: ["address-level2": "Duluth", "address-level1": "MN", "given-name": "Al", "family-name": "Lindqvist"], site: "Fenn", today: .now), picker: Knowing(names: ["duluth"]), labels: true, draw: Seeded(1))
+        let key = Key(Errand(ask: "Order a kettle.", details: ["address-level2": "Duluth", "address-level1": "MN", "given-name": "Al", "family-name": "Lindqvist"], site: "Fenn", today: .now), picker: Knowing(names: ["duluth"]), draw: Seeded(1))
         _ = try await key.told()
         let lines = ["Delivery to Duluth, MN", "Duluth, MN 55802", "Made in Duluth, MN, since 1990", "MN\nMark Ng", "MN"], its = try await shown(key, lines)
         #expect(Array(its[..<3]) == ["Delivery to [town], [state or region]", "[town], [state or region] [postcode]", "Made in [town], [state or region], since 1990"] || its[1].hasPrefix("[town], [state or region] [other postcode") && its[0] == "Delivery to [town], [state or region]" && its[2] == "Made in [town], [state or region], since 1990", "\(its)")
@@ -170,10 +170,10 @@ import Testing
 
     /// What home writes for a label is written as the person wrote it.
     @Test func aLabelIsWrittenAsThePersonDid() async throws {
-        let key = key("Order flowers for my sister, and tell Mum I'm on Warfarin.", Knowing(facts: ["warfarin"])), told = try await key.told()
-        #expect(told.hasPrefix("Order flowers for my [person 1], and tell [person 2] I'm on [private 1]."), "\(told)")
-        #expect(try await shown(key, ["MUM", "Warfarin and warfarin"]) == ["[person 2]", "[private 1] and [private 1]"])
-        #expect(try await key.real("[person 2], my [person 1] is on [private 1].", for: nil) == "Mum, my sister is on Warfarin.")
+        let key = key("Order flowers for my sister, and tell Mum I'm on Warfarin. James' coat goes to Noah.", Knowing(facts: ["warfarin"], names: ["james", "noah"])), told = try await key.told()
+        #expect(told.hasPrefix("Order flowers for my [person 1], and tell [person 2] I'm on [private 1]. [name 1]'s coat goes to [name 2]."), "\(told)")
+        #expect(try await key.real("[person 2], my [person 1] is on [private 1], and it's [name 1]'s. It's [name 2]'s.", for: nil) == "Mum, my sister is on Warfarin, and it's James'. It's Noah's.")
+        #expect(try await key.real(shown(key, ["MUM", "James’ order", "James’s order"])[1], for: nil) == "James’ order")
     }
 
     /// "芳" is a name as it stands, and "Ó" is one letter, however its accent is written.
@@ -227,7 +227,7 @@ import Testing
         let names = ["Anna", "Bea", "Dora", "Greta", "Ines", "Lena", "Mira", "Zofia"], knowing = Knowing(names: Set(names.map(\.folded)))
         var orders: Set<[String]> = []
         for seed in 0..<6 {
-            let key = Key(Errand(ask: "Write to them.", site: "Fernleigh Clinic", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: knowing, labels: true, draw: Seeded(seed))
+            let key = Key(Errand(ask: "Write to them.", site: "Fernleigh Clinic", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: knowing, draw: Seeded(seed))
             let its = try await key.shown(page(names, .link)).lines
             #expect(its.map(\.words) == (1...8).map { "[name \($0)]" })
             orders.insert(its.map { names[$0.place] })
@@ -257,7 +257,7 @@ import Testing
     /// Where the model says nothing of what's private, each word that may be has a label.
     @Test func nothingIsEverBlackedOut() async throws {
         struct Silent: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if [.isPrivate, .isRelation, .givesAway].contains(question.kind) { throw CancellationError() }; return [.bears, .isNeeded].contains(question.kind) ? Set(things.indices) : [] } }
-        let key = Key(Errand(ask: "Order lunch.", notes: ["Noah can't stand walnuts."], details: Self.details, site: "Lunchbox", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Silent(), labels: true, draw: Seeded(5))
+        let key = Key(Errand(ask: "Order lunch.", notes: ["Noah can't stand walnuts."], details: Self.details, site: "Lunchbox", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Silent(), draw: Seeded(5))
         let told = try await key.told(), its = try await shown(key, ["Walnut loaf", "Kasia (my landlady)"])
         #expect(!([told] + its).contains { $0.contains(covered) || $0.folded.contains("walnut") || $0.contains("landlady") }, "\(told) \(its)")
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What stands for all that's hidden, where Claude gets labels: "[name 1]", "[private 2]", "[postcode]". Each stands for one text and
+/// What stands for all that's hidden: "[name 1]", "[private 2]", "[postcode]". Each stands for one text and
 /// each text has one, so whatever Claude reads can be turned back word for word.
 ///
 /// Within the key a sign nobody writes stands in the text, and only what Claude is really shown gets its number, in the order it's

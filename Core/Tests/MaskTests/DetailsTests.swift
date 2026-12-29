@@ -69,7 +69,7 @@ struct Person {
         }
         for (part, real) in ["bday-day": two(day.day), "bday-month": two(day.month), "bday-year": "\(day.year!)"] { #expect(try await key.real("[birthday]", for: Line(.box, "", place: 0, asks: [part])) == real) }
         // A sample that may be read two ways says no form.
-        await #expect(throws: Key.Refusal.holdsHalf) { try await key.real("[birthday as 01/02/1990]", for: nil) }
+        await #expect(throws: Key.Refusal.hasNoSuch) { try await key.real("[birthday as 01/02/1990]", for: nil) }
     }
 
     @Test func aDayToChooseStaysThoughSomebodyWasBornOnAnother() async throws {
@@ -77,14 +77,6 @@ struct Person {
         let texts = ["Friday 8 January", "Fri 8 Jan 2027", "© 2026 Marsh Lane Pharmacy", "8 January 1948", "Birthday: 8 January", "Your birthday is on Friday 8 January"]
         let shown = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
         #expect(Array(shown[..<3]) == Array(texts[..<3]) && !shown[3...].contains { $0.contains("8 January") && !$0.contains("18") && !$0.contains("28") }, "\(shown)")
-    }
-
-    @Test(arguments: 0..<10) func aMadeUpNumberThatTurnsUpForRealHoldsNothingUp(seed: Int) async throws {
-        let key = Key(Errand(ask: "Pay with it", site: "", today: .now), draw: Seeded(seed))
-        func shown(_ digits: String) async throws -> String { String(try await key.shown(Page(title: "", lines: [Line(.text, "Card ending \(digits)", place: 0)])).lines[0].words.suffix(4)) }
-        let made = try await shown("4417"), other = try await shown(made)
-        #expect(made != "4417" && other != made)
-        #expect(try await key.real("Card ending \(other)", for: nil) == "Card ending \(made)")
     }
 
     @Test(arguments: ["Friday 8 January 2027 at 14:30", "$1,249.50 for 3 items", "Size 42, 10000 steps, 100 ml", "2026/2027 season, 45 min", "Table for 6 at 19:15", "4.8 (1,204 reviews)", "Room 12, 3rd floor", "£45 · 40 min", "01/09/2027", "09:00–17:30"])
@@ -102,14 +94,15 @@ struct Person {
 }
 
 @Suite struct AlphabeticalOrder {
-    @Test(arguments: 0..<30) func aSwappedListStandsInOrder(seed: Int) async throws {
+    /// A list by the alphabet stands in the order of its labels' numbers, which were drawn: where somebody stands says nothing.
+    @Test(arguments: 0..<30) func aHiddenListStandsInTheOrderOfItsNumbers(seed: Int) async throws {
         var draw = Seeded(seed)
         let people = Folk.people(8, &draw).map { "\($0.given) \($0.family)" }.sorted { $0.folded < $1.folded }
         let page = Page(title: "People", lines: [Line(.heading, "People", place: 0)] + people.enumerated().flatMap { [Line(.link, $1, place: 2 * $0 + 1), Line(.text, "Last seen \($0 + 1) days ago", place: 2 * $0 + 2)] })
         let key = Key(Errand(ask: "Message \(people[3])", site: "Mock Messages", today: .now), draw: Seeded(seed + 77))
         let shown = try await key.shown(page)
         let names = shown.lines.filter { $0.kind == .link }.map(\.words)
-        #expect(names == names.sorted { $0.folded < $1.folded })
+        #expect(names == names.sorted { $0.compare($1, options: .numeric) == .orderedAscending })
         for (index, line) in shown.lines.enumerated() where line.kind == .link {
             #expect(try await key.real(line.words, for: line) == people[(line.place - 1) / 2])
             #expect(shown.lines[index + 1].place == line.place + 1, "what stands under a name goes with it")
@@ -154,21 +147,23 @@ struct Person {
     @Test(arguments: [("GB", "the UK", "Scotland"), ("United States", "the USA", "Ohio"), ("Canada", "Canada", "Ontario"), ("Portugal", "Portugal", "Bergen")], 0..<4) func theCountryStaysHomeToo(home: (says: String, called: String, other: String), seed: Int) async throws {
         let errand = Errand(ask: "Send a kettle to \(home.called). My brother Jonas lives in Norway.", notes: ["I grew up in Peru."], details: ["country": home.says, "tel": "07700 900314"], site: "Fenwright Kettles", today: .now)
         let key = Key(errand, picker: Scripted(bears: ["Peru"]), draw: Seeded(seed)), told = try await key.told()
-        #expect(told.contains("[country]") && told.contains("[phone]") && !told.contains(covered), "\(told)")
+        #expect(told.contains("[country]") && told.contains("[phone]"), "\(told)")
         for other in ["Norway", "Peru", home.says, home.called.replacing("the ", with: "")] { #expect(!told.has(other), "\(told)") }
         #expect(try await key.real(told, for: nil).contains("Jonas lives in Norway"), "\(told)")
         let all = ["Albania", "Canada", "France", "Portugal", "United Kingdom", "United States"], theirs = Regions.country(home.says)![0]
         let page = Page(title: "", lines: all.enumerated().map { Line(.choice, $1, question: "Country", group: 1, isOn: $1 == theirs, place: $0) } + [Line(.text, "Ships within \(home.called)", place: 8), Line(.link, theirs, place: 9)]), shown = try await key.shown(page).lines
-        #expect(shown[..<6].contains { $0.words == theirs } && Set(shown[..<6].map(\.words)).count == 6 && !shown[..<6].contains { $0.isOn == true } && shown[6].words.hasSuffix("[country]") && shown[7].words == "[country]", "\(shown.map(\.words))")
+        #expect(shown[..<6].contains { $0.words == theirs } && Set(shown[..<6].map(\.words)).count == 6 && !shown[..<6].contains { $0.isOn == true } && shown[6].words.contains("[country") && shown[7].words.hasPrefix("[country") && shown.last!.words.hasPrefix("What's chosen in the list above is [country"), "\(shown.map(\.words))")
+        for line in shown.dropLast() { #expect(try await key.real(line.words, for: line) == page.lines.first { $0.place == line.place }!.words) }
         #expect(try await key.real("[country]", for: shown[1]) == (home.says == "GB" ? theirs : home.says))
         #expect(key.madeUp(in: "country=\(theirs)").isEmpty)
     }
 
-    /// A state that's one of two on offer shows by its name, and a code only where it is one: "OK" isn't Oklahoma.
+    /// A state that's one of two on offer has a label, and so has the other, and a code only where it is one: "OK" isn't Oklahoma.
     @Test func aStateStaysHomeToo() async throws {
         let key = Key(Errand(ask: "Order a kettle", details: ["address-level1": "OK", "address-level2": "Tulsa", "postal-code": "74103"], site: "Fenn", today: .now), draw: Seeded(1))
         let shown = try await key.shown(Page(title: "", lines: ["OK, got it", "Tulsa, OK 74103", "Oklahoma residents pay tax", "TULSA"].enumerated().map { Line(.text, $1, place: $0) } + [Line(.choice, "Ohio", place: 4), Line(.choice, "Oklahoma", isOn: true, place: 5)])).lines.map(\.words)
-        #expect(shown == ["OK, got it", "[town], [state or region] [postcode]", "[state or region] residents pay tax", "[town]", shown[4], "[state or region]"] && shown[4] != "Oklahoma", "\(shown)")
+        #expect(shown == ["OK, got it", "[town], [state or region] [postcode]", "[state or region as form 2] residents pay tax", "[town]", shown[4], "[state or region as form 2]"] && shown[4].hasPrefix("["), "\(shown)")
+        #expect(try await key.real("Oklahoma: [state or region as form 2], and in short [state or region]", for: nil) == "Oklahoma: Oklahoma, and in short OK")
     }
 
     /// In whichever country, each detail is only named, shows by its name wherever a page has it, and is written in as the vault has it.
@@ -210,29 +205,16 @@ struct Person {
         #expect(key.madeUp(in: "note=Born+%5Bbirthday+as+31%2F12%2F1999%5D") == ["[birthday]"] && key.madeUp(in: "user[birthday]=1948-01-08&user%5Bfull%20name%5D=Ana").isEmpty)
     }
 
-    /// A country that stands for another's shares no word with it.
-    @Test func aCountryStandsForNoneOfItsWords() {
-        var draw = Seeded(1)
-        for _ in 0..<2000 { #expect(!Regions.exchanged("Samoa", among: Regions.countries, by: &draw)![0].1.has("Samoa")) }
-    }
-
     /// However somebody else's country is written, it's hidden and comes back. Of "Cocos (Keeling) Islands" a word still shows.
     @Test func anothersCountryIsHidden() async throws {
         let written = ["Trinidad and Tobago", "Trinidad & Tobago", "Côte d'Ivoire", "Northern Ireland", "the Czech Republic", "the Netherlands", "Holland", "Ivory Coast", "Myanmar", "Hong Kong", "the UAE", "South Korea", "Val d’Isère", "L’Aquila"]
         let few = Regions.countries.map { $0[0] }.filter { !["GB", "CC"].contains(Regions.country($0)![1]) }.enumerated().filter { $0.offset % 6 == 0 || !$0.element.allSatisfy(\.isLetter) }.map(\.element)
         for (index, country) in (few + written).enumerated() {
             let ask = "Send a kettle to my brother Jonas in \(country)", key = Key(Errand(ask: ask, details: ["country": "GB"], site: "Fenwright Kettles", today: .now), picker: Scripted(), draw: Seeded(index)), told = try await key.told()
-            #expect(!country.words.contains { $0.text.count > 3 && !["Islands", "South", "North", "Northern", "Island", "Southern"].contains($0.text) && told.has($0.text) } && !told.contains(covered), "\(country): \(told)")
+            #expect(!country.words.contains { $0.text.count > 3 && !["Islands", "South", "North", "Northern", "Island", "Southern"].contains($0.text) && told.has($0.text) }, "\(country): \(told)")
             let back = try await key.real(told, for: nil)
             #expect(back.folded.replacing(" & ", with: " and ").hasPrefix(ask.folded.replacing(" & ", with: " and ")), "\(told) \(back)")
         }
-    }
-
-    /// Others' numbers are of the person's country, and none begins as theirs.
-    @Test(arguments: 0..<20) func othersNumbersArentNextDoor(seed: Int) {
-        var draw = Seeded(seed)
-        let real = Home.all[seed % Home.all.count], home = Home.drawn(insteadOf: ["country": real.country, "tel": real.phone.replacing("#", with: "7"), "postal-code": real.postcode.replacing("#", with: "3").replacing("@", with: "H")], by: &draw)
-        #expect(home.country == real.country && home.phone.prefix(5) != real.phone.prefix(5) && home.postcode.prefix(2) != real.postcode.prefix(2), "\(home)")
     }
 
     /// A child's birthday, one without its year, and other ways to write one; a day there's to choose stays.
@@ -241,23 +223,22 @@ struct Person {
         let lines = ["Tom, born 25 October 2014", "Tom, 25-Oct-2001", "Joy's birthday, 7 December", "Date of birth: 03/02/2019", "Open on 7 December", "Next free: 12-Jan-2027", "Posted 14 May 2024"]
         let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
         #expect(!shown[0].contains("25 October") && !shown[1].contains("25-Oct") && !shown[2].contains("7 December") && !shown[3].contains("03/02/2019") && Array(shown[4...]) == Array(lines[4...]), "\(shown)")
-        let year = Int(shown[0].suffix(4))!
-        #expect(2013...2014 ~= year, "a child stays one: \(shown[0])")
-        #expect(try await key.real(shown[0], for: nil).hasSuffix("born 25 October 2014"))
+        for (text, line) in zip(shown, lines) { #expect(try await key.real(text, for: nil) == line) }
         #expect(try await Key(Errand(ask: "Book a hall for Joy's birthday, 7 December", site: "Fenn", today: today), draw: Seeded(seed)).told().contains("7 December"))
     }
 
     /// Others' places: a box at the post office, and a postcode of another country before its town.
     @Test func othersPlaces() async throws {
         let lines = ["Leave it at P.O. Box 179", "Storgatan 81, 352 22 Växjö", "Kerkstraat 9, 8095 NZ Zwolle", "Elm St, Great Neck, NY 11023"], shown = try await Key(Errand(ask: "Order a kettle", details: ["country": "US", "postal-code": "44106"], site: "Fenn", today: .now), draw: Seeded(3)).shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
-        #expect(!shown[0].contains("179") && !shown[1].contains("352 22") && !shown[2].contains("8095") && !shown[3].contains("11023") && shown[3].wholeMatch(of: /.*\D\d{5}/) != nil, "\(shown)")
+        #expect(!shown[0].contains("179") && !shown[1].contains("352 22") && !shown[2].contains("8095") && !shown[3].contains("11023"), "\(shown)")
     }
 
     /// With its country's code or without, in groups or in one, it's the same phone.
     @Test func aPhoneIsTheSameHoweverItsWritten() async throws {
         let ways = ["+1 (415) 867-1234", "4158671234", "415-867-1234", "14158671234"], key = Key(Errand(ask: "Order a kettle", details: ["tel": ways[0]], site: "", today: .now), draw: Seeded(1))
         let told = try await key.told(), shown = try await key.shown(Page(title: "", lines: ways.enumerated().map { Line(.text, "Call \($1)", place: $0) })).lines.map { $0.words.dropFirst(5) }
-        #expect(Set(shown) == ["[phone]"] && told.contains("[phone]"), "\(shown)")
+        #expect(told.contains("[phone]") && shown == ["[phone]", "[phone as form 2]", "[phone as form 3]", "[phone as form 4]"], "\(shown)")
+        for (index, way) in ways.enumerated() { #expect(try await key.real(String(shown[index]), for: nil) == way) }
     }
 
     /// What stands for a card's last digits is never a year, nor a number that's on the page.
@@ -298,11 +279,4 @@ struct Person {
         }
     }
 
-    /// A page may have more phone numbers and postcodes than are kept for fiction.
-    @Test(arguments: [2, 4]) func thereIsAlwaysAnotherNumber(seed: Int) async throws {
-        let lines = (0..<1500).map { Line(.text, "(415) \(200 + $0 / 100) \(1000 + $0 * 5), 9\(1000 + $0) CA", place: $0) }
-        let shown = try await Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), draw: Seeded(seed)).shown(Page(title: "", lines: lines)).lines
-        // A home in America has the fewest.
-        #expect(shown[0].words.contains("555-01") && Set(shown.map(\.words)).count == lines.count)
-    }
 }

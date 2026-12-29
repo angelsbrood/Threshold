@@ -1,87 +1,15 @@
 import Foundation
 
-/// What stands for a real name: a common one, drawn from the same pool for everybody, so it says nothing of the one
-/// it stands for, and a real one that slips through doesn't stand out among them.
-enum Invented {
-    /// `either`: somebody's as well as a place's, "a train from Clayton" and "Clayton sent you a photo".
-    enum Kind: CaseIterable { case given, family, town, either, word }
-
-    private static func pieces(_ text: String) -> [String] { text.split(separator: " ").map(String.init) }
-    /// Of many languages, and none that's an ordinary word too or stands within one, so that one is found wherever it's sent.
-    static let common: [Kind: [String]] = [
-        .given: pieces("""
-        Karen Kevin Gavin Janet Trevor Stuart Brenda Dennis Sandra Gerald Denise Keith Nigel Yvonne Bernard Conrad Desmond Edmund Heidi Joanna Kirsten Jerome Julian Kenneth Leonard Malcolm Norman \
-        Sabrina Patrick Quentin Ursula Raymond Valerie Samuel Wanda Theodore Audrey Beatrice Cecilia Deborah Alistair Eleanor Frances Cedric Harriet Edgar Ingrid Jacqueline Geoffrey \
-        Katherine Harold Isaac Margaret Jonathan Natalie Laurence Marcus Rebecca Rosalind Stephanie Christine Wesley Dorothy Emily Gillian Duncan Hannah Frederick Jessica Kathleen Miriam Naomi \
-        Roberta Maurice Virginia Wendy Zelda Bernadette Derek Ernest Hilda Floyd Judith Kristin Jeremy Louise Mitchell Priscilla Nicholas Tabitha Rupert Sidney Wilma Tobias Carlos Miguel Diego Lucia \
-        Rafael Giovanni Chiara Pierre Jacques Yvette Natasha Tatiana Ahmed Fatima Hassan Leila Khalid Aisha Sanjay Indira Deepak Akira Kenji Hiroshi Naoko Kwame
-        """),
-        .family: pieces("""
-        Peterson Anderson Johnson Robinson Thompson Harrison Stevenson Richardson Henderson Patterson Simpson Morrison Nicholson Donaldson Gibson Jackson Mathews Parkinson Watson \
-        Wilson Edwards Roberts Stephens Hopkins Jenkins Watkins Dawkins Hawkins Perkins Rollins Griffiths Hughes Lloyd Pritchard Vaughan MacDonald McKenzie McCarthy McBride McGregor Sinclair \
-        Drummond Gallagher Kennedy Sullivan Donovan Callahan Flanagan Brennan Doherty Gilmore Lombardi Ferrari Gonzales Hernandez Rodriguez Martinez Fernandez Lopez Sanchez Ramirez Torres Alvarez \
-        Mendoza Castillo Schmidt Hoffman Zimmerman Schultz Krueger Lehmann Kaufman Andersen Jensen Hansen Olsen Petersen Nielsen Johansson Lefebvre Fournier Moreau Laurent Novak Ivanov Rahman \
-        Hussain Chaudhry Sharma Kapoor Nakamura Yamamoto Suzuki Kobayashi Nguyen Zhang Atkinson Barnett Bartlett Bradshaw Cunningham Dempsey Elliott Emerson Farrell Garrett Goodwin Humphrey \
-        Lindsay Newman Norris Osborne Pearson Randolph Reynolds Townsend Wallace Whitaker Wyatt
-        """),
-        .town: pieces("""
-        Georgetown Newport Manchester Lexington Arlington Bristol Cambridge Canterbury Cleveland Exeter Glasgow Marlborough Norwich Nottingham Plymouth Portland Princeton Rochester Southampton \
-        Belfast Aberdeen Berwick Brighton Dunedin Hobart Napier Fremantle Geelong Kelowna Moncton Bedford Burlington Winchester Lancaster Stockton Richmond Hartford
-        """),
-        .either: pieces("""
-        Clayton Lincoln Preston Kendall Stafford Sheldon Hartley Langley Dayton Sutton Trenton Winslow Kingston Milford Carlisle Douglas Prescott Hamilton Crawford Holloway Thornton Baldwin Sheridan \
-        Montgomery Madison
-        """),
-    ]
-    private static let starts = pieces("Tar Cor Mar Bren Dar Lor Hal Fen Jas Kel Mer Nor Per Quil Ros Sor Tal Wen Yar Zel El Is Or Av Ned Ril Sel Tov Ul Vel"),
-                       ends = pieces("len win rin dan ley vin sen mer lin ren don nor lan ric wen som")
-
-    /// Which pool a name is from.
-    static func kind(of name: String) -> Kind? { common.first { $0.value.contains { $0.folded == name.folded } }?.key }
-
-    /// A name that `isTaken` doesn't know. A word nobody has, put together from pieces, stands for a thing no like
-    /// word is known for, and for names where a page has hundreds of people and the pool runs out.
-    static func name(_ kind: Kind, by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> String {
-        for kind in kind == .either ? [.either, .given] : [kind] {
-            if let name = common[kind]?.shuffled(using: &draw).first(where: { !isTaken($0.folded) }) { return name }
-        }
-        var middle = ""
-        for turn in 1... {
-            let name = starts.randomElement(using: &draw)! + middle + ends.randomElement(using: &draw)!
-            if name.count >= 6, !Lexicon.isOrdinary(name.folded), !Lexicon.isOrdinary(name), !Lexicon.given.contains(name.folded), !isTaken(name.folded) { return name }
-            // The pieces run out too: then one more goes between.
-            if turn % 200 == 0 { middle += ["a", "e", "o"].randomElement(using: &draw)! + ["l", "n", "r", "v"].randomElement(using: &draw)! }
-        }
-        fatalError("there's always another name")
-    }
-}
-
-extension Invented {
-    private static let sayings = [
-        "The blue folder is on the second shelf.", "Bring the long ladder when you can.", "The lamp in the hall is working again.", "I've left the parcel by the back stairs.", "There's soup in the green pot.",
-        "The spare chairs are in the shed.", "Take the wide path round the pond.", "The kettle needs a new lid.", "Your umbrella is still in our cupboard.", "The tall window sticks a little.",
-        "I found the missing jigsaw piece.", "The library shelf is finished at last.", "Please keep the wooden crate.", "The radio only plays one station.", "The curtains came out well.",
-    ]
-
-    /// Something to say that means nothing: one sentence to three, whatever the real text's length.
-    static func sentences(by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> [String] {
-        Array(sayings.filter { !isTaken($0) }.shuffled(using: &draw).prefix(Int.random(in: 1...3, using: &draw)))
-    }
-}
-
 /// Finding people in a text, by code and this Mac's tagger: which of its words are a person's name.
 enum People {
     struct Name: Hashable {
         let words: String
-        var isFamily = false
         /// It may as well be something else, "French" or "Olive" by itself: a local model says, and where none does it's a name.
         var isUnsure = false
         /// It may be what to do instead: "Bill Marlowe Books £600".
         var isOrder = false
         /// Nil where it may be one or somebody: this Mac doesn't know the word.
         var isPlace: Bool? = false
-        /// "H Marlowe", "Hettie M": a letter of it is all that stands of a name.
-        var isInitials = false
         /// It's asked about in this line, whatever it was elsewhere: "Order for Mere".
         var isHere = false
         /// It stands where any word may have a capital. Without any model at home it's none.
@@ -108,9 +36,9 @@ enum People {
                     func isHalf(_ one: Int, _ next: Int) -> Bool { words.indices.contains(one) && words.indices.contains(next) && piece[words[one].range.upperBound..<words[next].range.lowerBound] == "-" }
                     let from = isHalf(index - 1, index) && particles.contains(words[index - 1].folded) ? index - 1 : index, to = isHalf(index, index + 1) && words[index + 1].isLetters && !words[index + 1].isCapitalized && (!Lexicon.isOrdinary(words[index + 1].folded) || Lexicon.given.contains(words[index + 1].folded)) ? index + 1 : index
                     if from < to, name.isUnsure { names.remove(name) }
-                    if from < to { names.insert(Name(words: String(piece[words[from].range.lowerBound..<words[to].range.upperBound]), isFamily: name.isFamily, isUnsure: name.isUnsure, isPlace: name.isPlace)) }
+                    if from < to { names.insert(Name(words: String(piece[words[from].range.lowerBound..<words[to].range.upperBound]), isUnsure: name.isUnsure, isPlace: name.isPlace)) }
                 } }
-                names.formUnion(initials(in: run, of: words, piece) { word, isLast in
+                names.formUnion(besideInitials(in: run, of: words, piece) { word, isLast in
                     isKnown(word.folded) || found.contains { !$0.isUnsure && $0.words == word.text } || isLast && (tagged.people.contains(word.folded) || Lexicon.given.contains(word.folded) || !Lexicon.isOrdinary(word.folded) || run.count == words.count)
                 })
             }
@@ -118,7 +46,7 @@ enum People {
             guard isAsk else { continue }
             for word in words where word.isLetters && !word.isCapitalized && !Lexicon.isOrdinary(word.folded) && !particles.contains(word.folded) {
                 let lifted = piece.replacingCharacters(in: word.range, with: word.text.capitalized)
-                if Lexicon.isSpelled(word.text.capitalized) || Lexicon.given.contains(word.folded) || Lexicon.names(in: lifted).people.contains(word.folded) { names.insert(Name(words: word.text.capitalized, isFamily: false)) }
+                if Lexicon.isSpelled(word.text.capitalized) || Lexicon.given.contains(word.folded) || Lexicon.names(in: lifted).people.contains(word.folded) { names.insert(Name(words: word.text.capitalized)) }
             }
         }
         return names
@@ -162,23 +90,13 @@ enum People {
         return runs
     }
 
-    /// "H. Marlowe", "Hettie M.": a letter beside a name begins one too.
-    private static func initials(in run: Range<Int>, of words: [Word], _ text: String, isName: (_ word: Word, _ isLast: Bool) -> Bool) -> [Name] {
+    /// "Marlowe" of "H. Marlowe": what stands after a letter by itself.
+    private static func besideInitials(in run: Range<Int>, of words: [Word], _ text: String, isName: (_ word: Word, _ isLast: Bool) -> Bool) -> [Name] {
         func isLetter(_ index: Int) -> Bool {
             guard words[index].isInitial else { return false }
             return text[words[index].range.upperBound...].first == "." || !["a", "i"].contains(words[index].folded)
         }
-        var names: [Name] = []
-        for index in run where !isLetter(index) && words[index].isCapitalized {
-            let before = run[..<index].reversed().prefix(while: isLetter).count, isLast = index == run.upperBound - 1
-            if before > 0, isName(words[index], isLast) {
-                names.append(Name(words: words[index].text, isFamily: true))
-                names.append(Name(words: words[(index - before)...index].map(\.text).joined(separator: " "), isFamily: true, isInitials: true))
-            } else if index + 2 == run.upperBound, isLetter(index + 1), isName(words[index], false) {
-                names.append(Name(words: "\(words[index].text) \(words[index + 1].text)", isInitials: true))
-            }
-        }
-        return names
+        return run.dropFirst().filter { isLetter($0 - 1) && !isLetter($0) && words[$0].isCapitalized && isName(words[$0], $0 == run.upperBound - 1) }.map { Name(words: words[$0].text) }
     }
 
     private static func names(in run: Range<Int>, of words: [Word], _ text: String, _ tagged: (people: Set<String>, others: Set<String>, hidden: Set<String>), _ isAsk: Bool,
@@ -207,7 +125,7 @@ enum People {
         // "Dr Ford": whatever follows a title is a name, an ordinary word too.
         let title = run.last { Lexicon.titles.contains(words[$0].folded) && $0 + 1 < run.upperBound && words[$0].folded != "st" }
         if let title {
-            return Set(run[(title + 1)...].filter { !words[$0].isInitial && words[$0].isCapitalized }.enumerated().map { Name(words: words[$1].text, isFamily: $0 > 0 || title + 2 == run.upperBound) })
+            return Set(run[(title + 1)...].filter { !words[$0].isInitial && words[$0].isCapitalized }.map { Name(words: words[$0].text) })
         }
         // "Message Hettie", "New Message From Hettie": what comes before a name.
         while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
@@ -247,7 +165,7 @@ enum People {
             // "Latchkin Locks" may be a firm, and what it does is worth knowing; after a name people have, it's a surname.
             // "Hettie Price" may be somebody, though the page has a price too.
             let isUnsure = !isKnown(word.folded) && !isTagged(word) && (isStrange(word) ? isSmall(word.folded) && !isGiven(word) : isPlace(word) || isSurname && (isSmall(word.folded) || isPlain(word.folded) || !isGiven(words[run.lowerBound]) && !isKnown(words[run.lowerBound].folded)))
-            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isFamily: taken > 0, isUnsure: isUnsure, isPlace: taken > 0 && isPlaces(word) == nil ? false : isPlaces(word)))
+            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isUnsure: isUnsure, isPlace: taken > 0 && isPlaces(word) == nil ? false : isPlaces(word)))
             taken += 1
         }
         return names
