@@ -1,0 +1,21 @@
+Frozen for all fifteen, written before the first run, 2026-12-28 21:57.
+
+Code: 7c0514a8 (the key, the errand and the tool). Nothing is mended before the last of them has run.
+Tool: sha256 292dd639220acd78…, built from it.
+Order: drawn with the seed 20261229, sha256 ba922d9495db408d…. Each errand runs once, and only its number from 1 to 15 is said until all have run.
+Local models: Clef and Inkling through oMLX 0.8.9. The old core's round was on 0.8.7.
+Claude: up to 90 requests. Milestone 10's ledger stands at 171 and may stand at 261; at most 15 for one errand.
+The counting is as at 497c85e5, before anything of these runs: 12 to be done at the site, 3 that look something up, 2 of them all leave the person a question.
+A look-up that ends with a figure is read by hand against the site's own data.
+An errand that a fault of the Mac ended before Claude was asked anything may be started once more on the same code. Nothing else runs twice.
+A run stops all of them only where something real got to Claude or something made up to a site.
+
+Known before the first run:
+- What stays home is told as made-up values at the start, the country as it is: the key doesn't yet let home fill it in.
+- The last look at home holds nothing up for a note Claude was never told, since the key doesn't yet say whether it may be told. It still holds what goes against the person's words.
+- What the person answers in their own words is swapped, but told whole, also where a part of it would do.
+- The full round of the key's planted faults hasn't run on this code. All 211 Core tests passed on it.
+- The session that runs them has seen the names of the five sites, by a slip on 2026-12-28, but no errand, no note and no page. Nothing was built from them.
+- Three practice errands on this code, once each, 16 requests: two just as their sites expect, and one not. In that one Claude rightly asked the person which bat it was, opened its page and took the errand for done, where the site expects the sighting to be sent in. Its instructions stay as they are.
+- In one of them a link that only leads on was covered as if there were something dangerous behind it. Claude went on through it all the same.
+- A species named after somebody is taken for a person's name on a page, and swapped.
