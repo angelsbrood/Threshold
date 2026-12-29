@@ -32,12 +32,12 @@ public final class Record {
     private var parts: [String: Duration] = [:]
     private var within: Duration = .zero
     private var requests = 0
-    private var sheets = 0, stops = 0
+    private var sheets = 0, stops = 0, inquiries = 0
     private let began = ContinuousClock.now
 
     public init(_ folder: URL) throws {
         self.folder = folder
-        for name in ["claude", "pages", "sheets", "stopped"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        for name in ["claude", "pages", "sheets", "stopped", "questions"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
     }
 
     public func secrets(_ secrets: Secrets) throws { try write(secrets, "secrets.json") }
@@ -74,15 +74,28 @@ public final class Record {
         try write(Shown(sheet: sheet, agreed: agreed), "sheets/\(Self.number(sheets)).json")
     }
 
-    /// What home's last look stopped, and the person's own words that it was because of. None of it is told as it stands here.
-    func stopped(_ sheet: Sheet, against words: [String]) throws {
+    /// What home's last look stopped, and the person's own words that it was because of: what the press may be wrong by, or what the page
+    /// leaves out. None of it is told as it stands here.
+    func stopped(_ sheet: Sheet, against words: [String], missed: [String]? = nil) throws {
         stops += 1
-        try write(Stopped(sheet: sheet, against: words), "stopped/\(Self.number(stops)).json")
+        try write(Stopped(sheet: sheet, against: words, missed: missed), "stopped/\(Self.number(stops)).json")
     }
 
     public struct Stopped: Sendable, Codable, Equatable {
         public var sheet: Sheet
         public var against: [String]
+        public var missed: [String]?
+    }
+
+    /// What the person was asked, and what they said.
+    func question(_ inquiry: Inquiry, _ reply: Reply?) throws {
+        inquiries += 1
+        try write(Asked(inquiry: inquiry, reply: reply), "questions/\(Self.number(inquiries)).json")
+    }
+
+    public struct Asked: Sendable, Codable, Equatable {
+        public var inquiry: Inquiry
+        public var reply: Reply?
     }
 
     func end(_ ending: Ending) throws {

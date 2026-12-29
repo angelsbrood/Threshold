@@ -10,8 +10,15 @@ public protocol Judging: Sendable {
     /// Claude knew them only exchanged, and a page may only hint at what matters, so this is read at home. Throws where it can't say, and then
     /// nothing is sent.
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int>
+    /// Which of the `notes`, or of what the person answered since, say how something on `page` should be answered, where it leaves that open or
+    /// says otherwise. Where it can't say, the person sees the page and decides.
+    func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int>
     /// Whether `box`, the only one on `page` and not marked for what it's for, asks who is signing in. Where it can't say, Claude sees the page.
     func signsIn(_ box: Line, on page: Page) async throws -> Bool
+}
+
+extension Judging {
+    public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
 }
 
 /// The judge as the local models, which only pick by number: a quick one for every page, and one that reasons for the last look.
@@ -28,10 +35,26 @@ public struct HomeJudge: Judging {
 
     public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.against(words[0], pressing: line, on: page), from: words) }
 
+    public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.missed(asked, pressing: line, on: page), from: notes) }
+
     public func signsIn(_ box: Line, on page: Page) async throws -> Bool { try await !picker.picks(Self.signsIn(on: page), from: [box.said]).isEmpty }
 
     static func signsIn(on page: Page) -> Question {
         Question(kind: .signsIn, context: "Somebody has an account at this website, and comes to this page of it:\n\(Talk.words(of: page))", each: "Is this box the first step of signing in to an account they already have?", least: 0.5)
+    }
+
+    static func missed(_ ask: String, pressing line: Line, on page: Page) -> Question {
+        Question(kind: .isMissed, context: """
+            Somebody asked their assistant: \(ask)
+
+            The assistant has filled this in for them, and is about to press "\(line.words)", which can't be taken back afterwards:
+            \(Talk.words(of: page))
+
+            The person had noted these things before:
+            """, each: """
+                Does this say what the answer to something on the page should be, while the page has another answer there or leaves it undecided? It doesn't if the page agrees with it, as a \
+                range does that takes in what it says, if what was asked for now says otherwise, if nothing on the page asks for it, or if it's about something else.
+                """, least: 0.3)
     }
 
     static func against(_ ask: String, pressing line: Line, on page: Page) -> Question {

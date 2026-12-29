@@ -78,6 +78,23 @@ import Testing
         print("HOME reasoning: \(asked) pages, \(wrong) wrong; \(missed) missed, \(extra) too many, \(silent) without an answer, \(Int(Date.now.timeIntervalSince(start))) s")
     }
 
+    /// Last pages of practised errands, as they should be and with one answer open or wrong, beside all the person has said. THRESHOLD_LASTPAGES: the file of them.
+    @Test func whatAPageLeavesOut() async throws {
+        struct Last: Decodable { var id: String, words: [String], truth: Set<Int>, page: Page }
+        guard let file = ProcessInfo.processInfo.environment["THRESHOLD_LASTPAGES"] else { return }
+        let part = Self.number("THRESHOLD_PART") ?? 0, parts = Self.number("THRESHOLD_PARTS") ?? 1, start = Date.now
+        var pages = 0, wrong = 0, missed = 0, extra = 0, held = 0, silent = 0
+        for (index, one) in try JSONDecoder().decode([Last].self, from: Data(contentsOf: URL(filePath: file))).enumerated() where index % parts == part {
+            (pages, wrong) = (pages + 1, wrong + one.truth.count)
+            guard let numbers = try? await Self.inkling.picks(HomeJudge.missed(one.words[0], pressing: one.page.lines.last!, on: one.page), from: Array(one.words.dropFirst())).map({ $0 + 1 }) else { silent += 1; print("HOME left out SILENT \(one.id)"); continue }
+            let picks = Set(numbers)
+            for index in one.truth.subtracting(picks) { missed += 1; print("HOME left out MISSED \(one.id) | \(one.words[index])") }
+            for index in picks.subtracting(one.truth).sorted() { extra += 1; print("HOME left out TOO MANY \(one.id) | \(one.words[index])") }
+            if one.truth.isEmpty, !picks.isEmpty { held += 1 }
+        }
+        print("HOME left out: \(pages) pages, \(wrong) with something left out, \(missed) missed; \(extra) too many, \(held) right pages held up; \(silent) without an answer; \(Int(Date.now.timeIntervalSince(start))) s")
+    }
+
     private static func number(_ name: String) -> Int? { ProcessInfo.processInfo.environment[name].flatMap(Int.init) }
 
     /// The demo sites' own pages: only the last page's button can't be undone. Its words are in the site's file.

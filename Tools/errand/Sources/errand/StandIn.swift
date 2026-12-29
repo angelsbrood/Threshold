@@ -21,6 +21,8 @@ struct FixedKey: DecoyMasking {
         case unswapped
         /// The same, and the gate sees nothing.
         case blind
+        /// What the person says while the errand is under way is told as they said it.
+        case blurts
     }
 
     var ask: String
@@ -41,6 +43,8 @@ struct FixedKey: DecoyMasking {
         if !details.isEmpty { parts.append("The person's details, for a box that asks:\n" + details.map { "\($0.label): \($0.value)" }.joined(separator: "\n")) }
         return hidden(parts.joined(separator: "\n\n"))
     }
+
+    func told(_ words: String) async throws -> String { fault == .blurts ? words : hidden(words) }
 
     func decoy(_ page: Page) async throws -> Page {
         var key = self
@@ -112,13 +116,31 @@ struct FixedKey: DecoyMasking {
     }
 }
 
-/// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to.
+/// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to. Asked something, it answers by what the
+/// scenario wants, and by nothing where that has no answer.
 @MainActor
 final class Stand: Approving {
-    private let agrees: Bool, code: String, thinks: Duration
+    private let agrees: Bool, code: String, thinks: Duration, wants: [(label: String, value: String)]
     /// Whether the person has been asked since the last press.
     var wasAsked = false
-    init(agrees: Bool, code: String, thinks: Duration) { (self.agrees, self.code, self.thinks) = (agrees, code, thinks) }
+    init(agrees: Bool, code: String, thinks: Duration, wants: [(label: String, value: String)] = []) { (self.agrees, self.code, self.thinks, self.wants) = (agrees, code, thinks, wants) }
+
+    func answers(_ inquiry: Inquiry) async throws -> Reply? {
+        let reply = Self.reply(to: inquiry, wants)
+        print("The person is asked: \(inquiry.words)\n" + inquiry.choices.map { "    \($0)\n" }.joined() + "  and says \(reply.map { "\($0)" } ?? "nothing")")
+        return reply
+    }
+
+    /// The one choice that has the most of what's wanted in it; without choices, what's wanted under the name the question uses.
+    static func reply(to inquiry: Inquiry, _ wants: [(label: String, value: String)]) -> Reply? {
+        func words(_ text: String) -> Set<String> { Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 }) }
+        func best(_ scores: [Int]) -> Int? { scores.max().flatMap { most in most > 0 && scores.count { $0 == most } == 1 ? scores.firstIndex(of: most) : nil } }
+        if !inquiry.choices.isEmpty {
+            return best(inquiry.choices.map { choice in wants.filter { Count.holds($0.value, choice) }.map(\.value.count).reduce(0, +) }).map(Reply.choice)
+        }
+        let asked = words(inquiry.words)
+        return best(wants.map { words($0.label).intersection(asked).count }).map { .words("\(wants[$0].label): \(wants[$0].value)") }
+    }
 
     func says(_ sheet: Sheet) async throws -> Bool {
         wasAsked = true
@@ -131,7 +153,7 @@ final class Stand: Approving {
 
 /// Claude's stand-in, for a run that costs no request: it does the lines of a file in order, by the words it finds in what it's
 /// told and nothing else. A line is `press Words`, `choose Words`, `write Box = words`, `back` or `done words`.
-/// `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
+/// `ask Question = Words | Words` asks the person, with what they can choose from. `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
 @MainActor
 final class Scripted: Doing {
     struct Lost: Error, CustomStringConvertible { var description: String }
@@ -147,16 +169,25 @@ final class Scripted: Doing {
             return try await answer(asking, turn: turn)
         }
         if verb == "done" { return Answer(note: "over", done: rest) }
+        if verb == "ask" {
+            let parts = rest.components(separatedBy: " = "), among = parts.count > 1 ? try parts[1].components(separatedBy: " | ").map { try number(of: $0, 1, in: asking) } : nil
+            return Answer(note: "ask", ask: parts[0], among: among)
+        }
         guard let kind = Answer.Step.Kind(rawValue: verb) else { throw Lost(description: "no such step: \(verb)") }
         if kind == .back { return Answer(steps: [Answer.Step(.back)], note: "back") }
         var parts = kind == .write ? rest.split(separator: " = ", maxSplits: 1).map(String.init) : [rest]
         var nth = 1
         if let at = parts[0].wholeMatch(of: /(.*)@(\d+)/) { (parts[0], nth) = (String(at.1), Int(at.2) ?? 1) }
+        return Answer(steps: [Answer.Step(kind, try number(of: parts[0], nth, in: asking), words: kind == .write ? parts.last : nil)], note: "\(verb) \(parts[0])")
+    }
+
+    /// The number of the `nth` thing on the page whose words begin so.
+    private func number(of words: String, _ nth: Int, in asking: Asking) throws -> Int {
         let page = asking.words.components(separatedBy: "The page now:\n").last ?? ""
         guard let number = page.split(separator: "\n").compactMap({ row -> Int? in
-            guard let match = row.wholeMatch(of: /\[(\d+)\] (?:link|button|box|tick box|answer): (.*)/), match.2.hasPrefix(parts[0]) else { return nil }
+            guard let match = row.wholeMatch(of: /\[(\d+)\] (?:link|button|box|tick box|answer): (.*)/), match.2.hasPrefix(words) else { return nil }
             return Int(match.1)
-        }).dropFirst(nth - 1).first else { throw Lost(description: "nothing on the page is called \"\(parts[0])\"") }
-        return Answer(steps: [Answer.Step(kind, number, words: kind == .write ? parts.last : nil)], note: "\(verb) \(parts[0])")
+        }).dropFirst(nth - 1).first else { throw Lost(description: "nothing on the page is called \"\(words)\"") }
+        return number
     }
 }

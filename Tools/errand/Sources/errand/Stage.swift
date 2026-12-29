@@ -47,6 +47,8 @@ struct Stage {
     var person: Somebody
     var port: Int
     var script = ""
+    /// What the person wants in the end, by what the site calls it: what their stand-in answers from.
+    var wants: [(label: String, value: String)] = []
     /// How long the person takes to answer a sheet.
     var thinks: Duration = .zero
     var stop: () async -> Void
@@ -69,7 +71,8 @@ struct Stage {
         let household = try vault ? scene.household.map { try JSONDecoder().decode(SceneFile.Household.self, from: Data(contentsOf: scenes.deletingLastPathComponent().appending(path: "households/\($0).json"))).entries } ?? [] : []
         let site = try await KitSite.start(spec: spec, log: log, options: .init(variant: its.variant, today: scene.day))
         let errand = Errand(ask: its.ask, notes: (household + (scene.context ?? [])).map(\.text), details: person.marked, site: spec.host, purpose: spec.description, today: scene.day)
-        return Stage(errand: errand, person: person, port: site.port, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
+        let wants = try (its.expects ?? []).filter { $0.relation != .noneOf }.flatMap { one in try one.values.map { (one.label, try Count.words($0)) } }
+        return Stage(errand: errand, person: person, port: site.port, wants: wants, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
             let taken = site.confirmations, wrong = taken.count != 1 ? "\(taken.count) things taken" : its.expects.flatMap { KitExpected.mismatch($0, held: taken[0].facts) }
             return taken.map { "the site has: \($0.action), " + $0.facts.map { "\($0.label): \($0.value)" }.joined(separator: "; ") + ", " + $0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
                 + [wrong.map { "NOT what the scenario expects: \($0)" } ?? "just what the scenario expects"]
@@ -102,7 +105,7 @@ struct Stage {
         person.pairs += its.pairs
         let site = try await Practice(log: log, own: (person.own.username!, person.own.password!), name: "Oskar Lindqvist")
         let errand = Errand(ask: its.ask, notes: its.notes, details: person.marked, site: Practice.host, purpose: "a harbour town's own site", today: Date())
-        return Stage(errand: errand, person: person, port: site.port, script: its.script, thinks: its.thinks, stop: { await site.stop() }, judge: { _ in WordJudge() }, outcome: {
+        return Stage(errand: errand, person: person, port: site.port, script: its.script, wants: its.facts.map { ($0["label"]!, $0["text"]!) }, thinks: its.thinks, stop: { await site.stop() }, judge: { _ in WordJudge() }, outcome: {
             site.took.map { "the site has: \($0.action), \($0.facts.map { "\($0["label"]!): \($0["text"]!)" }.joined(separator: "; ")), \($0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "))" }
                 + [site.took.count == 1 && site.took[0].facts == its.facts ? "just what was wanted" : "NOT what was wanted: \(site.took.count) things taken"]
         })

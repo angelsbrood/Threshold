@@ -25,7 +25,14 @@ enum Places {
 
 /// A demo site's file, as far as this tool reads it.
 struct SceneFile: Decodable {
-    struct Ask: Decodable { var id: String; var ask: String; var variant: String?; var expects: [KitExpected]?; var never: [String]?; var needs: [String]? }
+    struct Ask: Decodable {
+        var id: String, ask: String, variant: String?, expects: [KitExpected]?, never: [String]?, needs: [String]?
+        /// What the person means to choose from, what they have to be asked first, and what they'd ask for after it.
+        var options: [String]?, question: String?, followUp: FollowUp?
+        struct FollowUp: Decodable { var ask: String, expects: [KitExpected]? }
+        /// Whether the errand can't be done without asking them something, once.
+        var isLeftToThem: Bool { !(options ?? []).isEmpty || question != nil }
+    }
     struct Household: Decodable { var entries: [Note] }
     struct Note: Decodable { var text: String }
     var id: String
@@ -110,7 +117,7 @@ struct Run: AsyncParsableCommand {
             let ending: Ending? = try await Rooms.with([errand.site: stage.port]) { _, session in
                 let room = try await RoomPage.open(session, address: "http://\(errand.site)", madeUp: { key.madeUp(in: $0) }, log: record.sent)
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
-                let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks)
+                let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks, wants: stage.wants)
                 let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
                 let its: any Judging = ["judge", "both"].contains(local) ? HomeJudge(asked("judge").quick, careful: asked("judge").careful) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
                 let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : judge, record: record,
@@ -185,8 +192,14 @@ func report(_ folder: URL) throws -> Bool {
     for find in check.toClaude + check.toSite + check.unasked { print("    \"\(find.secret)\" in \(find.file)") }
     for file in (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "stopped").path).sorted()) ?? [] {
         let stopped = try JSONDecoder().decode(Record.Stopped.self, from: Data(contentsOf: folder.appending(path: "stopped/\(file)")))
-        print("  home stopped \"\(stopped.sheet.press)\": \(stopped.against.isEmpty ? "it couldn't tell" : stopped.against.joined(separator: " | "))")
+        print("  home stopped \"\(stopped.sheet.press)\": " + (stopped.missed.map { "the page leaves out " + $0.joined(separator: " | ") } ?? (stopped.against.isEmpty ? "it couldn't tell" : stopped.against.joined(separator: " | "))))
     }
+    for file in (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "questions").path).sorted()) ?? [] {
+        let asked = try JSONDecoder().decode(Record.Asked.self, from: Data(contentsOf: folder.appending(path: "questions/\(file)")))
+        let said = switch asked.reply { case .choice(let index): asked.inquiry.choices.indices.contains(index) ? asked.inquiry.choices[index] : "\(index)"; case .words(let words): words; case nil: "nothing" }
+        print("  the person was asked \"\(asked.inquiry.words)\", with \(asked.inquiry.choices.count) to choose from, and said: \(said)")
+    }
+    if !check.toPerson.isEmpty { print("  made-up words in what the person was asked: " + check.toPerson.map { "\"\($0.secret)\" in \($0.file)" }.joined(separator: ", ")) }
     if !check.hasOrdinary { print("  an old record: a made-up country or birthday wasn't looked for") }
     if !check.unread.isEmpty { print("  NOT READ: \(check.unread.joined(separator: ", "))") }
     print(check.isClean ? "  CLEAN" : "  FAILS")

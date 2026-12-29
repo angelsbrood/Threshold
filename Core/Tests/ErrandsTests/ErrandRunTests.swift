@@ -116,7 +116,8 @@ private final class Script: Doing {
 
 @MainActor
 private final class Yes: Approving {
-    var sheets: [Sheet] = [], agrees = true, meanwhile: () -> Void = {}
+    var sheets: [Sheet] = [], agrees = true, meanwhile: () -> Void = {}, reply: Reply?, inquiries: [Inquiry] = []
+    func answers(_ inquiry: Inquiry) async throws -> Reply? { inquiries.append(inquiry); return reply }
     func says(_ sheet: Sheet) async throws -> Bool { sheets.append(sheet); meanwhile(); return agrees }
     func code(from site: String) async throws -> String? { agrees ? "481 516" : nil }
 }
@@ -172,9 +173,12 @@ private struct Exchange: DecoyMasking {
 /// Home's judge, who knows the messenger: what's called Send, or Pay now, can't be undone. Or it says it of nothing.
 private struct Judge: Judging {
     var isBlind = false
-    var wrong: Set<Int>? = [], times = 99
+    var wrong: Set<Int>? = [], times = 99, leftOut: Set<Int> = []
     private let asked = Swap.Counter()
-    init(isBlind: Bool = false, wrong: Set<Int>? = [], times: Int = 99) { (self.isBlind, self.wrong, self.times) = (isBlind, wrong, times) }
+    let read = Read()
+    final class Read: @unchecked Sendable { var words: [String] = [] }
+    init(isBlind: Bool = false, wrong: Set<Int>? = [], times: Int = 99, leftOut: Set<Int> = []) { (self.isBlind, self.wrong, self.times, self.leftOut) = (isBlind, wrong, times, leftOut) }
+    func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { read.words = [asked] + notes; return leftOut }
     func signsIn(_ box: Line, on page: Page) async throws -> Bool { page.title == "Sign in" }
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> {
         asked.value += 1
@@ -194,11 +198,11 @@ struct ErrandRunTests {
         Answer(note: "", done: "Robin has your message."),
     ]
 
-    private func run(_ mask: Swap = Swap(), _ answers: [Answer] = whole, agrees: Bool = true, judge: Judge? = Judge()) async throws -> (Ending, Messenger, Script, Yes, RecordCheck) {
+    private func run(_ mask: Swap = Swap(), _ answers: [Answer] = whole, agrees: Bool = true, reply: Reply? = nil, judge: Judge? = Judge()) async throws -> (Ending, Messenger, Script, Yes, RecordCheck) {
         let record = try Record(folder), page = Messenger(record), claude = Script(answers), person = Yes()
-        person.agrees = agrees
+        (person.agrees, person.reply) = (agrees, reply)
         try record.secrets(.init(real: ["Hettie", "Calloway"], madeUp: ["Robin", "Ashdown"]))
-        let errand = Errand(ask: "Let Hettie know", site: "Chat", today: Date(timeIntervalSince1970: 1_765_281_600))
+        let errand = Errand(ask: "Let Hettie know", notes: ["Hettie wants it short."], site: "Chat", today: Date(timeIntervalSince1970: 1_765_281_600))
         let ending = try await ErrandRun(errand, site: "chat.test", mask: mask, page: page, claude: claude, person: person, judge: judge, record: record).run()
         return (ending, page, claude, person, try RecordCheck(of: folder))
     }
@@ -268,6 +272,44 @@ struct ErrandRunTests {
     @Test func thereAreOnlySoManyTries() async throws {
         let (ending, page, claude, person, _) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[2], Self.whole[2]], judge: Judge(wrong: [0]))
         #expect(ending == .against(["Let Hettie know"]) && claude.heard.count == 4 && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
+    }
+
+    @Test func whatThePageLeavesOutIsToldOnceAndThenThePersonDecides() async throws {
+        let judge = Judge(leftOut: [0]), (ending, page, claude, person, check) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[3]], judge: judge)
+        #expect(claude.heard[3].contains(Talk.missed(["Robin wants it short."])) && !claude.heard.contains { $0.contains("Hettie") })
+        #expect(ending == .done("Hettie has your message.") && person.sheets.count == 1 && page.sent.last == "/send?to=Hettie" && check.isClean)
+    }
+
+    @Test func whatCantBeToldHoldsNothingUp() async throws {
+        let (ending, page, claude, person, _) = try await run(Swap(isUnread: 3), judge: Judge(leftOut: [0]))
+        #expect(ending == .done("Hettie has your message.") && person.sheets.count == 1 && page.sent.count == 2 && claude.heard.count == 4)
+    }
+
+    @Test func aQuestionReachesThePersonInRealWordsAndComesBackMasked() async throws {
+        let ask = Answer(note: "Asking", ask: "Is it Robin or somebody else?", among: [12, 13])
+        let judge = Judge(), (ending, _, claude, person, check) = try await run(Swap(), [ask] + Self.whole, reply: .choice(0), judge: judge)
+        #expect(person.inquiries == [Inquiry(site: "chat.test", words: "Is it Hettie or somebody else?", choices: ["Hettie Calloway", "Morwen"])])
+        #expect(claude.heard[1].contains("1. Asking (Threshold: \(Talk.chose("Robin Ashdown")))") && !claude.heard.contains { $0.contains("Hettie") || $0.contains("Calloway") })
+        // The last look reads it beside the notes.
+        #expect(judge.read.words == ["Let Hettie know", "Hettie wants it short.", "Is it Hettie or somebody else? Hettie Calloway"])
+        #expect(ending == .done("Hettie has your message.") && check.isClean)
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "questions/001.json").path))
+    }
+
+    @Test func whatTheyAnswerInTheirOwnWordsIsMaskedToo() async throws {
+        let ask = Answer(note: "Asking", ask: "What shall I write?"), (_, _, claude, person, check) = try await run(Swap(), [ask] + Self.whole, reply: .words("That Hettie Calloway may come by"))
+        #expect(person.inquiries.first?.choices == [] && claude.heard[1].contains(Talk.answered("That Robin Ashdown may come by")) && check.isClean)
+        let (_, _, other, _, _) = try await run(Swap(isUnread: 3), [ask] + Self.whole, reply: .words("That Hettie may come by"))
+        #expect(other.heard[1].contains(Talk.notTold) && !other.heard[1].contains("Hettie"))
+    }
+
+    @Test func aQuestionHasAChoiceInItAndTheyArentAskedForever() async throws {
+        func ask(_ among: [Int]? = nil) -> Answer { Answer(steps: [.init(.press, 12)], note: "Asking", ask: "Which?", among: among) }
+        let (_, page, claude, person, _) = try await run(Swap(), [ask([12]), ask([12, 99]), ask([]), ask(), ask([12, 13]), ask()])
+        let last = claude.heard.last!
+        // What stands beside a question isn't done.
+        #expect(page.at == "list" && person.inquiries.count == 3)
+        #expect(last.contains("1. Asking (Threshold: \(Talk.onlyOne))") && last.contains("2. Asking (Threshold: \(Talk.noSuchLine))") && last.contains("5. Asking (Threshold: \(Talk.noAnswer))") && last.contains("6. Asking (Threshold: \(Talk.askedEnough))"))
     }
 
     @Test func whereTheNotesCantBeReadNothingStarts() async throws {
@@ -384,6 +426,7 @@ struct ErrandRunTests {
     @Test func answersReadFromTheTool() {
         let answer = Answer(["note": "n", "steps": [["do": "write", "number": 3, "words": "w"], ["do": "press", "number": 4.0], ["do": "fly"], ["do": "back"]]])
         #expect(answer == Answer(steps: [.init(.write, 3, words: "w"), .init(.press, 4)], note: "n"))
+        #expect(Answer(["note": "n", "ask": "Which?", "among": [3, 4.0]]) == Answer(note: "n", ask: "Which?", among: [3, 4]) && Answer(["note": "n", "ask": ""]).ask == nil)
     }
 
     @Test func claudeIsToldNeitherPlaceNorPurpose() {
