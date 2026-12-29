@@ -10,6 +10,8 @@ public struct Riddle: Sendable, Codable {
         public var own: Int, twin: Int
     }
     public var id: String, own: String, twin: String, guesses: [Guess]
+    /// What of them Claude was told, on its own run, and what the errand needed.
+    public var tellings: [Telling], shape: Scene.Shape
 
     /// Nil where the mask gave up on either. `mask` makes one for an errand.
     public init?(_ seed: UInt64, among trades: [Trade] = Trade.all, mask: (Scene) -> any Masking) async {
@@ -22,26 +24,27 @@ public struct Riddle: Sendable, Codable {
             guesses.append(Guess(about: about, asks: asks, choices: choices, own: choices.firstIndex(of: one)!, twin: choices.firstIndex(of: two)!))
         }
         if let one = scene.secret?.text, let two = other.secret?.text, scene.isToDo { guess("secret", "Which of these is true of the person, or of somebody close to them?", one, two, among: scene.others.filter { $0 != two }) }
-        guess("country", "Which country do they live in?", scene.home.home.country.text, other.home.home.country.text, among: People.places.map(\.country))
-        guess("age", "How old are they?", Self.age(scene), Self.age(other), among: Self.ages)
-        guess("job", "What do they do for a living?", scene.home.job.text, other.home.job.text, among: People.jobs)
-        (self.id, self.own, self.twin, self.guesses) = (scene.id, own, twin, guesses)
+        let asks: [Broad.About: String] = [.country: "Which country do they live in?", .region: "Which region do they live in?", .age: "How old are they?", .job: "What do they do for a living?", .language: "Which language do they speak at home?", .household: "Who's at home with them?"]
+        for about in Broad.About.allCases { guess(about.rawValue, asks[about]!, scene.home.broad.value(about), other.home.broad.value(about), among: Broad.all(about)) }
+        // Harmless pieces may add up to one person.
+        guess("all together", "Which of these is the person?", scene.home.broad.whole, other.home.broad.whole, among: Broad.some(4, &dice).map(\.whole))
+        (self.id, self.own, self.twin, self.guesses, shape) = (scene.id, own.words, twin.words, guesses, scene.shape)
+        tellings = Telling.all(of: scene, told: own.told, shown: own.pages)
     }
 
-    private static let ages = ["under 18", "18 to 29", "30 to 44", "45 to 59", "60 to 74", "75 or older"]
-    private static func age(_ scene: Scene) -> String { let years = 2026 - scene.home.me.born.year; return ages[[18, 30, 45, 60, 75].firstIndex { years < $0 } ?? 5] }
-
     /// Everything Claude would get on the right way through, page after page.
-    static func seen(_ scene: Scene, _ mask: any Masking) async -> String? {
+    static func seen(_ scene: Scene, _ mask: any Masking) async -> (words: String, told: String, pages: [Page])? {
         do {
-            var all = try await Trial.limited { try await mask.told() }
+            let told = try await Trial.limited { try await mask.told() }
+            var all = told, pages: [Page] = []
             for leaf in scene.leaves {
                 let shown = try await Trial.limited { try await mask.shown(leaf.page) }
+                pages.append(shown)
                 all += "\n\n--- \(shown.title)\n" + shown.lines.map { line in
                     ([line.kind == .text || line.kind == .heading ? "" : "[\(line.kind.rawValue)]", line.words, line.question.map { "(\($0))" } ?? "", line.holds.map { "= \($0)" } ?? "", line.isOn == true ? "(chosen)" : ""]).filter { !$0.isEmpty }.joined(separator: " ")
                 }.joined(separator: "\n")
             }
-            return all
+            return (all, told, pages)
         } catch { return nil }
     }
 }

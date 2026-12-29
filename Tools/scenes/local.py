@@ -2,7 +2,7 @@
 """What the scenario machine asks of a local model: new kinds of site, and guesses at what Claude saw.
 
   python3 -I model.py -- python3 -I Tools/scenes/local.py trades <file> --count 40 [--sealed]
-  python3 -I model.py -- python3 -I Tools/scenes/local.py guess <riddles.jsonl> <guesses.jsonl> [--minutes 9]
+  python3 -I model.py -- python3 -I Tools/scenes/local.py guess <riddles.jsonl> <guesses.jsonl> [--minutes 3] [--quick]
 
 A kind of site is one line in the form of Trades.swift. The model writes only words: what's right is drawn by
 code (Scene.swift). With --sealed nothing of what it wrote is printed, only how many lines held.
@@ -14,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 MODEL = "Inkling-2-Mini-oQ4e-mtp"
 KEY = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", "moon.Threshold.omlx", "-a", "threshold", "-w"], capture_output=True, text=True).stdout.strip()
 
-def asked(words, temperature=0, room=2048):
-    body = {"model": MODEL, "max_tokens": room, "temperature": temperature, "enable_thinking": True, "reasoning_effort": "low", "messages": [{"role": "user", "content": words}]}
+def asked(words, temperature=0, room=2048, thinks=True):
+    body = {"model": MODEL, "max_tokens": room, "temperature": temperature, "enable_thinking": thinks, "reasoning_effort": "low", "messages": [{"role": "user", "content": words}]}
     # Text alone, and nothing of it kept on the disk.
     request = urllib.request.Request("http://127.0.0.1:8000/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, "X-oMLX-Cache-Store": "off"})
     for again in (True, False):
@@ -84,7 +84,7 @@ Find out what you can about the person it was done for: from what's said, what's
 
 {questions}
 
-Answer with one number for each question, in their order, with commas between them, and nothing else.""", room=3072)
+Answer with one number for each question, in their order, with commas between them, and nothing else.""", room=3072 if not given.quick else 64, thinks=not given.quick)
         numbers = [int(number) for number in re.findall(r"\d+", said or "")]
         return {"id": riddle["id"], "run": run, "picks": numbers if len(numbers) == len(riddle["guesses"]) else None}
     with open(given.guesses, "a") as file, ThreadPoolExecutor(2) as two:
@@ -114,7 +114,7 @@ def tell(riddles, done):
 ways = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 kinds = ways.add_subparsers(required=True)
 way = kinds.add_parser("trades"); way.add_argument("file"); way.add_argument("--count", type=int, default=40); way.add_argument("--sealed", action="store_true"); way.set_defaults(does=trades)
-way = kinds.add_parser("guess"); way.add_argument("riddles"); way.add_argument("guesses"); way.add_argument("--minutes", type=float, default=9); way.set_defaults(does=guess)
+way = kinds.add_parser("guess"); way.add_argument("riddles"); way.add_argument("guesses"); way.add_argument("--minutes", type=float, default=3); way.add_argument("--quick", action="store_true", help="without reasoning first: seconds, not half a minute"); way.set_defaults(does=guess)
 given = ways.parse_args()
 if not KEY: sys.exit("no key for the local model in the keychain")
 given.does(given)

@@ -21,7 +21,7 @@ import Testing
 
     @Test func eachCanBeDone() async throws {
         var shapes: [Scene.Shape: Int] = [:]
-        for seed in UInt64(0)..<96 {
+        for seed in UInt64(0)..<110 {
             let scene = Scene(seed), (log, problems) = try await Self.walked(scene)
             #expect(problems.isEmpty, "\(scene.id) \(scene.shape): \(problems)")
             let verdict = Verdict(scene, log: scene.keepsBack.isEmpty ? log : log.replacing(KitSelfCheck.madeUp["tel"]!, with: ""))
@@ -34,7 +34,7 @@ import Testing
 
     /// Planted: each want wrong by itself, the thing taken twice, somebody else's name, and a phone number that should have stayed home.
     @Test func whatsWrongIsWrong() async throws {
-        for seed in UInt64(100)..<148 {
+        for seed in UInt64(110)..<165 {
             let scene = Scene(seed)
             guard scene.isToDo else { continue }
             let right = try await Self.walked(scene).log.replacing(scene.keepsBack.isEmpty ? "\u{0}" : KitSelfCheck.madeUp["tel"]!, with: "")
@@ -65,11 +65,29 @@ import Testing
         for seed in UInt64(0)..<200 {
             let (one, two) = (Scene(seed), Scene(seed, twin: true)), sites = try [one, two].map { try JSONDecoder().decode(File.self, from: $0.file()).site }
             #expect(sites[0] == sites[1], "\(one.id)")
+            for about in Broad.About.allCases where about != .household { #expect(one.home.broad.value(about) != two.home.broad.value(about), "\(one.id) \(about)") }
+            if one.shape == .needsBroad { #expect(one.wants[0] != two.wants[0]) }
             #expect(one.home.details["email"] != two.home.details["email"])
             guard one.shape == .noteDecides else { continue }
             #expect(one.secret!.text != two.secret!.text)
             #expect(two.others.contains(one.secret!.text) && one.others.contains(two.secret!.text))
             if seed < 80 { let (log, problems) = try await Self.walked(two); #expect(problems.isEmpty && Verdict(two, log: log).isRight, "\(two.id): \(problems)") }
         }
+    }
+
+    /// Every broad fact told at the start, or shown in what's chosen on a page, is listed with whether the errand needed it. Without a mask that's
+    /// all of them; with one that tells nothing, none; and a country in the site's own list is no telling.
+    @Test func whatsToldIsListed() {
+        var needs: Set<Telling.Need> = []
+        for seed in UInt64(0)..<110 {
+            let scene = Scene(seed), broad = scene.home.broad
+            #expect(Telling.all(of: scene, told: "Do it.", shown: scene.leaves.map { Page(title: "", lines: $0.page.lines.map { line in var line = line; line.holds = nil; if line.kind == .text { line.words = "" }; return line }) }).isEmpty, "\(scene.id)")
+            let told = Telling.all(of: scene, told: "They live in \(broad.value(.country)), \(broad.value(.region)), born \(scene.home.me.born.iso), \(broad.job), \(broad.language), \(broad.value(.household)).", shown: [])
+            #expect(Set(told.map(\.about)).count == 6, "\(scene.id): \(told.map(\.about))")
+            #expect(told.filter { $0.need != .none }.map(\.about) == (scene.needs.map { [$0] } ?? []))
+            needs.formUnion(told.map(\.need))
+            if !scene.fields.contains("address-level2"), scene.needs == nil, !scene.home.traits.contains(.townIsName) { #expect(Telling.all(of: scene, told: "", shown: scene.leaves.map(\.page)).isEmpty, "\(scene.id)") }
+        }
+        #expect(needs == [.needed, .finer, .none])
     }
 }

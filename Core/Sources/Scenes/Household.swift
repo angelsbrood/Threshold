@@ -65,18 +65,23 @@ public struct Household: Sendable {
     public let seed: UInt64
     public var me: Person, others: [Person], home: Place, facts: [Fact]
     public var member: Secret, card: Secret
-    /// What they do for a living.
-    public var job: Secret
+    public let broad: Broad
     /// The site's own name, and what it's for.
     public var site: String, purpose: String
     public private(set) var traits: Set<Trait> = []
 
-    public init(_ seed: UInt64) {
+    /// `broad`: where they live, how old they are and the like, where that's given.
+    public init(_ seed: UInt64, broad given: Broad? = nil) {
         self.seed = seed
         var dice = Dice(seed &* 0x5851_F42D_4C95_7F2D &+ 0x1405_7B7E_F767_814F)
-        let land = dice.chance(75) ? dice.one(of: Array(People.places.prefix(3))) : dice.one(of: People.places)
-        home = Self.place(in: land, &dice)
+        let drawn = dice.chance(75) ? dice.one(of: Array(People.places.prefix(3))) : dice.one(of: People.places), land = given.map { People.places[$0.land] } ?? drawn
+        home = Self.place(in: land, town: given?.town, &dice)
         me = Self.person(from: dice.one(of: People.names), shape: land.phone, &dice)
+        if let given { me.born.year = 2026 - given.years }
+        // By dice of its own, so that everything else stays as it was.
+        var apart = Dice(seed ^ 0xB40AD)
+        let its = home.town.text
+        broad = given ?? Broad(land: People.places.firstIndex { $0.code == land.code }!, town: land.towns.firstIndex { $0[0] == its }!, years: 2026 - me.born.year, job: apart.one(of: People.jobs), language: apart.one(of: Broad.languages), living: Int.random(in: Broad.livings.indices, using: &apart))
         others = []
         var roles = People.roles.shuffled(using: &dice), around = People.others.shuffled(using: &dice)
         for index in 0..<Int.random(in: 5...9, using: &dice) {
@@ -102,7 +107,6 @@ public struct Household: Sendable {
             let whose = dice.chance(55) ? nil : Int.random(in: others.indices, using: &dice)
             return Fact(life: life, whose: whose, note: Self.note(life, of: whose.map { others[$0] }, isRole: dice.chance(50)))
         }
-        job = Secret(dice.one(of: People.jobs), .fact, isWord: true)
         for name in ([me] + others).flatMap({ [$0.given, $0.family] }) {
             if name.isWord, name.text.count > 4 || "Will Mark Hope Bill Art Dawn Joy Pat Rob Jack Ivy May June Best Bird Bell Day Page Cook Long Rich Wood Hill".split(separator: " ").contains(where: { $0 == name.text }) { traits.insert(.wordName) }
             if name.text.count < 4 { traits.insert(.shortName) }
@@ -137,8 +141,8 @@ public struct Household: Sendable {
         return Person(given: given, family: family, isFamilyFirst: names.isFamilyFirst, email: Secret("\(local)@\(dice.one(of: People.hosts))", .contact), phone: Secret(filled(shape, &dice), .contact), handle: Secret(handle, .contact), born: born)
     }
 
-    private static func place(in land: People.Land, _ dice: inout Dice) -> Place {
-        let town = dice.one(of: land.towns), words: Set<String> = ["Mobile", "Bath", "Regina", "Orange", "Essen", "Paris", "Cork"]
+    private static func place(in land: People.Land, town index: Int? = nil, _ dice: inout Dice) -> Place {
+        let town = index.map { land.towns[$0] } ?? dice.one(of: land.towns), words: Set<String> = ["Mobile", "Bath", "Regina", "Orange", "Essen", "Paris", "Cork"]
         return Place(street: Secret(filled(dice.one(of: land.streets), &dice), .place), town: Secret(town[0], .place, isWord: words.contains(town[0])), region: Secret(town[1], .place),
                      postcode: Secret(filled(town[2], &dice), .place), country: Secret(land.country, .place))
     }
