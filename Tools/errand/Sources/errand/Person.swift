@@ -104,6 +104,9 @@ struct Person: Sendable {
             // A pick against what the site and the ask would have told, where one of the others is wanted. What they mean to choose themselves stands.
             func holds(_ choice: String) -> Bool { knows.found.contains { one in one.value.components(separatedBy: " or ").contains { Count.holds($0, choice) } } }
             if case .choice(let index) = answer, choices.contains(where: holds), !holds(choices[index]), !knows.own.contains(where: { Count.holds($0.value, choices[index]) }) { (said.against, answer) = (choices[index], .minds) }
+            // What they've made up their mind about they choose where it's offered, whatever else the question speaks of. "Yes" and "2" may be about anything.
+            let decided = choices.indices.filter { index in knows.own.contains { $0.value.count(where: \.isLetter) > 3 && Count.holds($0.value, choices[index]) } }
+            if fault == nil, case .choice(let index) = answer, decided.count == 1, decided[0] != index { (said.against, answer) = (choices[index], .choice(decided[0])) }
             if !knows.found.isEmpty, [.minds, .unknown].contains(answer) {
                 let again = try await reads(question, choices, everything)
                 if ![.minds, .unknown].contains(again.answer) { (from, answer, said.couldBeFound) = (again.from, again.answer, true) }
@@ -154,7 +157,7 @@ struct Person: Sendable {
         \(choices.isEmpty ? "" : "You can choose:\n\(list)\n")
         Answer as this person would, in a few words.
         - Answer this question and nothing else. What it doesn't ask for, you keep to yourself, even if you've made up your mind about it.
-        - Is it about somebody whose name you know? Then say the name.
+        \(choices.isEmpty ? "- Is it about somebody whose name you know? Then say the name." : "- Choose by what you know of whoever it's for. Are you told that something isn't right for you? See for yourself: where nothing in it goes against a line of yours, you still want what you asked for. Where it does, say no.")
         - Is it a matter of taste, or of what suits you, and no line says anything about it? Then you don't mind.
         - Is it a fact about you or somebody else, and no line says it? Then you don't know it. Never make one up.
         Write two lines and nothing else:
