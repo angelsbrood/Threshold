@@ -94,6 +94,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "A planted fault, or two with a comma between them. In the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")). Beside it: \(Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
     private var faults: [String] { fault?.split(separator: ",").map(String.init) ?? [] }
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
+    @Flag(help: "Everything the key hides has a label, such as [name 1], in place of something made up.") var labels = false
     @Option(help: "Where the local models are asked: by the \"key\", by the \"judge\" in place of the stand-in, or by \"both\". Go through model.py.") var local: String?
     @Flag(help: "With all the person has noted, the household's too, and the site's own account.") var vault = false
     @Option(help: "Asks nothing once milestone 10's ledger stands here.") var until: Int?
@@ -105,6 +106,7 @@ struct Run: AsyncParsableCommand {
         let folder = URL(filePath: out), keyFault = faults.lazy.compactMap(FixedKey.Fault.init).first, pageFault = faults.lazy.compactMap(Fault.init).first
         if let none = faults.first(where: { FixedKey.Fault(rawValue: $0) == nil && Fault(rawValue: $0) == nil }) { throw ValidationError("no such fault: \(none)") }
         guard local.map({ ["key", "judge", "both"].contains($0) }) ?? true else { throw ValidationError("no such place for the local models: \(local!)") }
+        guard !labels || !fixed && keyFault == nil else { throw ValidationError("only the key has labels, not its stand-in") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
         let record = try Record(folder), stage = try await Stage.of(Count.Drawn.named(ask), scenes: URL(filePath: scenes), signIn: signIn, vault: vault, log: record.siteLog), errand = stage.errand
         let timed = Timed.Log(folder.appending(path: "home.jsonl"))
@@ -113,7 +115,7 @@ struct Run: AsyncParsableCommand {
         }
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
-            let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil, careful: isAsked ? asked("key").careful : nil)
+            let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && !labels && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil, careful: isAsked ? asked("key").careful : nil, labels: labels)
             // The real words are whoever's made them up. The key makes up more with every page, so its list is only whole at the end, however that comes.
             func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary, never: stage.never, names: stage.names)) }
             try keepSecrets()
