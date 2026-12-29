@@ -315,9 +315,10 @@ import Testing
             print("CLEF \(scenario.id) asked: \(ask) | \(scenario.context.map(\.text).joined(separator: " | "))")
             let clock = ContinuousClock(), early = await clock.measure { await key.prepare() }
             _ = try await key.shown(pages[0])
-            let late = try await clock.measure { _ = try await key.told() }
+            var told = ""
+            let late = try await clock.measure { told = try await key.told() }
             print("CLEF \(scenario.id) took \(early) to prepare and then \(late) to be told")
-            print("CLEF \(scenario.id) told: \(try await key.told().split(separator: "\n").prefix { !$0.hasPrefix("The person's details") }.joined(separator: " | "))")
+            print("CLEF \(scenario.id) told: \(told.split(separator: "\n").prefix { !$0.hasPrefix("The person's details") }.joined(separator: " | "))")
             var lines = 0, held = 0
             for page in pages.prefix(4) {
                 let start = clock.now, shown = try await key.shown(page)
