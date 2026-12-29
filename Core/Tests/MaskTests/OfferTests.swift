@@ -29,6 +29,8 @@ struct OfferTests {
             let order = page("Your order: \(name)", [(.link, "Basket"), (.heading, "You're ordering"), (.text, "1 x \(name.uppercased())"), (.text, about), (.text, "$\(price)"), (.text, "Delivery $2.00"), (.button, "Order \(name) now"), (.text, "All dishes come with rice")])
             let shown = try await key.shown(order)
             read.append(shown.texts)
+            // One label for all that's said of it: how many words that has says whose it is.
+            #expect(shown.lines[3].words.wholeMatch(of: /\[[^\]]+\]/) != nil, "\(shown.lines[3].words)")
             #expect(shown.lines[0].words == "Basket" && shown.lines[5].words == "Delivery $2.00" && shown.lines[7].words == "All dishes come with rice")
             #expect(try await key.real(shown.lines[6].words, for: nil) == "Order \(name) now")
         }
@@ -45,6 +47,17 @@ struct OfferTests {
         await after(1, key)
         let shown = try await key.shown(page("Thank you", [(.heading, "You may also like"), (.link, "Vegetable korma"), (.text, "$9.50"), (.link, "Vegetable jalfrezi"), (.text, "$10.25")]))
         #expect(!shown.texts.contains { $0.has("korma") || $0.has("jalfrezi") || $0.contains("9.50") || $0.contains("10.25") }, "\(shown.texts)")
+        #expect([1, 3].allSatisfy { shown.lines[$0].words.wholeMatch(of: /\[thing \d\]/) != nil }, "\(shown.texts)")
+    }
+
+    /// Two that begin alike are two, and a word that stands all over the site says nothing of the one that has it too.
+    @Test func twoOfOneNameAreTwo() async throws {
+        let key = key(), sizes = page("Vegetable dishes", [(.link, "Basket"), (.link, "Delivery"), (.button, "Vegetable korma, large"), (.text, "With free delivery"), (.button, "Vegetable korma, small"), (.text, "For one")])
+        _ = try await key.told(); _ = try await key.shown(sizes)
+        await key.picked(Array(sizes.lines[2...3]), among: [Array(sizes.lines[4...5])])
+        let shown = try await key.shown(page("Thank you", [(.text, "Vegetable korma, large"), (.text, "Vegetable korma, small"), (.text, "Delivery at eight")])).lines.map(\.words)
+        #expect(shown[0] != shown[1] && !shown.contains { $0.has("large") || $0.has("small") } && shown[2] == "Delivery at eight", "\(shown)")
+        #expect(try await [key.real(shown[0], for: nil), key.real(shown[1], for: nil)] == ["Vegetable korma, large", "Vegetable korma, small"])
     }
 
     /// The list again, as it was: labels there would say by their places what each of them stands for.
