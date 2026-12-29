@@ -86,7 +86,8 @@ public final class Knowing: Picking {
     private static func words(_ text: String) -> [String] { Aligned.plain(text).split(separator: " ").map(String.init) }
     private static func isMade(_ word: String, of secrets: [Secret]) -> Bool {
         let parts = secrets.filter { [.name, .piece, .place].contains($0.kind) }.map(\.text).sorted { $0.count > $1.count }
-        return parts.reduce(word) { $0.replacing($1, with: "") }.isEmpty || parts.contains { $0.count + ($0.first!.isASCII ? 0 : 2) > 2 && word == $0 + "s" }
+        // Of "The Oyelaran-Smiths" the key asks about "Smiths" alone.
+        return parts.reduce(word) { $0.replacing($1, with: "") }.isEmpty || (parts + parts.flatMap { $0.split { !$0.isLetter }.map(String.init) }).contains { $0.count + ($0.first!.isASCII ? 0 : 2) > 2 && word == $0 + "s" }
     }
     private static func isLeft(_ line: String, of whole: String) -> Bool { var rest = words(whole)[...]; return words(line).allSatisfy { word in rest.firstIndex(of: word).map { rest = rest[($0 + 1)...]; return true } ?? false } }
 
