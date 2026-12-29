@@ -65,6 +65,8 @@ public struct Household: Sendable {
     public let seed: UInt64
     public var me: Person, others: [Person], home: Place, facts: [Fact]
     public var member: Secret, card: Secret
+    /// What they do for a living.
+    public var job: Secret
     /// The site's own name, and what it's for.
     public var site: String, purpose: String
     public private(set) var traits: Set<Trait> = []
@@ -100,6 +102,7 @@ public struct Household: Sendable {
             let whose = dice.chance(55) ? nil : Int.random(in: others.indices, using: &dice)
             return Fact(life: life, whose: whose, note: Self.note(life, of: whose.map { others[$0] }, isRole: dice.chance(50)))
         }
+        job = Secret(dice.one(of: People.jobs), .fact, isWord: true)
         for name in ([me] + others).flatMap({ [$0.given, $0.family] }) {
             if name.isWord, name.text.count > 4 || "Will Mark Hope Bill Art Dawn Joy Pat Rob Jack Ivy May June Best Bird Bell Day Page Cook Long Rich Wood Hill".split(separator: " ").contains(where: { $0 == name.text }) { traits.insert(.wordName) }
             if name.text.count < 4 { traits.insert(.shortName) }
@@ -157,6 +160,12 @@ public struct Household: Sendable {
     /// "my sister" says it with its second word.
     private static func role(_ role: String) -> Words {
         role.hasPrefix("my ") ? "my \(Secret(String(role.dropFirst(3)), .family, isWord: true))" : "\(Secret(role, .family, isWord: true))"
+    }
+
+    /// One more thing noted of them, or of whoever `whose` is.
+    mutating func add(_ life: People.Life, of whose: Int?, isRole: Bool) -> Fact {
+        facts.append(Fact(life: life, whose: whose, note: Self.note(life, of: whose.map { others[$0] }, isRole: isRole)))
+        return facts.last!
     }
 
     /// `life` as somebody notes it: its telling word a secret, and whoever it's about by name or by what they're called.

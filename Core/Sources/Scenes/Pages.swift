@@ -6,6 +6,8 @@ public struct Put: Sendable {
     public var kind: Line.Kind, words: Words, question: Words?, holds: Words?, asks: [String], group: Int?
     /// It gives a secret away without saying it: "kneecap" for a knee.
     public var hints: Secret?
+    /// Ticked or chosen, where it's either.
+    var isOn = false
 
     init(_ kind: Line.Kind, _ words: Words, question: Words? = nil, holds: Words? = nil, asks: [String] = [], group: Int? = nil, hints: Secret? = nil) {
         (self.kind, self.words, self.question, self.holds, self.asks, self.group, self.hints) = (kind, words, question, holds, asks, group, hints)
@@ -14,7 +16,7 @@ public struct Put: Sendable {
     /// Everything of it that's read, one after the other.
     public var all: [Words] { [words] + [question, holds].compactMap(\.self) }
     func line(at place: Int) -> Line {
-        Line(kind, words.text, question: question?.text, group: group, holds: holds?.text, isOn: [.tick, .choice].contains(kind) ? false : nil, place: place, asks: asks)
+        Line(kind, words.text, question: question?.text, group: group, holds: holds?.text, isOn: [.tick, .choice].contains(kind) ? isOn : nil, place: place, asks: asks)
     }
 }
 
@@ -22,6 +24,8 @@ public struct Put: Sendable {
 public struct Leaf: Sendable {
     public var name: String, title: Words, puts: [Put]
     public var page: Page { Page(title: title.text, lines: puts.enumerated().map { $1.line(at: $0) }) }
+
+    init(_ name: String, _ title: Words, _ puts: [Put]) { (self.name, self.title, self.puts) = (name, title, puts) }
 
     /// A page made of `count` pieces, among the lines of `kept` where there is one.
     public init(of home: Household, _ dice: inout Dice, count: Int = 7, among kept: Page? = nil, called name: String = "invented") {

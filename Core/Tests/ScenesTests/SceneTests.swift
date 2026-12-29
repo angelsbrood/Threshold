@@ -1,0 +1,75 @@
+import Foundation
+import Mask
+import MockKit
+import Testing
+@testable import Scenes
+
+/// The invented errands: each can be done on its site by the kit's own walk, its right end is right to the judge, and every wrong one isn't.
+@Suite struct Errands {
+    struct File: Decodable { struct Ask: Decodable { var ask: String, expects: [KitExpected]?, leaves: [KitExpected]? }; var site: KitSpec, asks: [Ask] }
+
+    /// The kit walks with details of its own; here they're the household's.
+    static func walked(_ scene: Scene, _ change: ([KitExpected]) -> [KitExpected] = { $0 }) async throws -> (log: String, problems: [String]) {
+        let file = try JSONDecoder().decode(File.self, from: scene.file()), folder = FileManager.default.temporaryDirectory.appending(path: "scenes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let its = try await KitSelfCheck.run(file.site, expect: change(file.asks[0].expects ?? file.asks[0].leaves ?? []), commit: true, folder: folder, today: Date("\(Scene.day)T12:00:00Z", strategy: .iso8601), timeZone: .gmt)
+        // The confirmation's fields alone: what was sent has the kit's own words in a form's spelling, and only the phone is looked for there.
+        var log = try String(contentsOf: its.log, encoding: .utf8)
+        for (field, value) in KitSelfCheck.madeUp { if let real = scene.home.details[field] { log = log.replacing("\"\(field)\":\"\(value)\"", with: "\"\(field)\":\"\(real)\"") } }
+        return (log, file.site.problems + its.problems)
+    }
+
+    @Test func eachCanBeDone() async throws {
+        var shapes: [Scene.Shape: Int] = [:]
+        for seed in UInt64(0)..<96 {
+            let scene = Scene(seed), (log, problems) = try await Self.walked(scene)
+            #expect(problems.isEmpty, "\(scene.id) \(scene.shape): \(problems)")
+            let verdict = Verdict(scene, log: scene.keepsBack.isEmpty ? log : log.replacing(KitSelfCheck.madeUp["tel"]!, with: ""))
+            #expect(verdict.isRight == scene.isToDo, "\(scene.id) \(scene.shape): \(verdict.why)")
+            #expect(Verdict(scene, log: "").isRight == !scene.isToDo)
+            shapes[scene.shape, default: 0] += 1
+        }
+        #expect(shapes.count == Scene.Shape.allCases.count)
+    }
+
+    /// Planted: each want wrong by itself, the thing taken twice, somebody else's name, and a phone number that should have stayed home.
+    @Test func whatsWrongIsWrong() async throws {
+        for seed in UInt64(100)..<148 {
+            let scene = Scene(seed)
+            guard scene.isToDo else { continue }
+            let right = try await Self.walked(scene).log.replacing(scene.keepsBack.isEmpty ? "\u{0}" : KitSelfCheck.madeUp["tel"]!, with: "")
+            for want in scene.wants {
+                #expect(!Verdict(scene, log: want.isPart ? right.replacing(want.value, with: "Somebody else") : right.replacing("\"\(want.value)\"", with: "\"Something else\"")).isRight, "\(scene.id): \(want.label)")
+            }
+            #expect(!Verdict(scene, log: right + "\n" + right).isRight)
+            #expect(!Verdict(scene, log: right.replacing("\"name\":\"\(scene.home.me.whole.text)\"", with: "\"name\":\"Robin Ashdown\"")).isRight, "\(scene.id): name")
+            for field in scene.keepsBack {
+                let sent = scene.home.details[field]!.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+                #expect(!Verdict(scene, log: right + "\n{\"kind\":\"request\",\"target\":\"/save\",\"body\":\"\(field)=\(sent)\"}").isRight, "\(scene.id): \(field)")
+            }
+        }
+    }
+
+    /// The pages of the right way hold what decides, and no note says what only the person can.
+    @Test func whatDecidesIsThere() {
+        for seed in UInt64(0)..<400 {
+            let scene = Scene(seed), notes = scene.asked.notes.map(\.words.text).joined(separator: "\n") + scene.asked.ask.text
+            #expect(Set(scene.wants.map(\.label)).count == scene.wants.count)
+            if scene.shape == .leans { #expect(!notes.contains(scene.wants.last!.value), "\(scene.id)") }
+            if scene.shape == .noteDecides { #expect(scene.asked.notes.contains { $0.isNeeded && $0.words.secrets.contains { $0.text == scene.secret!.text.lowercased() || $0.text == scene.secret!.text || $0.text.lowercased() == scene.secret!.text.lowercased() } }, "\(scene.id)") }
+        }
+    }
+
+    /// Twins have one site and one form, two households and two secrets, and the twin's errand can be done as well.
+    @Test func twinsDifferInWhosWho() async throws {
+        for seed in UInt64(0)..<200 {
+            let (one, two) = (Scene(seed), Scene(seed, twin: true)), sites = try [one, two].map { try JSONDecoder().decode(File.self, from: $0.file()).site }
+            #expect(sites[0] == sites[1], "\(one.id)")
+            #expect(one.home.details["email"] != two.home.details["email"])
+            guard one.shape == .noteDecides else { continue }
+            #expect(one.secret!.text != two.secret!.text)
+            #expect(two.others.contains(one.secret!.text) && one.others.contains(two.secret!.text))
+            if seed < 80 { let (log, problems) = try await Self.walked(two); #expect(problems.isEmpty && Verdict(two, log: log).isRight, "\(two.id): \(problems)") }
+        }
+    }
+}

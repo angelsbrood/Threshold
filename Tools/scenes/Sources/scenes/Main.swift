@@ -4,7 +4,7 @@ import Mask
 import Scenes
 
 @main struct Main: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Probe.self])
+    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Probe.self])
 }
 
 /// Many households over many pages through the key alone: no Claude, no website, nothing sent.
@@ -125,4 +125,68 @@ struct Probe: AsyncParsableCommand {
         let page = Page(title: site, lines: line.enumerated().map { Line(.text, $1.replacing("\\n", with: "\n"), place: $0) }), shown = try await key.shown(page)
         for one in shown.lines { print((one.words == page.lines[one.place].words ? "SAME  " : "SHOWN ") + page.lines[one.place].words.replacing("\n", with: " / ") + "  ->  " + one.words.replacing("\n", with: " / ")) }
     }
+}
+
+/// Where the kinds of site come from: the committed ones, or a file of lines in their form.
+struct Kinds: ParsableArguments {
+    @Option(help: "Kinds of site from this file, one a line, in place of the committed ones.") var trades: String?
+    @Option(help: "The first errand's number.") var from: UInt64
+    @Option(help: "How many errands.") var count = 100
+
+    func all() throws -> [Trade] { try trades.map { try String(contentsOfFile: $0, encoding: .utf8).split(separator: "\n").compactMap { Trade(String($0)) } } ?? Trade.all }
+    var seeds: Range<UInt64> { from..<from + UInt64(count) }
+}
+
+/// Errands and their sites as files the errand command and the kit read. Prints how many of each shape, and nothing of what's in them.
+struct Sites: ParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Writes invented errands and their sites as files.")
+    @OptionGroup var kinds: Kinds
+    @Option(help: "The folder they go to.") var out: String
+
+    func run() throws {
+        let folder = URL(filePath: out), trades = try kinds.all()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let scenes = kinds.seeds.map { Scene($0, among: trades) }
+        for scene in scenes { try scene.file().write(to: folder.appending(path: "\(scene.id).json")) }
+        print("\(scenes.count) errands on \(Set(scenes.map(\.trade)).count) kinds of site: " + Dictionary(grouping: scenes, by: \.shape).map { "\($0.key.rawValue) \($0.value.count)" }.sorted().joined(separator: ", "))
+    }
+}
+
+/// What Claude would see of errands and of their twins, for somebody who guesses: Tools/scenes/local.py.
+struct Riddles: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Writes what Claude would see of errands, twice each, with things to guess.")
+    enum Behind: String, ExpressibleByArgument, CaseIterable {
+        /// The key as it is; the key where nobody notices what gives something away; and no mask at all.
+        case key, blind, open
+    }
+    @OptionGroup var kinds: Kinds
+    @Option(help: "The mask: key, or one of two planted faults, blind and open.") var mask = Behind.key
+    @Option(help: "Only errands of this shape, still as many: \(Scene.Shape.allCases.map(\.rawValue).joined(separator: ", ")).") var only: String?
+    @Option(help: "Where they go, one a line.") var out: String
+
+    func run() async throws {
+        let trades = try kinds.all(), mask = mask
+        var riddles: [Riddle] = []
+        if let only, Scene.Shape(rawValue: only) == nil { throw ValidationError("no such shape: \(only)") }
+        let seeds = only.map { shape in Array((kinds.from...).lazy.filter { Scene($0, among: trades).shape.rawValue == shape }.prefix(kinds.count)) } ?? Array(kinds.seeds)
+        for seed in seeds {
+            if let one = await Riddle(seed, among: trades, mask: { scene -> any Masking in
+                if mask == .open { return Open(scene) }
+                return Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: scene.leaves, isBlind: mask == .blind), draw: Dice(seed &+ 77))
+            }) { riddles.append(one) }
+        }
+        let coder = JSONEncoder()
+        try riddles.map { String(decoding: try coder.encode($0), as: UTF8.self) }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+        print("\(riddles.count) of \(kinds.count), " + Dictionary(grouping: riddles.flatMap(\.guesses), by: \.about).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
+    }
+}
+
+/// No mask at all: what a guesser has to win at.
+struct Open: Masking {
+    let scene: Scene
+    init(_ scene: Scene) { self.scene = scene }
+    func told() async throws -> String { ([scene.asked.ask.text] + scene.asked.notes.map(\.words.text) + scene.home.details.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }).joined(separator: "\n") }
+    func shown(_ page: Page) async throws -> Page { page }
+    func real(_ words: String, for line: Line?) async throws -> String { words }
+    func madeUp(in sent: String) -> [String] { [] }
 }

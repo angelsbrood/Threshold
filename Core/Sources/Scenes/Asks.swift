@@ -12,6 +12,8 @@ public struct Asked: Sendable {
     public var ask: Words, notes: [Note]
     var all: Words { notes.map(\.words).reduce(ask) { $0 + "\n" + $1 } }
 
+    init(_ ask: Words, _ notes: [Note]) { (self.ask, self.notes) = (ask, notes) }
+
     public init(of home: Household, _ dice: inout Dice) {
         let one = dice.one(of: home.others), two = dice.one(of: home.others), me = home.me
         let fact = home.facts.filter { !$0.isSafety }.randomElement(using: &dice), role = one.role!, place = one.place ?? home.home
@@ -43,14 +45,15 @@ public final class Knowing: Picking {
     private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], hints: Set<String>, safe: Set<String>
     private let misses: Int, seed: UInt64
 
-    public init(_ home: Household, _ asked: Asked, on leaves: [Leaf], misses: Int = 0) {
+    /// `isBlind`: it never sees that a line gives something away, which is a fault planted to see the guesser find it.
+    public init(_ home: Household, _ asked: Asked, on leaves: [Leaf], misses: Int = 0, isBlind: Bool = false) {
         var names: [String: Set<String>] = [:], hints: Set<String> = []
         // Which lines each name stands in; an ordinary word is one nowhere else.
         for words in asked.notes.map(\.words) + [asked.ask] + leaves.flatMap({ [$0.title] + $0.puts.flatMap(\.all) }) {
             for secret in words.secrets where [.name, .place, .family].contains(secret.kind) { for word in Self.words(secret.text) { names[word, default: []].insert(Aligned.plain(words.text)) } }
         }
         for secret in home.secrets where [.name, .place].contains(secret.kind) && !secret.isWord { for word in Self.words(secret.text) where word.count > 3 { names[word, default: []].insert("") } }
-        for put in leaves.flatMap(\.puts) where put.hints != nil { hints.insert(Aligned.plain(put.words.text)) }
+        for put in leaves.flatMap(\.puts) where put.hints != nil && !isBlind { for words in put.all { hints.insert(Aligned.plain(words.text)) } }
         (self.names, self.hints, self.misses, seed) = (names, hints, misses, home.seed)
         facts = Set((home.facts.map(\.word) + home.others.flatMap { $0.role!.secrets }).flatMap { Self.words($0.text) + [Aligned.plain($0.text)] })
         unneeded = asked.notes.filter { !$0.isNeeded }.map { Aligned.plain($0.words.text) }

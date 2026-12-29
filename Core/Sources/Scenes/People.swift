@@ -92,6 +92,11 @@ enum People {
     struct Life: Sendable {
         enum Kind: String, Sendable, Codable { case safety, health, work, money, belief, family, law, secret }
         var kind: Kind, word: String, own: String, other: String, hint: String, near: [String]
+
+        /// The same note with another of the words beside it: an elbow for a knee.
+        func other(_ word: String) -> Life {
+            Life(kind: kind, word: word, own: own.replacing(self.word, with: word), other: other.replacing(self.word, with: word), hint: hint, near: near.filter { $0 != word } + [self.word])
+        }
     }
 
     static let life: [Life] = """
@@ -145,6 +150,10 @@ enum People {
             return Life(kind: Life.Kind(rawValue: parts[0])!, word: parts[1], own: parts[2], other: parts[3], hint: parts[4], near: parts[5].split(separator: ",").map(String.init))
         }
 
+    /// What a site may offer that does harm to who has it, by the safety fact's word.
+    static let harms = ["penicillin": "Everybody gets a dose of amoxicillin on arrival", "nuts": "Almond and hazelnut cake is served to all", "shellfish": "Lunch is a pot of crab and prawns, shared", "epilepsy": "Strobe lights from start to end",
+                        "latex": "Latex gloves are worn throughout", "celiac disease": "You'll knead and eat fresh wheat bread"]
+    static let jobs = "baker|teacher|nurse|bus driver|lawyer|carpenter|accountant|farmer|barber|electrician|journalist|dentist|plumber|librarian|chef|postman|architect|welder|cleaner|pharmacist".split(separator: "|").map(String.init)
     static let hosts = ["quillmail.test", "post.test", "fenmail.test", "mail.example"]
     static let handles = ["skyfox", "oldkettle", "blue.heron", "mossgreen", "thirdgear", "papermoon", "kestrel", "nightowl"]
 }

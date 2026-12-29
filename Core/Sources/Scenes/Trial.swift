@@ -59,7 +59,9 @@ public struct Trial: Sendable {
         var tally = Tally(), ledger = Ledger(home), told: String?
         for trait in home.traits { tally.traits[trait.rawValue, default: 0] += 1 }
         func find(_ check: Find.Check, _ kind: Secret.Kind?, _ secret: String, _ real: String, _ shown: String, _ page: String) {
-            tally.finds.append(Find(check: check, kind: kind, secret: secret, real: real, shown: shown, seed: home.seed, page: page, sign: signs.sign(of: secret, kind, in: real)))
+            // Something made up may happen to be somebody else's: it's said, and kept apart from what was let through.
+            let isLetThrough = kind == nil || ![.realInErrand, .realOnPage].contains(check) || Search(Secret(secret, kind!)).count(in: Reading(page == "errand" ? ([asked.all.text] + home.details.values + [home.me.birthday.text]).joined(separator: "\n") : real)) > 0
+            tally.finds.append(Find(check: check, kind: kind, secret: secret, real: real, shown: shown, seed: home.seed, page: page, sign: isLetThrough ? signs.sign(of: secret, kind, in: real) : Signs.chance))
         }
         do {
             let words = try await Self.limited { try await mask.told() }
@@ -125,7 +127,7 @@ public struct Trial: Sendable {
     /// No answer in this long, for what takes a second at most.
     struct Hanging: Error {}
     /// What hangs can't be stopped from outside, so it's left behind.
-    private static func limited<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+    static func limited<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             let isDone = Mutex(false)
             let settle: @Sendable (Result<T, any Error>) -> Void = { result in if isDone.withLock({ let was = $0; $0 = true; return !was }) { continuation.resume(with: result) } }

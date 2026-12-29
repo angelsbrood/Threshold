@@ -2,6 +2,8 @@ import Foundation
 
 /// What finds have in common, read off the secret and where it stood, so that a thousand of them become a few causes to look into.
 struct Signs: Sendable {
+    /// The line never had it: a made-up word that's somebody else's real one.
+    static let chance = "met by chance"
     /// The words that stand somewhere with a small first letter, in an address or a file's name too; those of the ask and the needed notes.
     private let small: Set<String>, told: Set<String>
 

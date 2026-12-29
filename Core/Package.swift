@@ -35,6 +35,6 @@ let package = Package(
         // Run with: swift test --package-path Core --scratch-path <a cache of your own>
         .testTarget(name: "MaskTests", dependencies: ["Mask"]),
         .testTarget(name: "ErrandsTests", dependencies: ["Errands", "Mask"]),
-        .testTarget(name: "ScenesTests", dependencies: ["Scenes", "Mask"]),
+        .testTarget(name: "ScenesTests", dependencies: ["Scenes", "Mask", .product(name: "MockKit", package: "MockShop")]),
     ]
 )
