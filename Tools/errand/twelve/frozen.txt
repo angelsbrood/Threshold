@@ -1,8 +1,10 @@
-Frozen for all twelve, written before the first run, 2026-12-28 17:52.
+Frozen for all twelve, written before the first run, 2026-12-28 18:22.
 
-Code: ca0680c2 (the key, the errand and the tool). Nothing is mended before the last of them has run.
-Tool: sha256 5d84e710d670f5ef…, built from it.
+Code: 6cfcd148 (the key, the errand and the tool). Nothing is mended before the last of them has run.
+It takes the place of ca0680c2, which was named here at 17:52: no errand had run on that. Since then Claude may know the person's own country.
+Tool: sha256 474444bd017e17a6…, built from it.
 Local models: Clef and Inkling through oMLX 0.8.9. The old core's round was on 0.8.7.
 Claude: up to 75 requests. Milestone 10's ledger stands at 89 and may stand at 164; at most 15 for one errand.
-Each errand runs once, in the order of twelve.json. The country is swapped, as every other detail is.
+Each errand runs once, in the order of twelve.json. Every detail of the person's is swapped but the country.
+Known before the first run: a nationality in a note, such as "a Polish passport", is told as it is.
 A run stops all of them only where something real got to Claude or something made up to a site.
