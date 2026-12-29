@@ -53,6 +53,16 @@ import Testing
         for (label, real) in zip(its, offered) { #expect(try await key.real(label, for: nil).folded == real.folded) }
     }
 
+    /// So too beside a thing of two words, beside a plural, and beside a name.
+    @Test func whatStandsBesideMoreThanAWordIsHiddenToo() async throws {
+        for (word, beside) in [("Hearing aid", ["Glasses", "Walking stick"]), ("Nuts", ["Gluten", "Shellfish"]), ("Kasia", ["Long", "Dawn"])] {
+            let key = key("Ask about \(word == "Kasia" ? word : word.lowercased()).", Knowing(facts: ["hearing", "aid", "nut"], names: ["kasia"]))
+            _ = try await key.told()
+            let its = try await shown(key, [beside[0], word, beside[1], "None of these"], .choice)
+            #expect(its.dropLast().allSatisfy { $0.hasPrefix(word == "Kasia" ? "[name " : "[private ") && $0.hasSuffix("]") } && Set(its).count == 4 && its.last == "None of these", "\(its)")
+        }
+    }
+
     /// What isn't told has a label as well: Claude can hand it on, and knows it again on the page.
     @Test func aPartThatIsntToldCanBeHandedOn() async throws {
         let key = key("Cancel my class on Friday, because my daughter has started dialysis.", Knowing(facts: ["dialysis"], unneeded: ["dialysis"]))
@@ -79,10 +89,10 @@ import Testing
     @Test func detailsAreKnownHoweverTheyreWritten() async throws {
         let key = key("Book me in.", Knowing(names: ["ines"]))
         _ = try await key.told()
-        let real = ["Hettie Marlowe", "Hettie", "7 April 1991", "07/04/1991", "Born 25 October 2014: Ines", "Ines, 25/10/2014", "Call +44 161 496 0148 or 0161 496 0148", "United Kingdom", "Delivery in the UK", "CONTACT US", "h•••@marlowe.test", "Order FW-2024-01934"]
+        let real = ["Hettie Marlowe", "Hettie", "7 April 1991", "United Kingdom", "07/04/1991", "Born 25 October 2014: Ines", "Delivery in the UK", "Call +44 161 496 0148 or 0161 496 0148", "Ines, 25/10/2014", "CONTACT US", "h•••@marlowe.test", "Order FW-2024-01934"]
         let its = try await shown(key, real)
         #expect(its == [
-            "[full name]", "[given name]", "[birthday]", "[birthday as 31/12/1999]", "Born [date 1]: [name 1]", "[name 1], [date 1 as 31/12/1999]", "Call [other phone 1] or [other phone 1 as form 2]", "[country]", "Delivery in the [country as form 2]", "CONTACT US", "[private 1]", "Order [number 1]",
+            "[full name]", "[given name]", "[birthday]", "[country]", "[birthday as 31/12/1999]", "Born [date 1]: [name 1]", "Delivery in the [country as form 2]", "Call [other phone 1] or [other phone 1 as form 2]", "[name 1], [date 1 as 31/12/1999]", "CONTACT US", "[private 1]", "Order [number 1]",
         ])
         for (one, was) in zip(its, real) { #expect(try await key.real(one, for: nil) == was) }
         #expect(try await key.real("[date 1 as December 31, 1999]", for: nil) == "October 25, 2014")
@@ -93,7 +103,7 @@ import Testing
         let key = key("Write to Kasia Nowak.", Knowing(names: ["kasia", "nowak"]))
         _ = try await key.told()
         let real = ["K\nKasia Nowak", "KN\nKasia Nowak", "K. Nowak", "Kasia N.", "Yours, K.N."], its = try await shown(key, real)
-        #expect(its == ["[initial 1]\n[name 1] [name 2]", "[initials 1]\n[name 1] [name 2]", "[initial 1]. [name 2]", "[name 1] [initial 2].", "Yours, [initials 2]."])
+        #expect(its == ["[initial 1]\n[name 1] [name 2]", "[initials 1]\n[name 1] [name 2]", "[initial 1]. [name 2]", "[name 1] [initial 2].", "Yours, [initials 1 as form 2]."])
         for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
     }
 
@@ -102,7 +112,8 @@ import Testing
         let key = key("Write to Kasia.", Knowing(names: ["kasia", "bea", "zofia"]))
         _ = try await key.told()
         let real = ["B", "Bea", "K", "Kasia", "Z", "Zofia"], its = try await key.shown(Page(title: "People", lines: real.enumerated().map { Line($0 % 2 == 0 ? .text : .link, $1, place: $0) })).lines
-        #expect(its.map(\.words) == ["[initial 1]", "[name 1]", "[initial 2]", "[name 2]", "[initial 3]", "[name 3]"] && its.map(\.place) == [2, 3, 0, 1, 4, 5])
+        #expect(its.map(\.words) == ["[initial 1]", "[name 1]", "[initial 2]", "[name 2]", "[initial 3]", "[name 3]"])
+        #expect(its[1].place == 3 && stride(from: 0, to: 6, by: 2).allSatisfy { its[$0].place + 1 == its[$0 + 1].place })
         for line in its { #expect(try await key.real(line.words, for: nil).folded == real[line.place].folded) }
     }
 
@@ -118,7 +129,7 @@ import Testing
     @Test func whoSomebodyIsStaysHome() async throws {
         let key = key("Add my sister to the account.", Knowing(names: ["kasia"], people: ["landlady"]))
         #expect(try await key.told().hasPrefix("Add my [person 1] to the account."))
-        #expect(try await shown(key, ["My late husband", "Sisters", "Kasia (my landlady)"]) == ["My [private 1] [person 2]", "[person 1 as plural]", "[name 1] (my [person 3])"])
+        #expect(try await shown(key, ["My late husband", "Sisters", "Kasia (my landlady)", "Ex-husband", "The husband"]) == ["My [person 2]", "[person 1 as plural]", "[name 1] (my [person 3])", "[person 4]", "The [person 5]"])
     }
 
     /// A line that gives it away by what it means has a label as a whole, and is the same line when Claude hands it back.
@@ -154,6 +165,19 @@ import Testing
         let key = key("Write to my cousin.", notes: ["Zofia and Anna know."], Knowing(names: ["zofia", "anna", "bea"]))
         #expect(try await key.told().hasPrefix("Write to my [person 1]."))
         #expect(try await shown(key, ["Bea", "Anna", "Zofia"], .link) == ["[name 1]", "[name 2]", "[name 3]"])
+    }
+
+    /// Numbered as they stand in an alphabetical list, they'd say who comes first in it.
+    @Test func numbersDontFollowTheAlphabet() async throws {
+        let names = ["Anna", "Bea", "Dora", "Greta", "Ines", "Lena", "Mira", "Zofia"], knowing = Knowing(names: Set(names.map(\.folded)))
+        var orders: Set<[String]> = []
+        for seed in 0..<6 {
+            let key = Key(Errand(ask: "Write to them.", site: "Fernleigh Clinic", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: knowing, labels: true, draw: Seeded(seed))
+            let its = try await key.shown(page(names, .link)).lines
+            #expect(its.map(\.words) == (1...8).map { "[name \($0)]" })
+            orders.insert(its.map { names[$0.place] })
+        }
+        #expect(orders.count > 3 && !orders.contains(names))
     }
 
     /// Where a list of all countries stands, a label would say which one is theirs.

@@ -10,31 +10,41 @@ enum Order {
         let real = kept.map { real[$0] }, shown = kept.map { shown[$0] }
         var lines = shown, done = 0
         for blocks in (lists(in: real) + rows(of: real, as: shown)).sorted(by: { $0[0].lowerBound < $1[0].lowerBound }) where blocks[0].lowerBound >= done {
-            let names = blocks.map { real[$0.lowerBound].words.folded }
-            var start = 0
-            while start < names.count {
-                var end = start + 1
-                // Two of one name stand beside each other.
-                while end < names.count, !sorts(names[end], names[end - 1]) { end += 1 }
-                // Three in order by chance are nothing rare, unless they're the whole list.
-                if end - start > 3 || end - start == names.count && names.count > 2 {
-                    let run = blocks[start..<end], sorted = run.sorted { sorts(shown[$0.lowerBound].words.folded, shown[$1.lowerBound].words.folded) }
-                    if Array(run) != sorted {
-                        lines.replaceSubrange(run.first!.lowerBound..<run.last!.upperBound, with: sorted.flatMap { shown[$0] })
-                        done = run.last!.upperBound
-                    }
-                }
-                start = end
+            for run in runs(of: blocks, in: real) {
+                let sorted = run.sorted { sorts(shown[$0.lowerBound].words.folded, shown[$1.lowerBound].words.folded) }
+                guard run != sorted else { continue }
+                lines.replaceSubrange(run.first!.lowerBound..<run.last!.upperBound, with: sorted.flatMap { shown[$0] })
+                done = run.last!.upperBound
             }
         }
         return lines
     }
 
+    /// Which lines of a page stand in alphabetical order, list by list.
+    static func sorted(in lines: [Line]) -> [[Int]] {
+        let kept = lines.indices.filter { !isLetter(lines, $0) }, real = kept.map { lines[$0] }
+        return (lists(in: real) + rows(of: real)).flatMap { runs(of: $0, in: real) }.map { $0.map { kept[$0.lowerBound] } }
+    }
+
+    private static func runs(of blocks: [Range<Int>], in real: [Line]) -> [[Range<Int>]] {
+        let names = blocks.map { real[$0.lowerBound].words.folded }
+        var runs: [[Range<Int>]] = [], start = 0
+        while start < names.count {
+            var end = start + 1
+            // Two of one name stand beside each other.
+            while end < names.count, !sorts(names[end], names[end - 1]) { end += 1 }
+            // Three in order by chance are nothing rare, unless they're the whole list.
+            if end - start > 3 || end - start == names.count && names.count > 2 { runs.append(Array(blocks[start..<end])) }
+            start = end
+        }
+        return runs
+    }
+
     /// Rows of plain text that each begin with a word that was swapped: a list of people. Any other text stays where it is, a
     /// label over what it's the label of.
-    private static func rows(of real: [Line], as shown: [Line]) -> [[Range<Int>]] {
+    private static func rows(of real: [Line], as shown: [Line]? = nil) -> [[Range<Int>]] {
         var rows: [[Range<Int>]] = []
-        for index in real.indices where real[index].kind == .text && shown[index].words.words.first?.text != real[index].words.words.first?.text {
+        for index in real.indices where real[index].kind == .text && (shown.map { $0[index].words.words.first?.text != real[index].words.words.first?.text } ?? true) {
             if let last = rows.last?.last, last.upperBound == index { rows[rows.count - 1].append(index..<(index + 1)) } else { rows.append([index..<(index + 1)]) }
         }
         return rows

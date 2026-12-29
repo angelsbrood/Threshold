@@ -188,18 +188,19 @@ enum Facts {
         }.prefix(12).map(\.self)
     }
 
-    /// What `word` could be in the lists of `pages`: where one answer has the word and another is the same
+    /// What `word`, or a thing of several words, could be in the lists of `pages`: where one answer has it and another is the same
     /// but for it, what stands there.
     static func offered(for word: String, in pages: [Page]) -> [String] {
         var offered: [String] = []
+        let its = word.words.map(\.folded)
         for page in pages {
             for blocks in Order.lists(in: page.lines) {
                 let titles = blocks.map { page.lines[$0.lowerBound].words.split(separator: "\n").first.map(String.init) ?? "" }
                 for title in titles {
                     let own = title.words
-                    guard let at = own.firstIndex(where: { $0.folded == word.folded }) else { continue }
+                    guard let at = own.indices.first(where: { own[$0...].prefix(its.count).map(\.folded) == its }) else { continue }
                     for other in titles where other != title {
-                        let words = other.words, after = own.count - at - 1
+                        let words = other.words, after = own.count - at - its.count
                         guard words.count > at + after, zip(words.prefix(at), own).allSatisfy({ $0.folded == $1.folded }), zip(words.suffix(after), own.suffix(after)).allSatisfy({ $0.folded == $1.folded }) else { continue }
                         let middle = words[at..<(words.count - after)]
                         guard middle.count <= 3, middle.allSatisfy(\.isLetters) else { continue }

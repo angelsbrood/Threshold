@@ -224,7 +224,7 @@ struct State: Sendable {
         for (index, piece) in pieces.enumerated() where piece.count == 2 && piece.words.count == 1 && piece.words[0].isUpper && initials.pair(real: [piece.folded]) == nil {
             let near = pieces[max(0, index - 2)...min(pieces.count - 1, index + 2)].joined(separator: "\n")
             guard let one = whole.first(where: { $0[0].prefix(1) + $0[1].prefix(1) == piece.folded && near.has($0[0]) && near.has($0[1]) }) else { continue }
-            if let sign = labels?.sign("initials", piece) { initials.add(Pair(kind: .name, real: piece, made: sign, marks: [])); continue }
+            if let sign = labels?.sign("initials", piece, sameAs: "\(piece.prefix(1)).\(piece.suffix(1))") { initials.add(Pair(kind: .name, real: piece, made: sign, marks: [])); continue }
             var made = letter(one[0]) + letter(one[1])
             // Where another's made-up letters are the same, or somebody's real ones, this one's are drawn.
             let real = whole.map { String($0[0].prefix(1) + $0[1].prefix(1)) }
@@ -235,7 +235,7 @@ struct State: Sendable {
         for match in pieces.flatMap({ Self.dotted.matches(in: $0) }) {
             let one = match[1]!, next = match[2]!
             guard table.pair(real: [one.folded, next.folded]) == nil, let known = whole.filter({ $0[0].hasPrefix(one.folded) && $0[1].hasPrefix(next.folded) }).sorted(by: { $0[0] + $0[1] < $1[0] + $1[1] }).first else { continue }
-            table.add(Pair(kind: .name, real: "\(one) \(next)", made: labels?.sign("initials", "\(one).\(next)") ?? "\(letter(known[0])) \(letter(known[1]))", marks: []))
+            table.add(Pair(kind: .name, real: "\(one) \(next)", made: labels?.sign("initials", "\(one).\(next)", sameAs: one + next) ?? "\(letter(known[0])) \(letter(known[1]))", marks: []))
         }
     }
 
@@ -493,13 +493,14 @@ struct State: Sendable {
     mutating func open(_ words: String) { opened.formUnion(texts.pairs.filter { labels?.isPrivate($0.made) == true && words.has($0.real) }.map(\.real)) }
 
     /// What's private and may stand in a list of the site's, where the others beside it would say what it is.
-    var besides: [String] { facts.map(\.real) + table.pairs.filter { $0.kind == .place && Regions.names.contains($0.real.folded) }.map(\.real) }
+    var besides: [String] { facts.flatMap { [$0.real, Facts.plural($0.real)] } + table.pairs.filter { $0.kind == .name || $0.kind == .place && Regions.names.contains($0.real.folded) }.map(\.real) }
     /// Whether nothing is known yet of a word that's offered beside one.
     func isOpen(_ word: String) -> Bool { table.pair(real: Table.key(word)) == nil && !settledBeside.contains(word.folded) }
-    mutating func settle(beside word: String, isAlike: Bool) {
+    mutating func settle(_ word: String, beside other: String, isAlike: Bool) {
         settledBeside.insert(word.folded)
         guard isAlike else { return }
-        if Regions.names.contains(word.folded) { add(People.Name(words: word, isPlace: true)) } else { addFact(word, others: [], isPart: true) }
+        let isName = table.pair(real: Table.key(other))?.kind == .name
+        if isName || Regions.names.contains(word.folded) { add(People.Name(words: word, isPlace: !isName)) } else { addFact(word, others: [], isPart: true) }
     }
 
     /// "CA" is a state only by itself, after a town or before a postcode.
@@ -516,17 +517,20 @@ struct State: Sendable {
         return words.indices.filter { words[$0...].prefix(site.count).map(\.folded) == site }.map { words[$0].range.lowerBound..<words[$0 + site.count - 1].range.upperBound }
     }
 
-    /// "My late husband", "(foster daughter)": on a page what stands before such a word can say more than the word does.
-    private func qualifiers(in piece: String) -> [Range<String.Index>] {
+    /// "My late husband", "(foster daughter)": on a page what stands before such a word can say more than the word does. A label is for both,
+    /// and for "ex-wife" wherever it stands.
+    private func qualifiers(in piece: String, isOwn: Bool = false) -> [Range<String.Index>] {
         let words = piece.words
         func isSomebody(_ word: Word) -> Bool { table.pair(real: [word.folded])?.kind == .kin || related.contains(word.folded) && hiddenWords.contains(Facts.singular(word.folded)) }
         return words.indices.compactMap { index in
             guard isSomebody(words[index]) else { return nil }
+            if labels != nil, index > 0, words[index - 1].isLetters, piece[words[index - 1].range.upperBound..<words[index].range.lowerBound] == "-" { return words[index - 1].range.lowerBound..<words[index].range.upperBound }
+            guard !isOwn else { return nil }
             var first = index
             while first > 0, index - first < 3, case let before = words[first - 1], before.isLetters, !before.isCapitalized, before.folded != "my", !Lexicon.isBetween(before, in: piece), table.pair(real: [before.folded])?.kind != .kin,
                   [" ", "-"].contains(piece[before.range.upperBound..<words[first].range.lowerBound]) { first -= 1 }
             guard first < index, first > 0 && words[first - 1].folded == "my" || piece[..<words[first].range.lowerBound].last == "(" || piece[..<words[first].range.lowerBound].hasSuffix(": ") else { return nil }
-            return words[first].range.lowerBound..<words[index - 1].range.upperBound
+            return words[first].range.lowerBound..<words[labels == nil ? index - 1 : index].range.upperBound
         }
     }
     /// Without them, and what stands between them and the word.
@@ -543,7 +547,7 @@ struct State: Sendable {
         if labels != nil {
             // What looks like a label on the site's own page is none.
             if !isOwn { for range in Labels.found(in: piece) { add(range, labels!.sign("private", String(piece[range]))) } }
-            if !isOwn { for range in qualifiers(in: piece) { add(range, labels!.sign("private", String(piece[range]))) } }
+            for range in qualifiers(in: piece, isOwn: isOwn) { add(range, labels!.sign("person", String(piece[range]))) }
         }
         if !isExchanged, !facts.isEmpty || !hiddenWords.isEmpty {
             for word in piece.words where tells(word) { add(word.range, labels?.sign("private", word.text) ?? covered) }
@@ -590,6 +594,11 @@ struct State: Sendable {
 
     /// What a box holds, as Claude may see it: what it wrote there itself, where that was a part of something.
     mutating func shown(holds text: String, in box: String) -> String { filled.last { $0.box == box && $0.holds == text }?.wrote ?? shown(text) }
+
+    /// Gives what stands in alphabetical order its numbers in another one: numbered as they stand, they'd say who comes first.
+    mutating func number(_ lines: [Line]) {
+        for run in Order.sorted(in: lines) { for index in run.shuffled(using: &draw) { _ = shown(lines[index].words, isListed: isListed(lines[index])) } }
+    }
 
     /// Whether `line` is one of a list of all countries or states, and whether it's where the person lives.
     func isListed(_ line: Line) -> Bool { line.kind == .choice && regions.contains(line.words) }

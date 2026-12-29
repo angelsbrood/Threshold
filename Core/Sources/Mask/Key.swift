@@ -225,6 +225,7 @@ public final class Key: Masking {
             shown.title = state.shown(page.title)
             // Two answers that change places do so before their words are read.
             let (lines, exchanged) = isLabelling ? (page.lines, []) : Answers.exchanged(page.lines, facts: state.facts)
+            if isLabelling { state.number(page.lines) }
             for index in shown.lines.indices {
                 let isListed = state.isListed(page.lines[index])
                 shown.lines[index].words = state.shown(lines[index].words, isExchanged: exchanged.contains(index), isListed: isListed)
@@ -443,10 +444,11 @@ public final class Key: Masking {
     /// What `page` offers beside something private, "shoulder" and "hip" where the knee is: with labels for those too, the one that has one
     /// doesn't stand out. "None of these" says nothing, and stays.
     private func learnBeside(on page: Page) async {
-        let offered = state.withLock { state in state.besides.map { ($0, Facts.offered(for: $0, in: [page]).filter(state.isOpen)) }.filter { !$0.1.isEmpty } }
-        for (word, others) in offered {
+        for word in state.withLock({ $0.besides }) where page.texts.contains(where: { $0.has(word) }) {
+            let others = state.withLock { state in Facts.offered(for: word, in: [page]).filter(state.isOpen) }
+            guard !others.isEmpty else { continue }
             let picks = try? await picker?.picks(.isBeside(word), from: others)
-            state.withLock { state in for index in others.indices { state.settle(beside: others[index], isAlike: picks?.contains(index) ?? true) } }
+            state.withLock { state in for index in others.indices { state.settle(others[index], beside: word, isAlike: picks?.contains(index) ?? true) } }
         }
     }
 
