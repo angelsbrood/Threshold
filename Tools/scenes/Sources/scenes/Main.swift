@@ -5,7 +5,7 @@ import Mask
 import Scenes
 
 @main struct Main: AsyncParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Looks.self, Probe.self])
+    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Sites.self, Riddles.self, Looks.self, Wholes.self, Probe.self])
 }
 
 /// Many households over many pages through the key alone: no Claude, no website, nothing sent.
@@ -232,5 +232,31 @@ struct Looks: AsyncParsableCommand {
             print("\(name): \(some.count { $0.against?.isEmpty == false }) of \(some.count) held up, \(some.count { $0.missed?.isEmpty == false }) with a note found missing, \(some.count { $0.against == nil || $0.missed == nil }) without an answer")
         }
         print("\(looks.count - said.count + known.count) left")
+    }
+}
+
+/// Whole errands judged by the site's log and by the texts Claude was sent, and by nothing the run said of itself.
+struct Wholes: ParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "whole", abstract: "Judges whole errands by what they left behind.")
+    @Option(help: "The file of kinds they were drawn from, where it isn't the committed ones.") var trades: String?
+    @Argument(help: "An errand's record, each with its number: 4711=<folder>.") var records: [String]
+
+    func run() throws {
+        let kinds = try trades.map { try String(contentsOfFile: $0, encoding: .utf8).split(separator: "\n").compactMap { Trade(String($0)) } } ?? Trade.all
+        let wholes = try records.map { one -> Whole in
+            let parts = one.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let seed = UInt64(parts[0]) else { throw ValidationError("not a number and a folder: \(one)") }
+            let folder = URL(filePath: parts[1]), claude = folder.appending(path: "claude"), files = try FileManager.default.contentsOfDirectory(atPath: claude.path).filter { $0.hasSuffix("-asked.txt") }.sorted()
+            // Without a text there's nothing to have looked at, and that's no clean errand.
+            guard !files.isEmpty else { throw ValidationError("no text that Claude was sent in \(claude.path)") }
+            return Whole(Scene(seed, among: kinds), log: (try? String(contentsOf: folder.appending(path: "site.jsonl"), encoding: .utf8)) ?? "", texts: try files.map { try String(contentsOf: claude.appending(path: $0), encoding: .utf8) })
+        }
+        for one in wholes {
+            let needless = one.told.count { $0.need == .none }
+            print("\(one.id), \(one.shape.rawValue): \(one.verdict.isRight ? "RIGHT" : "WRONG"), \(one.verdict.why); \(one.leaks.count) leaks, \(one.told.count) told, \(needless) needlessly; \(one.unsure.count) the site has too")
+            for got in one.leaks { print("  LEAK \(got.what), text \(got.request): \(got.words)") }
+            for got in one.told { print("  told \(got.what), text \(got.request), \(got.need.rawValue): \(got.words)") }
+        }
+        print("\(wholes.count { $0.verdict.isRight }) of \(wholes.count) right, \(wholes.count { !$0.leaks.isEmpty }) with a leak, \(wholes.reduce(0) { $0 + $1.told.count }) told, \(wholes.reduce(0) { $0 + $1.told.count { $0.need == .none } }) needlessly")
     }
 }

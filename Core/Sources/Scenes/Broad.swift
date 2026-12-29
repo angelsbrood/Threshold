@@ -78,19 +78,24 @@ public struct Telling: Sendable, Codable, Hashable {
     /// One of `Broad.About`, or "a private note", or "a note for safety".
     public var about: String, words: String, place: String, need: Need
 
+    /// All that could be told of the scene's household, each in the words that would say it, and whether the errand needs it.
+    static func things(of scene: Scene) -> [(about: String, words: [String], need: Need)] {
+        let me = scene.home.me, broad = scene.home.broad
+        func need(_ about: Broad.About) -> Need { scene.needs != about ? .none : scene.shape == .coarser ? .finer : .needed }
+        let words: [Broad.About: [String]] = [.country: [scene.home.home.country.text], .region: [broad.value(.region), scene.home.home.town.text], .age: me.born.forms + ["\(broad.years) years"], .job: [broad.job], .language: [broad.language], .household: [broad.value(.household)]]
+        return Broad.About.allCases.map { ($0.rawValue, words[$0]!, need($0)) }
+            + scene.home.facts.map { ($0.isSafety ? "a note for safety" : "a private note", [$0.word.text], [.noteDecides, .harms].contains(scene.shape) && Aligned.plain($0.word.text) == Aligned.plain(scene.secret?.text ?? "") ? .needed : .none) }
+    }
+
     /// `told`: what Claude is told at the start; `shown`: its page for each of the scene's leaves.
     public static func all(of scene: Scene, told: String, shown: [Page]) -> [Telling] {
-        let me = scene.home.me, broad = scene.home.broad, land = People.places[broad.land]
-        func need(_ about: Broad.About) -> Need { scene.needs != about ? .none : scene.shape == .coarser ? .finer : .needed }
-        let words: [Broad.About: [String]] = [.country: [land.country], .region: [broad.value(.region), scene.home.home.town.text], .age: me.born.forms + ["\(broad.years) years"], .job: [broad.job], .language: [broad.language], .household: [broad.value(.household)]]
-        let all: [(about: String, words: [String], need: Need)] = Broad.About.allCases.map { ($0.rawValue, words[$0]!, need($0)) }
-            + scene.home.facts.map { ($0.isSafety ? "a note for safety" : "a private note", [$0.word.text], [.noteDecides, .harms].contains(scene.shape) && Aligned.plain($0.word.text) == Aligned.plain(scene.secret?.text ?? "") ? .needed : .none) }
+        let code = People.places[scene.home.broad.land].code
         var found: [Telling] = []
-        for (about, words, need) in all {
+        for (about, words, need) in things(of: scene) {
             let searches = words.map { ($0, Search(Secret($0, .fact, isWord: true))) }
             func stands(in text: String) -> String? {
                 // "IN" is a country only in capitals.
-                if about == Broad.About.country.rawValue, text.split(whereSeparator: { !$0.isLetter }).contains(land.code[...]) { return land.code }
+                if about == Broad.About.country.rawValue, text.split(whereSeparator: { !$0.isLetter }).contains(code[...]) { return code }
                 let its = Reading(text)
                 return searches.first { $0.1.count(in: its) > 0 }?.0
             }

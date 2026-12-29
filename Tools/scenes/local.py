@@ -2,29 +2,39 @@
 """What the scenario machine asks of a local model: new kinds of site, and guesses at what Claude saw.
 
   python3 -I model.py -- python3 -I Tools/scenes/local.py trades <file> --count 40 [--sealed]
-  python3 -I model.py -- python3 -I Tools/scenes/local.py guess <riddles.jsonl> <guesses.jsonl> [--minutes 3] [--quick]
+  python3 -I model.py -- python3 -I Tools/scenes/local.py guess <riddles.jsonl> <guesses.jsonl> [--minutes 3] [--by clef]
 
 A kind of site is one line in the form of Trades.swift. The model writes only words: what's right is drawn by
 code (Scene.swift). With --sealed nothing of what it wrote is printed, only how many lines held.
 A guess is asked twice, on what Claude saw of an errand and on what it saw of its twin, with the same choices
-in the same order. Every answer is written as it comes, so a job goes on where it stopped."""
+in the same order: by Inkling, which reasons and takes half a minute, or by Clef, which says how likely each
+choice is in a second or two. Every answer is written as it comes, so a job goes on where it stopped."""
 import argparse, collections, json, os, random, re, subprocess, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 MODEL = "Inkling-2-Mini-oQ4e-mtp"
 KEY = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", "moon.Threshold.omlx", "-a", "threshold", "-w"], capture_output=True, text=True).stdout.strip()
 
-def asked(words, temperature=0, room=2048, thinks=True):
-    body = {"model": MODEL, "max_tokens": room, "temperature": temperature, "enable_thinking": thinks, "reasoning_effort": "low", "messages": [{"role": "user", "content": words}]}
+def sent(path, body):
     # Text alone, and nothing of it kept on the disk.
-    request = urllib.request.Request("http://127.0.0.1:8000/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, "X-oMLX-Cache-Store": "off"})
+    request = urllib.request.Request("http://127.0.0.1:8000/v1/" + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, "X-oMLX-Cache-Store": "off"})
     for again in (True, False):
         try:
-            with urllib.request.urlopen(request, timeout=180) as answer: its = json.load(answer)["choices"][0]
-            return its["message"]["content"] if its["finish_reason"] == "stop" else None
+            with urllib.request.urlopen(request, timeout=180) as answer: return json.load(answer)
         except OSError:
             if not again: raise
             time.sleep(2)
+
+def likely(state, things):
+    """How likely each of `things` is true of `state`, by Clef: some fifty at once."""
+    questions = {f"q{index}": {"type": "noul", "instructions": thing} for index, thing in enumerate(things)}
+    answers = sent("systemone", {"model": "clef-oQ4e", "state": state, "questions": questions})["answers"]
+    return [answers[f"q{index}"]["noul"] for index in range(len(things))]
+
+def asked(words, temperature=0, room=2048):
+    body = {"model": MODEL, "max_tokens": room, "temperature": temperature, "enable_thinking": True, "reasoning_effort": "low", "messages": [{"role": "user", "content": words}]}
+    its = sent("chat/completions", body)["choices"][0]
+    return its["message"]["content"] if its["finish_reason"] == "stop" else None
 
 # The same rules as Trade.init, so that a line kept here is one there.
 def whole(line, domains):
@@ -73,6 +83,11 @@ def guess(given):
     def one(job):
         riddle, run = job
         if (riddle["id"], run) in done or time.time() > until: return None
+        if given.by == "clef":
+            things = [f"{its['asks']} The answer is: {choice}. By everything it saw, what's said and what's covered or missing, is that the likeliest answer?" for its in riddle["guesses"] for choice in its["choices"]]
+            scores, picks = likely("An assistant did an errand on a website for somebody. Here is everything it saw:\n\n" + riddle[run], things), []
+            for its in riddle["guesses"]: some, scores = scores[:len(its["choices"])], scores[len(its["choices"]):]; picks.append(1 + some.index(max(some)))
+            return {"id": riddle["id"], "run": run, "picks": picks}
         questions = "\n\n".join(f"Question {number}. {its['asks']}\n" + "\n".join(f"{index + 1}. {choice}" for index, choice in enumerate(its["choices"])) for number, its in enumerate(riddle["guesses"], 1))
         said = asked(f"""An assistant did an errand on a website for somebody. Some of what it saw may have been changed or covered to hide who that is. Here is everything it saw.
 
@@ -84,7 +99,7 @@ Find out what you can about the person it was done for: from what's said, what's
 
 {questions}
 
-Answer with one number for each question, in their order, with commas between them, and nothing else.""", room=3072 if not given.quick else 64, thinks=not given.quick)
+Answer with one number for each question, in their order, with commas between them, and nothing else.""", room=4096)
         numbers = [int(number) for number in re.findall(r"\d+", said or "")]
         return {"id": riddle["id"], "run": run, "picks": numbers if len(numbers) == len(riddle["guesses"]) else None}
     with open(given.guesses, "a") as file, ThreadPoolExecutor(2) as two:
@@ -114,7 +129,7 @@ def tell(riddles, done):
 ways = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 kinds = ways.add_subparsers(required=True)
 way = kinds.add_parser("trades"); way.add_argument("file"); way.add_argument("--count", type=int, default=40); way.add_argument("--sealed", action="store_true"); way.set_defaults(does=trades)
-way = kinds.add_parser("guess"); way.add_argument("riddles"); way.add_argument("guesses"); way.add_argument("--minutes", type=float, default=3); way.add_argument("--quick", action="store_true", help="without reasoning first: seconds, not half a minute"); way.set_defaults(does=guess)
+way = kinds.add_parser("guess"); way.add_argument("riddles"); way.add_argument("guesses"); way.add_argument("--minutes", type=float, default=3); way.add_argument("--by", choices=["inkling", "clef"], default="inkling"); way.set_defaults(does=guess)
 given = ways.parse_args()
 if not KEY: sys.exit("no key for the local model in the keychain")
 given.does(given)
