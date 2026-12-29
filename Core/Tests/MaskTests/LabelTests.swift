@@ -64,6 +64,14 @@ import Testing
         #expect(try await key("Ask Kahu whether Min-jun can come too.", Knowing(names: ["min"])).told().hasPrefix("Ask [name 1] whether [name 2] can come too."))
     }
 
+    /// "Uncle" over a message is a name to the model, and "my uncle" is him.
+    @Test func whoIsCalledUncleIsTheirUncle() async throws {
+        let key = key("Is there anything on this weekend?", Knowing(names: ["uncle"]))
+        _ = try await key.told()
+        #expect(try await shown(key, ["Uncle"]) == ["[person 1]"])
+        #expect(try await shown(key, ["Can my uncle come too?"]) == ["Can my [person 1] come too?"])
+    }
+
     /// A name that's a word too, in small letters: whether somebody does something there, or is greeted.
     @Test func aNameInSmallLettersIsHiddenWhereItsSomebody() async throws {
         let key = key("Message Rose and Will that I'm late.", notes: ["May Nowak is coming.", "Pat Nowak too."], Knowing(names: ["rose", "will", "pat", "may"]))

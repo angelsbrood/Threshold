@@ -359,6 +359,8 @@ struct State: Sendable {
             }
             return
         }
+        // "Uncle", who's called nothing else on a page, is their uncle wherever he stands.
+        if kind == .name, Kin.sets.joined().contains(where: { $0.folded == name.words.folded }) { return learnKin(in: name.words) }
         let words = name.words.folded, isShouted = name.words.count > 1 && name.words == name.words.uppercased(), real = isShouted ? name.words.capitalized : name.words
         table.add(Pair(kind: kind, real: real, sign: labels.sign("name", real), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) && ($0.text.count < 4 || !Lexicon.isMeaningless($0.folded)) }))
     }
