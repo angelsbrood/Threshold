@@ -206,6 +206,14 @@ struct Person {
         #expect(key.madeUp(in: "country=\(home.says)").isEmpty)
     }
 
+    /// Nothing finer than the country is told, however the vault says it, and no other shares a word with what it stands for.
+    @Test func whichCountryMayBeTold() {
+        #expect(Regions.own(["country": "GB", "country-name": "UK"])?.first == "United Kingdom" && Regions.own(["country-name": "canada"])?.first == "Canada")
+        for details in [["country": "GB", "country-name": "Scotland"], ["country": "England"], ["country": "Norway"], ["country": "Northern Ireland"], [:]] { #expect(Regions.own(details) == nil, "\(details)") }
+        var draw = Seeded(1)
+        for _ in 0..<2000 { #expect(!Regions.exchanged("Samoa", among: Regions.countries, by: &draw)![0].1.has("Samoa")) }
+    }
+
     /// However somebody else's country is written, it's hidden and comes back. Of "Cocos (Keeling) Islands" a word still shows.
     @Test func anothersCountryIsHidden() async throws {
         let written = ["Trinidad and Tobago", "Trinidad & Tobago", "Côte d'Ivoire", "Northern Ireland", "the Czech Republic", "the Netherlands", "Holland", "Ivory Coast", "Myanmar", "Hong Kong", "the UAE", "South Korea", "Val d’Isère", "L’Aquila"]
@@ -220,10 +228,10 @@ struct Person {
     /// The made-up home is far from the real one, though in the same country.
     @Test(arguments: 0..<60) func aMadeUpHomeIsNotNextDoor(seed: Int) {
         var draw = Seeded(seed)
-        let real = Home.all[seed % Home.all.count], details = ["country": real.country[1], "address-level2": real.town, "tel": real.phone.replacing("#", with: "7"), "postal-code": real.postcode.replacing("#", with: "3").replacing("@", with: "H")]
+        let real = Home.all[seed % Home.all.count], details = ["country": real.country[1], "address-level1": real.region[seed / 30], "address-level2": real.town, "tel": real.phone.replacing("#", with: "7"), "postal-code": real.postcode.replacing("#", with: "3").replacing("@", with: "H")]
         for field in details.keys where field != "country" {
             let home = Home.drawn(insteadOf: details.filter { ["country", field].contains($0.key) }, by: &draw) { _ in false }
-            #expect(home.country == real.country && (field != "address-level2" || home.town != real.town), "\(field) \(home)")
+            #expect(home.country == real.country && (field != "address-level2" || home.town != real.town) && (field != "address-level1" || home.region != real.region), "\(field) \(home)")
             #expect(home.phone.prefix(5) != real.phone.prefix(5) || field != "tel")
             #expect(home.postcode.prefix(2) != real.postcode.prefix(2) || field != "postal-code")
         }
