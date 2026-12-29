@@ -131,9 +131,9 @@ public struct Change: Sendable, Codable, Hashable {
         return left
     }
 
-    /// Each once, however many pages have it.
+    /// Each once, however many pages have it. Where only the person can say what to answer, nothing hangs on the answers.
     public static func all(of scene: Scene, told: String, shown: [Page]) -> [Change] {
-        let wanted = Set(scene.wants.flatMap { [$0.label, $0.value] }.map(Aligned.plain)), rows = told.split(separator: "\n").map(String.init)
+        let said = Aligned.plain(scene.asked.wanted.text), wanted = Set(scene.wants.flatMap { [$0.label, $0.value] }.map(Aligned.plain).filter { scene.shape != .leans || said.contains($0) }), rows = told.split(separator: "\n").map(String.init)
         var found: [Change] = []
         func add(_ words: Words, _ now: String, _ place: String, isWanted: Bool = false) {
             let lost = lost(of: words, in: now)
