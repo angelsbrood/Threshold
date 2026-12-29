@@ -323,4 +323,44 @@ import Testing
         #expect(try await key.told().contains("cold days"))
         #expect(try await key.told("I've caught a cold").contains("caught a [private 1]"))
     }
+
+    /// Where no model runs, a name that's a word too is a name, at the start of a line, with its marks, and after a first name.
+    @Test func withoutAModelANameIsAName() async throws {
+        let key = Key(Errand(ask: "Write to the team", site: "Outfitters", today: .now)), lines = ["The price is $4", "Grace is late", "Hettie Price", "Dana Müller"]
+        let its = try await shown(key, lines)
+        #expect(its[0] == lines[0] && !its[1].contains("Grace") && !its[2].contains("Price") && !its[3].contains("Müller"), "\(its)")
+    }
+
+    /// Asked about where it stands, whatever it was elsewhere; and whoever has something or is spoken to is somebody, without a question.
+    @Test func aWordIsANameWhereItStandsForOne() async throws {
+        struct Here: Picking {
+            let things: [String]
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isName ? Set(things.indices.filter { self.things.contains(things[$0]) }) : [] }
+        }
+        let key = Key(Errand(ask: "Write to the team", site: "Fernleigh Clinic", today: .now), picker: Here(things: ["\"Mere\" in the line: Order for Mere", "\"Wren\" in the line: Wren sent you a photo", "\"Will\" in the line: Write to Will"]))
+        #expect(try await shown(key, ["Mere", "Wren"]) == ["Mere", "Wren"])
+        #expect(try await shown(key, ["Order for Mere", "Wren sent you a photo"]) == ["Order for [name 1]", "[name 2] sent you a photo"])
+        #expect(try await shown(key, ["Write to Will", "Will's basket", "Thank you, Will!"]) == ["Write to [name 3]", "[name 3]'s basket", "Thank you, [name 3]!"])
+    }
+
+    /// A danger comes in with the page it matters for: the part that carries it, and the same again when home's last look asks for it.
+    @Test func aDangerComesInWithItsPage() async throws {
+        let note = "Tom is allergic to walnuts. He's my brother's boy.", bakes = Page(title: "", lines: [Line(.link, "Walnut cake", number: 1, place: 0)])
+        func key() -> Key { Key(Errand(ask: "Order a cake for Friday", notes: [note], site: "Thistle Cakes", today: .now), picker: Scripted(isPrivate: ["allergic"], bears: [], guards: ["allergic"], needless: ["allergic"], matters: ["allergic": "Walnut"], harmless: ["brother"])) }
+        let mine = key()
+        #expect(try await !mine.told().contains("walnuts"))
+        let shown = try await mine.shown(bakes), its = try #require(shown.lines.last?.words)
+        #expect(its.contains("is allergic to") && its.contains(", for somebody's safety") && !its.contains("boy"), "\(its)")
+        // Home stops the errand for it: what it's told then is what the page brought, and as much where no page did.
+        for one in [mine, key()] {
+            _ = try await one.told()
+            let again = try await one.told(note)
+            #expect(again.contains("is allergic to") && !again.contains("boy"), "\(again)")
+        }
+    }
+
+    /// Labels are in an order of their own, and what stands over a value isn't one of them.
+    @Test func whatStandsOverAValueStaysThere() async throws {
+        #expect(try await shown(key("Move my visit"), ["Arrival", "Friday", "Guest", "Hettie Marlowe"]) == ["Arrival", "Friday", "Guest", "[full name]"])
+    }
 }
