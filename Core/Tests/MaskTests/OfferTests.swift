@@ -50,6 +50,17 @@ struct OfferTests {
         #expect([1, 3].allSatisfy { shown.lines[$0].words.wholeMatch(of: /\[thing \d\]/) != nil }, "\(shown.texts)")
     }
 
+    /// What the list said with the price beside it stands alone on the thing's page, or in other words; and a word of it is all over the site.
+    @Test func aSentenceAboutItIsHiddenWhole() async throws {
+        let key = key(), menu = page("Our menu", [(.text, "Try our tomato chutney"), (.heading, "Mains"), (.link, "Vegetable korma"), (.text, "Cashews in a mild cream sauce. · $9.50"), (.link, "Lamb bhuna"), (.text, "Lamb in a tomato and ginger sauce. · $12.00")])
+        _ = try await key.told(); _ = try await key.shown(menu)
+        await key.picked(Array(menu.lines[4...5]), among: [Array(menu.lines[2...3])])
+        let shown = try await key.shown(page("Lamb bhuna", [(.text, "Lamb in a tomato and ginger sauce."), (.text, "Served hot. Slow-cooked with fresh ginger and tomato."), (.text, "Your sauce is made to order, with ginger if you like, and comes in ten minutes"), (.text, "Made of tomato chutney")])).lines.map(\.words)
+        #expect(shown[0].wholeMatch(of: /\[text \d+\]\./) != nil && shown[1].wholeMatch(of: /Served hot\. \[text \d+\]\./) != nil, "\(shown)")
+        #expect(shown[2].hasPrefix("Your ") && shown[2].hasSuffix("if you like, and comes in ten minutes") && !shown[2].contains("ginger") && shown[3] == "Made of tomato chutney", "\(shown)")
+        #expect(try await key.real(shown[1], for: nil) == "Served hot. Slow-cooked with fresh ginger and tomato.")
+    }
+
     /// Two that begin alike are two, and a word that stands all over the site says nothing of the one that has it too.
     @Test func twoOfOneNameAreTwo() async throws {
         let key = key(), sizes = page("Vegetable dishes", [(.link, "Basket"), (.link, "Delivery"), (.button, "Vegetable korma, large"), (.text, "With free delivery"), (.button, "Vegetable korma, small"), (.text, "For one")])

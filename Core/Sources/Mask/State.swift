@@ -480,6 +480,7 @@ struct State: Sendable {
         func add(_ range: Range<String.Index>, _ sign: @autoclosure () -> String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, sign())) } }
         let picked = isAfterPick ? offers.flatMap { $0.places(in: piece) } : []
         for (range, pair) in picked where pair.kind == .text { add(range, pair.sign) }
+        if isAfterPick { for range in offers.flatMap({ $0.retold(in: piece) }) { add(range, labels.sign("text", String(piece[range]))) } }
         for one in Details.found(in: piece) { if isPrivate(one, in: piece) { add(one.range, sign(for: one, in: piece)) } else if one.day != nil { add(one.range, String(piece[one.range])) } }
         for (range, pair) in picked { add(range, pair.sign) }
         for range in sitesName(in: piece) { add(range, String(piece[range])) }

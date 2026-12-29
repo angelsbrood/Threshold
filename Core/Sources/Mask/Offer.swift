@@ -14,6 +14,8 @@ struct Offer: Sendable {
     private let own: Set<String>, titles: [String]
     /// Every line of those pages.
     private let common: Set<String>
+    /// The words that say something of each thing, but for its name and what's said of all of them.
+    private let said: [Set<String>]
 
     /// `blocks`: each thing with what the page said of it, the picked one first. `known`: what Claude knows without any page.
     init?(_ blocks: [[Line]], seen pages: [Page], known: String, labels: inout Labels) {
@@ -39,6 +41,7 @@ struct Offer: Sendable {
             for index in page.lines.indices where !list.contains(index) && !titles.contains(where: page.lines[index].words.has) { elsewhere.formUnion(Self.tokens(in: page.lines[index].words).map(\.folded)) }
         }
         let tokens = texts.map { Set(Self.tokens(in: $0.joined(separator: "\n")).map(\.folded)) }
+        said = zip(order, titles).map { index, title in tokens[index].filter { word in !title.has(word) && !word.first!.isNumber && !tokens.allSatisfy { $0.contains(word) } } }
         for (index, title) in zip(order, titles) {
             for text in texts[index] {
                 // A line as a whole, or how many words it has would say whose it is.
@@ -73,6 +76,19 @@ struct Offer: Sendable {
     func places(in text: String) -> [(range: Range<String.Index>, pair: Pair)] {
         table.places(in: text).filter { place in place.pair.kind != .exact || text[place.range] == place.pair.real && Self.number.matches(in: text).contains(where: { $0.range == place.range }) }
     }
+
+    /// The sentences of `text` with two things a page said of one of them: "In a tomato and ginger sauce." A label for the ginger alone
+    /// would leave the tomato to guess by.
+    func retold(in text: String) -> [Range<String.Index>] {
+        Self.sentence.matches(in: text).map(\.range).filter { range in
+            let words = Set(Self.tokens(in: String(text[range])).map(\.folded))
+            return said.contains { its in
+                let shared = words.intersection(its)
+                return shared.count > 1 && shared.contains { table.pair([$0]) != nil }
+            }
+        }
+    }
+    private static let sentence = Pattern(#"[^\s.!?;·|](?:[^.!?;·|]|[.!?;](?!\s|$))*"#)
 
     /// `page` as Claude may see it, and which of its lines stand as they are: those it saw before, and a list that has all of the things. What's
     /// new has labels, but one of the things that has changed stands as it was: "Added" in its place would say which it is.
