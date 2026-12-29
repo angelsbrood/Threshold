@@ -494,8 +494,9 @@ struct State: Sendable {
 
     /// What's private and may stand in a list of the site's, where the others beside it would say what it is.
     var besides: [String] { facts.flatMap { [$0.real, Facts.plural($0.real)] } + table.pairs.filter { $0.kind == .name || $0.kind == .place && Regions.names.contains($0.real.folded) }.map(\.real) }
-    /// Whether nothing is known yet of a word that's offered beside one.
-    func isOpen(_ word: String) -> Bool { table.pair(real: Table.key(word)) == nil && !settledBeside.contains(word.folded) }
+    /// Whether nothing is known yet of a word that's offered beside one. What Claude has been told stays as it is on every page, since
+    /// the errand may hang on it: so there's nothing to say before that.
+    func isOpen(_ word: String) -> Bool { table.pair(real: Table.key(word)) == nil && !settledBeside.contains(word.folded) && !said.isEmpty && !said.contains { $0.has(word) } }
     mutating func settle(_ word: String, beside other: String, isAlike: Bool) {
         settledBeside.insert(word.folded)
         guard isAlike else { return }

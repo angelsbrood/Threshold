@@ -53,6 +53,16 @@ import Testing
         for (label, real) in zip(its, offered) { #expect(try await key.real(label, for: nil).folded == real.folded) }
     }
 
+    /// But for what the ask itself says: the errand hangs on that, and Claude has to find it.
+    @Test func whatIsToldStaysOpenBesideIt() async throws {
+        let key = key("Move the Advent dinner, and say it's for Shabbat.", Knowing(facts: ["shabbat"])), offered = ["Shabbat", "Advent", "Lent", "None of these"]
+        for _ in 0..<2 {
+            #expect(try await shown(key, offered, .choice).dropFirst().first == "Advent")
+            #expect(try await key.told().hasPrefix("Move the Advent dinner, and say it's for [private 1]."))
+        }
+        #expect(try await shown(key, offered, .choice) == ["[private 1]", "Advent", "[private 2]", "None of these"])
+    }
+
     /// So too beside a thing of two words, beside a plural, and beside a name.
     @Test func whatStandsBesideMoreThanAWordIsHiddenToo() async throws {
         for (word, beside) in [("Hearing aid", ["Glasses", "Walking stick"]), ("Nuts", ["Gluten", "Shellfish"]), ("Kasia", ["Long", "Dawn"])] {
