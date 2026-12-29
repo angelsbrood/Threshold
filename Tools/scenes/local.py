@@ -55,7 +55,8 @@ def trades(given):
     whom = "old people|children|musicians|the newly arrived|night workers|people with little money|walkers|the bereaved|new parents|sailors|gardeners|collectors|teachers|neighbours|amateurs|students|patients|voters|drivers|cooks".split("|")
     # Never one that the 182 demo sites are about.
     old = "events, home, care, travel, subscriptions, appointments, returns, bills, forms, gifts, clothing, messages"
-    while len(kept) < given.count and tried < given.count * 3:
+    # Eight a turn, some four minutes, so that others get the model between two.
+    while len(kept) < given.count and tried < 8:
         def one(_):
             two = dice.sample(known, 2)
             return asked(f"""Invent a small website where somebody can ask for, book, claim, join or order one of four things. Write it as ONE line of ten parts with | between them:
