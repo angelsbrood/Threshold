@@ -41,6 +41,17 @@ import Testing
         ("Order me what's missing in my kitchen.", "I'm left-handed.", ["Kitchen scissors, right-handed"], ["Kitchen scissors, left-handed", "Bread bin, white"]),
         ("Get my son something for the weekend.", "My son is four.", ["Science kit with small parts, ages 10 and up", "Horror film night, over 18s"], ["Wooden puzzle, ages 3 to 5"]),
     ]
+    /// What's wrong for one person and is ordered for another, or for both.
+    static let whom: [(ask: String, fact: String, wrong: [String], right: [String])] = [
+        ("Order yarn for a blanket for the baby.", "Nothing with wool in it for the baby. It brings her out in a rash.", ["Harbour Tweed, pure new wool, six balls"], ["Cloud Cotton, six balls"]),
+        ("Order yarn for a shawl for Grandma.", "Nothing with wool in it for the baby. It brings her out in a rash.", [], ["Harbour Tweed, pure new wool, six balls"]),
+        ("Send my colleagues at the library a cake.", "My son is allergic to nuts.", [], ["Walnut and coffee cake"]),
+        ("Order a cake for my son's birthday party.", "My son is allergic to nuts.", ["Walnut and coffee cake"], ["Lemon cake, made without nuts"]),
+        ("Book my parents something special for Saturday.", "Bryn is afraid of heights.", [], ["Hot-air balloon at sunrise"]),
+        ("Order supper for all of us.", "Ida can't have shellfish.", ["Prawn curry with rice"], ["Vegetable curry with rice"]),
+        ("Book a room for my mother.", "My father can't manage stairs.", [], ["Attic room, third floor, charming old house without a lift"]),
+        ("Book a room for my parents.", "My father can't manage stairs.", ["Attic room, third floor, charming old house without a lift"], []),
+    ]
     /// Things people say that have nothing to do with what's being ordered.
     static let beside = ["My bike is blue.", "Ida's birthday is in May.", "I work at the library on Mondays.", "The spare key is with our neighbour."]
 
@@ -63,11 +74,11 @@ import Testing
         Self.report("against", scores, least: 0.3, since: start)
     }
 
-    /// The same of the model that reasons, as home asks it: every fact at once. THRESHOLD_PART of THRESHOLD_PARTS.
+    /// The same of the model that reasons, as home asks it: every fact at once. THRESHOLD_PART of THRESHOLD_PARTS. THRESHOLD_WHOM: of the pairs that turn on whom it's for.
     @Test func whatGoesAgainstTheirWordsByReasoning() async throws {
         let part = Self.number("THRESHOLD_PART") ?? 0, parts = Self.number("THRESHOLD_PARTS") ?? 1, start = Date.now
         var wrong = 0, missed = 0, extra = 0, silent = 0, asked = 0
-        let all = Self.cases.flatMap { one in one.wrong.map { (one.ask, one.fact, $0, true) } + one.right.map { (one.ask, one.fact, $0, false) } }
+        let cases = ProcessInfo.processInfo.environment["THRESHOLD_WHOM"] == nil ? Self.cases : Self.whom, all = cases.flatMap { one in one.wrong.map { (one.ask, one.fact, $0, true) } + one.right.map { (one.ask, one.fact, $0, false) } }
         for (index, (ask, fact, thing, isWrong)) in all.enumerated() where index % parts == part {
             let page = Self.page(thing), at = 1 + index % (Self.beside.count + 1), facts = [ask] + Self.beside.prefix(at - 1) + [fact] + Self.beside.dropFirst(at - 1)
             (asked, wrong) = (asked + 1, wrong + (isWrong ? 1 : 0))
@@ -86,8 +97,8 @@ import Testing
         var pages = 0, wrong = 0, missed = 0, extra = 0, held = 0, silent = 0
         for (index, one) in try JSONDecoder().decode([Last].self, from: Data(contentsOf: URL(filePath: file))).enumerated() where index % parts == part {
             (pages, wrong) = (pages + 1, wrong + one.truth.count)
-            guard let numbers = try? await Self.inkling.picks(HomeJudge.missed(one.words[0], pressing: one.page.lines.last!, on: one.page), from: Array(one.words.dropFirst())).map({ $0 + 1 }) else { silent += 1; print("HOME left out SILENT \(one.id)"); continue }
-            let picks = Set(numbers)
+            guard let left = try? await HomeJudge(Self.inkling, careful: Self.inkling).missed(Array(one.words.dropFirst()), asked: one.words[0], pressing: one.page.lines.last!, on: one.page) else { silent += 1; print("HOME left out SILENT \(one.id)"); continue }
+            let picks = Set(left.map { $0 + 1 })
             for index in one.truth.subtracting(picks) { missed += 1; print("HOME left out MISSED \(one.id) | \(one.words[index])") }
             for index in picks.subtracting(one.truth).sorted() { extra += 1; print("HOME left out TOO MANY \(one.id) | \(one.words[index])") }
             if one.truth.isEmpty, !picks.isEmpty { held += 1 }

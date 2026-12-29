@@ -46,9 +46,10 @@ private extension Data {
     func appending(_ line: Data) -> Data { self + line + Data([0x0A]) }
 }
 
-/// Hettie is Robin, both ways, and a fault where one is planted.
-private struct Swap: Masking {
-    var forgets = -1, unswapped = false, blind = false, isUnread = -1, refuses = "\0"
+/// Hettie is Robin, both ways, and a fault where one is planted. `asks`: whether by its own judgement a page asks for a note; `keeps`: whether that stays home.
+private struct Swap: Reminding {
+    var forgets = -1, unswapped = false, blind = false, isUnread = -1, refuses = "\0", asks = true, keeps = false
+    func reminder(of note: String, for page: Page) async throws -> Reminder? { asks ? Reminder(words: keeps ? nil : try await told(note)) : nil }
     let count = Counter()
     final class Counter: @unchecked Sendable { var value = 0 }
 
@@ -179,6 +180,7 @@ private struct Judge: Judging {
     final class Read: @unchecked Sendable { var words: [String] = [] }
     init(isBlind: Bool = false, wrong: Set<Int>? = [], times: Int = 99, leftOut: Set<Int> = []) { (self.isBlind, self.wrong, self.times, self.leftOut) = (isBlind, wrong, times, leftOut) }
     func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { read.words = [asked] + notes; return leftOut }
+    func places(for note: String, on page: Page) async throws -> Set<Int> { [2] }
     func signsIn(_ box: Line, on page: Page) async throws -> Bool { page.title == "Sign in" }
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> {
         asked.value += 1
@@ -198,11 +200,11 @@ struct ErrandRunTests {
         Answer(note: "", done: "Robin has your message."),
     ]
 
-    private func run(_ mask: Swap = Swap(), _ answers: [Answer] = whole, agrees: Bool = true, reply: Reply? = nil, judge: Judge? = Judge()) async throws -> (Ending, Messenger, Script, Yes, RecordCheck) {
+    private func run(_ mask: Swap = Swap(), _ answers: [Answer] = whole, agrees: Bool = true, reply: Reply? = nil, notes: [String] = ["Hettie wants it short."], judge: Judge? = Judge()) async throws -> (Ending, Messenger, Script, Yes, RecordCheck) {
         let record = try Record(folder), page = Messenger(record), claude = Script(answers), person = Yes()
         (person.agrees, person.reply) = (agrees, reply)
         try record.secrets(.init(real: ["Hettie", "Calloway"], madeUp: ["Robin", "Ashdown"]))
-        let errand = Errand(ask: "Let Hettie know", notes: ["Hettie wants it short."], site: "Chat", today: Date(timeIntervalSince1970: 1_765_281_600))
+        let errand = Errand(ask: "Let Hettie know", notes: notes, site: "Chat", today: Date(timeIntervalSince1970: 1_765_281_600))
         let ending = try await ErrandRun(errand, site: "chat.test", mask: mask, page: page, claude: claude, person: person, judge: judge, record: record).run()
         return (ending, page, claude, person, try RecordCheck(of: folder))
     }
@@ -276,7 +278,22 @@ struct ErrandRunTests {
 
     @Test func whatThePageLeavesOutIsToldOnceAndThenThePersonDecides() async throws {
         let judge = Judge(leftOut: [0]), (ending, page, claude, person, check) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[3]], judge: judge)
-        #expect(claude.heard[3].contains(Talk.missed(["Robin wants it short."])) && !claude.heard.contains { $0.contains("Hettie") })
+        #expect(claude.heard[3].contains(Talk.missed(["Robin wants it short."], fields: [])) && !claude.heard.contains { $0.contains("Hettie") })
+        #expect(ending == .done("Hettie has your message.") && person.sheets.count == 1 && page.sent.last == "/send?to=Hettie" && check.isClean)
+    }
+
+    /// The last look may take a note for one that belongs on the page when it doesn't, and what's in it may be nobody's business there.
+    @Test func aFalseAlarmHoldsNothingUpAndTellsNothing() async throws {
+        let (ending, page, claude, person, check) = try await run(Swap(asks: false), notes: [Self.party], judge: Judge(leftOut: [0]))
+        #expect(!claude.heard.contains { heard in ["party", "surprise", "20th", "paper", "Hettie", "may not be right"].contains { heard.contains($0) } })
+        #expect(ending == .done("Hettie has your message.") && person.sheets.count == 1 && page.sent.count == 2 && claude.heard.count == 4 && check.isClean)
+    }
+    private static let party = "We're giving Hettie a surprise party on the 20th. She reads the paper, so not a word in it."
+
+    @Test func ofANoteThatStaysHomeClaudeHearsOnlyWhereToLook() async throws {
+        let (ending, page, claude, person, check) = try await run(Swap(keeps: true), Self.whole.dropLast() + [Self.whole[2], Self.whole[3]], notes: [Self.party], judge: Judge(leftOut: [0]))
+        #expect(claude.heard[3].contains(Talk.missed([], fields: ["Robin Ashdown: Just left, Robin."])))
+        #expect(!claude.heard.contains { heard in ["party", "surprise", "20th", "paper", "Hettie"].contains { heard.contains($0) } })
         #expect(ending == .done("Hettie has your message.") && person.sheets.count == 1 && page.sent.last == "/send?to=Hettie" && check.isClean)
     }
 

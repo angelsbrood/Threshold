@@ -11,14 +11,17 @@ public protocol Judging: Sendable {
     /// nothing is sent.
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int>
     /// Which of the `notes`, or of what the person answered since, say how something on `page` should be answered, where it leaves that open or
-    /// says otherwise. Where it can't say, the person sees the page and decides.
+    /// says otherwise. It names some that have nothing to do there, so it never decides alone. Where it can't say, the person sees the page and decides.
     func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int>
+    /// The places on `page` that should say what `note` says and don't.
+    func places(for note: String, on page: Page) async throws -> Set<Int>
     /// Whether `box`, the only one on `page` and not marked for what it's for, asks who is signing in. Where it can't say, Claude sees the page.
     func signsIn(_ box: Line, on page: Page) async throws -> Bool
 }
 
 extension Judging {
     public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
+    public func places(for note: String, on page: Page) async throws -> Set<Int> { [] }
 }
 
 /// The judge as the local models, which only pick by number: a quick one for every page, and one that reasons for the last look.
@@ -36,6 +39,11 @@ public struct HomeJudge: Judging {
     public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.against(words[0], pressing: line, on: page), from: words) }
 
     public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.missed(asked, pressing: line, on: page), from: notes) }
+
+    public func places(for note: String, on page: Page) async throws -> Set<Int> {
+        let fields = Self.fields(of: page)
+        return fields.isEmpty ? [] : Set(try await careful.picks(Self.belongs(note), from: fields.map(\.words)).filter(fields.indices.contains).map { fields[$0].place })
+    }
 
     public func signsIn(_ box: Line, on page: Page) async throws -> Bool { try await !picker.picks(Self.signsIn(on: page), from: [box.said]).isEmpty }
 
@@ -55,6 +63,28 @@ public struct HomeJudge: Judging {
                 Does this say what the answer to something on the page should be, while the page has another answer there or leaves it undecided? It doesn't if the page agrees with it, as a \
                 range does that takes in what it says, if what was asked for now says otherwise, if nothing on the page asks for it, or if it's about something else.
                 """, least: 0.3)
+    }
+
+    static func belongs(_ note: String) -> Question {
+        Question(kind: .isMissed, context: """
+            Somebody had noted this before: \(note)
+
+            Their assistant has filled in a web page for them. This is what stands on it, each thing with what stands before it:
+            """, each: "Is this the place where the page should say what they noted, but says something else or leaves it open?", least: 0.3)
+    }
+
+    /// What a page holds or says, each with what it's called there.
+    static func fields(of page: Page) -> [(place: Int, words: String)] {
+        page.lines.indices.compactMap { index in
+            let line = page.lines[index], before = index > 0 && [.text, .heading].contains(page.lines[index - 1].kind) ? page.lines[index - 1].said + ": " : ""
+            switch line.kind {
+            case .text: return (line.place, before + line.said)
+            case .box: return (line.place, line.said + ": " + (line.holds.flatMap { $0.isEmpty ? nil : $0 } ?? "nothing"))
+            case .tick: return (line.place, line.said + (line.isOn == true ? ": ticked" : ": not ticked"))
+            case .choice: return line.isOn == true ? (line.place, (line.question.map { $0 + ": " } ?? "") + line.said) : nil
+            case .heading, .link, .button, .picture: return nil
+            }
+        }
     }
 
     static func against(_ ask: String, pressing line: Line, on page: Page) -> Question {

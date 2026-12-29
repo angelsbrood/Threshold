@@ -111,9 +111,9 @@ public final class ErrandRun {
     private var against: [String]?, stops = 0
     /// How often it may before the errand ends.
     private static let mostStops = 2
-    /// The person's own words that the last look has held a press up for because the page left them out, each once; and those Claude hasn't
-    /// heard of yet, as the mask tells them.
-    private var reminded: Set<String> = [], reminders: [String]?
+    /// The person's own words that the last look has held a press up for because the page left them out, each once; and what Claude is to hear
+    /// of that.
+    private var reminded: Set<String> = [], reminder: String?
     /// What the person has answered, in their own words and the page's: the last look reads it beside their notes. And how often they were asked.
     private var answers: [String] = [], questions = 0
     private static let mostQuestions = 3
@@ -191,9 +191,9 @@ public final class ErrandRun {
                 continue
             }
             if let done = answer.done, answer.steps.isEmpty {
-                if let reminders {
-                    self.reminders = nil
-                    soFar.append(Talk.Done(note: answer.note, went: Talk.missed(reminders)))
+                if let reminder {
+                    self.reminder = nil
+                    soFar.append(Talk.Done(note: answer.note, went: reminder))
                     continue
                 }
                 // A page may send only a while after its press: the person's no to that ends the errand, and Claude gets to see, once, what came of a yes.
@@ -254,7 +254,7 @@ public final class ErrandRun {
             return nil
         } catch let snag as Snag { return Talk.went(snag) } catch let refusal as Key.Refusal where refusal != .cantReadNotes { return refusal.description } catch let held as HeldBack {
             // Home's last look stopped it, for something the person said: Claude may find something better.
-            if held.why == .declined, let reminders { self.reminders = nil; return Talk.missed(reminders) }
+            if held.why == .declined, let reminder { self.reminder = nil; return reminder }
             guard held.why == .declined, let against, !against.isEmpty, stops < Self.mostStops else { throw held }
             var reasons: [String] = []
             // Where the key can't read one, Claude hears nothing of it, and the person hears why.
@@ -400,10 +400,8 @@ public final class ErrandRun {
             // Claude may not have known, or not have seen that it belongs here. It hears of each once, and after that the person's yes decides.
             let left = missed.sorted().map { $0 + 1 }.filter(words.indices.contains).map { words[$0] }.filter { !reminded.contains($0) }
             reminded.formUnion(left)
-            var told: [String] = []
-            for its in left { if let its = try? await record.timing("mask", { try await mask.told(its) }), its.replacing(covered, with: "").contains(where: \.isLetter) { told.append(its) } }
-            if !told.isEmpty {
-                reminders = told
+            reminder = await remind(of: left, on: real, judge)
+            if reminder != nil {
                 try record.stopped(sheet, against: [], missed: left)
                 return false
             }
@@ -411,6 +409,22 @@ public final class ErrandRun {
         let says = try await record.timing("person") { try await person.says(sheet) }
         try record.sheet(sheet, agreed: says)
         return says
+    }
+
+    /// What Claude hears of the notes that home's last look found left out; nil where there's nothing, and then nothing is held up. It finds some
+    /// that have nothing to do there, so the key has the word on each: one that nothing asks for by its judgement too is let go, and of one that
+    /// stays home Claude hears only what on the page to look at again.
+    private func remind(of left: [String], on real: Page, _ judge: any Judging) async -> String? {
+        guard !left.isEmpty, let mask = mask as? any Reminding else { return nil }
+        func saysSomething(_ words: String) -> Bool { words.replacing(covered, with: "").contains(where: \.isLetter) }
+        var told: [String] = [], again: [String] = []
+        for note in left {
+            guard let its = try? await record.timing("mask", { try await mask.reminder(of: note, for: real) }) else { continue }
+            if let words = its.words, saysSomething(words) { told.append(words); continue }
+            guard let places = try? await record.timing("home", { try await judge.places(for: note, on: OwnSteps.without(real)) }), let page = try? await shown(real) else { continue }
+            again += HomeJudge.fields(of: page).filter { places.contains($0.place) && saysSomething($0.words) }.map(\.words)
+        }
+        return told.isEmpty && again.isEmpty ? nil : Talk.missed(told, fields: again)
     }
 
     /// Paying: the card goes in only after the yes, and only while it's still the page the person saw.

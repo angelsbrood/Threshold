@@ -84,12 +84,14 @@ public struct RecordCheck: Sendable, Codable, Equatable {
         func words(_ text: String) -> [String] { text.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 } }
         let pages = folder.appending(path: "pages"), names = ((try? FileManager.default.contentsOfDirectory(atPath: pages.path)) ?? []).filter { $0.hasSuffix("-shown.json") }
         var real = Set<String>(), shown = Set<String>()
-        func read(_ name: String) -> [String] {
-            guard let page = try? JSONDecoder().decode(Page.self, from: Data(contentsOf: pages.appending(path: name))) else { return [] }
-            return words(([page.title] + page.lines.flatMap { [$0.words, $0.question ?? "", $0.holds ?? ""] }).joined(separator: " "))
+        func page(_ name: String) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: pages.appending(path: name))) }
+        func read(_ name: String, only places: Set<Int>? = nil) -> [String] {
+            guard let page = page(name) else { return [] }
+            // What the key adds to a page, such as a note of the person's that's asked for there, is on no real one either, and isn't made up.
+            return words(([page.title] + page.lines.filter { places?.contains($0.place) ?? true }.flatMap { [$0.words, $0.question ?? "", $0.holds ?? ""] }).joined(separator: " "))
         }
         for name in names {
-            shown.formUnion(read(name))
+            shown.formUnion(read(name, only: (page(name.replacingOccurrences(of: "-shown", with: "-decoy")) ?? page(name.replacingOccurrences(of: "-shown", with: "-real"))).map { Set($0.lines.map(\.place)) }))
             for its in ["-real", "-decoy"] { real.formUnion(read(name.replacingOccurrences(of: "-shown", with: its)).map { $0.lowercased() }) }
         }
         // Threshold's own words, for the boxes it answers itself and in what the key adds to a line, are on no real page either.

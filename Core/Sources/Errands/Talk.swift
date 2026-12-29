@@ -105,9 +105,11 @@ enum Talk {
         "nothing was sent, since by the real facts that may be wrong for somebody, because of what the person said: \(quoted(words)). Find something else that fits, or end the errand and say that nothing does"
     }
 
-    /// Said once of each of `words`, the person's own as the mask shows them.
-    static func missed(_ words: [String]) -> String {
-        "nothing was sent yet, since the page leaves out or goes against something the person said: \(quoted(words)). Put that right if the site lets you, and then press it again"
+    /// Said once of each note the page leaves out: `words` are those the key tells, as Claude may hear them. Of the others it hears only what on
+    /// the page to look at again, `fields`, in the page's words as it was shown them.
+    static func missed(_ words: [String], fields: [String]) -> String {
+        "nothing was sent yet, since the page " + ((words.isEmpty ? [] : ["leaves out or goes against something the person said: \(quoted(words))"]) + (fields.isEmpty ? [] : ["may not be right yet at \(quoted(fields))"])).joined(separator: ", and it ")
+            + ". Put that right if the site lets you and you know how, and then press it again"
     }
 
     /// What the person said to a question. `words`: a line of the page as Claude was shown it, or their own as the mask shows them.

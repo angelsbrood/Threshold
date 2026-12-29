@@ -66,6 +66,18 @@ public protocol DecoyMasking: Masking {
 
 extension Key: DecoyMasking {}
 
+/// A mask that says itself whether a page asks for one of the person's notes, and whether that may be told.
+public protocol Reminding: Masking {
+    /// Nil where by the key's own judgement nothing on `page`, the real one, or on those before it asks for `note`.
+    func reminder(of note: String, for page: Page) async throws -> Reminder?
+}
+
+/// A note that something asks for. `words`: as Claude may hear it; nil where it stays home.
+public struct Reminder: Sendable {
+    public var words: String?
+    public init(words: String?) { self.words = words }
+}
+
 /// Whether a request may leave, given whether it only asks for something, by its method.
 public typealias MayLeave = @MainActor (_ isPlainRead: Bool) async -> Bool
 
