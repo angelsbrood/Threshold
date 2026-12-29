@@ -1,5 +1,6 @@
 @testable import Errands
 import Foundation
+import Mask
 import Testing
 
 /// A made-up country and birthday are found in what was typed or chosen, and nowhere else.
@@ -52,6 +53,23 @@ struct FieldCheckTests {
         try Record(unasked).secrets(.init(real: ["Hettie"], madeUp: [], ordinary: Self.ordinary))
         let check = try RecordCheck(of: unasked)
         #expect(!check.isClean && check.unread.isEmpty)
+    }
+
+    /// What a label calls its thing is no made-up word: every site gets "text/html". The label itself is one, and so is a name that's made up.
+    @Test func aLabelsOwnWordIsntMadeUp() throws {
+        func found(_ body: String) throws -> [String] {
+            let folder = URL.temporaryDirectory.appending(path: "labels-\(UUID().uuidString)"), record = try Record(folder), pages = folder.appending(path: "pages")
+            try record.secrets(.init(real: ["Hettie"], madeUp: ["[text 1]"], ordinary: nil))
+            try "The errand:\nSend it.".write(to: record.claude.appending(path: "001-asked.txt"), atomically: true, encoding: .utf8)
+            try "[]".write(to: folder.appending(path: "tellings.json"), atomically: true, encoding: .utf8)
+            try JSONEncoder().encode(["words": body]).write(to: record.claude.appending(path: "001-answered.json"))
+            for (name, words) in [("real", "Contains milk, says Hettie"), ("shown", "Contains [text 1], says Marlow")] { try JSONEncoder().encode(Page(title: "Menu", lines: [Line(.text, words, place: 0)])).write(to: pages.appending(path: "001-\(name).json")) }
+            try JSONSerialization.data(withJSONObject: ["kind": "request", "method": "POST", "target": "/order", "headers": [["Accept", "text/html"]], "body": body]).write(to: record.siteLog)
+            return try RecordCheck(of: folder).toSite.map(\.secret)
+        }
+        #expect(try found("note=milk") == [])
+        #expect(try found("note=[text 1]") == ["[text 1]"])
+        #expect(try found("note=Marlow") == ["Marlow"])
     }
 
     /// The country is all Claude may know of where somebody lives: anything finer beside it is a find.

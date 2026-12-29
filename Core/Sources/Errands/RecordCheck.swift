@@ -132,15 +132,16 @@ public struct RecordCheck: Sendable, Codable, Equatable {
         func page(_ name: String) -> Page? { try? JSONDecoder().decode(Page.self, from: Data(contentsOf: pages.appending(path: name))) }
         func read(_ name: String, only places: Set<Int>? = nil) -> [String] {
             guard let page = page(name) else { return [] }
-            // What the key adds to a page, such as a note of the person's that's asked for there, is on no real one either, and isn't made up.
-            return words(([page.title] + page.lines.filter { places?.contains($0.place) ?? true }.flatMap { [$0.words, $0.question ?? "", $0.holds ?? ""] }).joined(separator: " "))
+            // What the key adds to a page, such as a note of the person's that's asked for there, is on no real one either, and isn't made up. Nor
+            // is what a label says its thing is, "[text 1]": labels are looked for as a whole.
+            return words(([page.title] + page.lines.filter { places?.contains($0.place) ?? true }.flatMap { [$0.words, $0.question ?? "", $0.holds ?? ""] }).joined(separator: " ").replacing(/\[[^\[\]]*\]/, with: " "))
         }
         for name in names {
             shown.formUnion(read(name, only: (page(name.replacingOccurrences(of: "-shown", with: "-decoy")) ?? page(name.replacingOccurrences(of: "-shown", with: "-real"))).map { Set($0.lines.map(\.place)) }))
             for its in ["-real", "-decoy"] { real.formUnion(read(name.replacingOccurrences(of: "-shown", with: its)).map { $0.lowercased() }) }
         }
         // Threshold's own words, for the boxes it answers itself and in what the key adds to a line, are on no real page either.
-        let own = Set(words([OwnSteps.ownPassword, OwnSteps.ownCard, "(may lead to something not with what's noted) (to do with this or that and more)"].joined(separator: " ")).map { $0.lowercased() })
+        let own = Set(words([OwnSteps.ownPassword, OwnSteps.ownCard, Talk.pickedHere, "(may lead to something not with what's noted) (to do with this or that and more)"].joined(separator: " ")).map { $0.lowercased() })
         return shown.filter { !real.contains($0.lowercased()) && !own.contains($0.lowercased()) }
     }
 
