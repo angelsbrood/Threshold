@@ -156,7 +156,8 @@ final class Stand: Approving {
 
 /// Claude's stand-in, for a run that costs no request: it does the lines of a file in order, by the words it finds in what it's
 /// told and nothing else. A line is `press Words`, `choose Words`, `write Box = words`, `back` or `done words`.
-/// `ask Question = Words | Words` asks the person, with what they can choose from. `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
+/// `ask Question = Words | Words` asks the person, with what they can choose from. `pick Words = whom it's wrong for; whom else | Words`
+/// has home pick. `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
 @MainActor
 final class Scripted: Doing {
     struct Lost: Error, CustomStringConvertible { var description: String }
@@ -175,6 +176,13 @@ final class Scripted: Doing {
         if verb == "ask" {
             let parts = rest.components(separatedBy: " = "), among = parts.count > 1 ? try parts[1].components(separatedBy: " | ").map { try number(of: $0, 1, in: asking) } : nil
             return Answer(note: "ask", ask: parts[0], among: among)
+        }
+        if verb == "pick" {
+            let things = try rest.components(separatedBy: " | ").map { one in
+                let parts = one.components(separatedBy: " = ")
+                return Answer.Thing(try number(of: parts[0], 1, in: asking), wrongFor: parts.dropFirst().flatMap { $0.components(separatedBy: "; ") })
+            }
+            return Answer(steps: [.init(.pick, order: things)], note: "pick")
         }
         guard let kind = Answer.Step.Kind(rawValue: verb) else { throw Lost(description: "no such step: \(verb)") }
         if kind == .back { return Answer(steps: [Answer.Step(.back)], note: "back") }

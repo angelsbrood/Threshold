@@ -6,16 +6,16 @@ import Mask
 struct Picked {
     /// What they were asked and what they chose, both in the page's real words, with what stood beside it.
     var asked: String, said: String
-    /// The same as Claude was shown it.
-    var shown: String
+    /// The same as Claude was shown it; nil where home picked, since Claude isn't told which.
+    var shown: String?
     /// What sets it apart from the rest they were offered. Nil for an answer in a form, which a later page needn't repeat.
     private var name: String?
     private var offered: Set<String>
     /// Whether a press has been held up for it. That's done once, since a site may call a thing something else at the end: then the sheet decides.
     var isHeld = false
 
-    init(_ index: Int, of real: [Line], shown: Line, said: String, asked: String) {
-        (self.asked, self.said, self.shown) = (asked, said, shown.words.components(separatedBy: "\n")[0])
+    init(_ index: Int, of real: [Line], shown: Line?, said: String, asked: String) {
+        (self.asked, self.said, self.shown) = (asked, said, shown?.words.components(separatedBy: "\n")[0])
         offered = Set(real.map(\.words))
         name = [.link, .button].contains(real[index].kind) ? Self.name(real[index].words, among: real.indices.filter { $0 != index }.map { real[$0].words }) : nil
     }

@@ -37,12 +37,12 @@ public final class Record {
     private var parts: [String: Duration] = [:]
     private var within: Duration = .zero
     private var requests = 0
-    private var sheets = 0, stops = 0, inquiries = 0
+    private var sheets = 0, stops = 0, inquiries = 0, picks = 0
     private let began = ContinuousClock.now
 
     public init(_ folder: URL) throws {
         self.folder = folder
-        for name in ["claude", "pages", "sheets", "stopped", "questions"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        for name in ["claude", "pages", "sheets", "stopped", "questions", "picks"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
     }
 
     public func secrets(_ secrets: Secrets) throws { try write(secrets, "secrets.json") }
@@ -104,6 +104,12 @@ public final class Record {
     public struct Asked: Sendable, Codable, Equatable {
         public var inquiry: Inquiry
         public var reply: Reply?
+    }
+
+    /// What home picked, and by which of the person's words.
+    func pick(_ pick: HomePick) throws {
+        picks += 1
+        try write(pick, "picks/\(Self.number(picks)).json")
     }
 
     func end(_ ending: Ending) throws {

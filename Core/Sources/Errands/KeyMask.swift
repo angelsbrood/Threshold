@@ -6,6 +6,8 @@ extension Key: Filling {
     public var isLabelling: Bool { true }
 }
 
+extension Key: PickMasking {}
+
 extension Key: Reminding {
     public func reminder(of note: String, for page: Page) async throws -> Reminder? { await heard(of: note, on: page).map { Reminder(words: $0) } }
 }
