@@ -19,3 +19,4 @@ Known before the first run:
 - Three practice errands on this code, once each, 16 requests: two just as their sites expect, and one not. In that one Claude rightly asked the person which bat it was, opened its page and took the errand for done, where the site expects the sighting to be sent in. Its instructions stay as they are.
 - In one of them a link that only leads on was covered as if there were something dangerous behind it. Claude went on through it all the same.
 - A species named after somebody is taken for a person's name on a page, and swapped.
+- From 306 invented households, counted without Claude: a name that stands on none of the key's lists is told as it is (188 of 213 first names were hidden), and family words such as "my sister" on a page often stay. If one of the first kind comes up, the runs stop there.
