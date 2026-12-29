@@ -77,6 +77,8 @@ struct MatchingTests {
         #expect(await key.matched(notes, among: cases, for: "Tuesday 19 January, 10:00") == [.wrong("can't come on 19 January"), .none, .none, .wrong(cases[0])])
         #expect(quick.asked.withLock { $0 }.count { $0.contains("on 19 January?") } == 3 && !quick.asked.withLock { $0 }.contains { $0.hasPrefix("I work on Fridays") && $0.hasSuffix("?") })
         #expect(await key.matched(notes, among: cases, for: "22 January, 10:00") == [.none, .wrong("can't come on Friday"), .none, .wrong(cases[0])])
+        // What Claude thought of is said before the day.
+        #expect(await self.key("Book me a massage", ["The baby's due, and I'm in Leeds on 19 January"], quick).matched(["The baby's due, and I'm in Leeds on 19 January"], among: cases, for: "19 January, 10:00") == [.wrong(cases[0])])
         #expect(await key.matched(notes, among: [], for: "21 January, 10:00") == [.none, .none, .none, .none])
         #expect(await self.key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "20 January, 10:00") == [.unsure, .none, .none, .none])
     }
