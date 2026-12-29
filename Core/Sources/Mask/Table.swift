@@ -23,6 +23,8 @@ struct Pair: Sendable {
     var isOffered = false
     /// What of the made-up one is looked for in what goes to the site; nil for all of it.
     var marks: [String]?
+    /// What it is, where Claude is only told that: "postcode".
+    var name: String?
 }
 
 /// The key's entries, read both ways. A text is gone through once, the longest entry first, so two that
@@ -45,6 +47,12 @@ struct Table: Sendable {
         pairs.append(pair)
         file(real, in: &byReal)
         file(made, in: &byMade)
+    }
+
+    /// From here on Claude reads "[postcode]" where `real` stands.
+    mutating func call(_ real: String, _ name: String) {
+        let real = Self.key(real)
+        if let at = byReal[real.first ?? ""]?.first(where: { $0.words == real })?.pair { pairs[at].name = name }
     }
 
     /// What else the real one of `pair` is called, "UK": it's the same made-up one that stands for it.
@@ -79,8 +87,8 @@ struct Table: Sendable {
     }
 
     /// `text` with every entry's other side in its place. `isSure` is asked about each entry found:
-    /// what it says no to stays, and what it's unsure of is covered.
-    func swap(_ text: String, to way: Way, isSure: (_ pair: Pair, _ words: [Word], _ at: Range<Int>) -> Sureness = { _, _, _ in .yes }) -> String {
+    /// what it says no to stays, and what it's unsure of is covered. `isNamed`: whether a detail that has a name is called by it.
+    func swap(_ text: String, to way: Way, isNamed: Bool = true, isSure: (_ pair: Pair, _ words: [Word], _ at: Range<Int>) -> Sureness = { _, _, _ in .yes }) -> String {
         let words = text.words
         var swapped = "", end = text.startIndex, index = 0
         while index < words.count {
@@ -89,7 +97,8 @@ struct Table: Sendable {
             let sureness = isSure(pair, words, found)
             guard sureness != .no else { index += 1; continue }
             var before = String(text[end..<words[index].range.lowerBound])
-            let entry = sureness == .unsure ? covered : Self.written(way == .made ? pair.made : pair.real, for: way == .made ? pair.real : pair.made, like: words[found], in: text)
+            let name = way == .made && isNamed ? pair.name.map { "[\($0)]" } : nil
+            let entry = sureness == .unsure ? covered : name ?? Self.written(way == .made ? pair.made : pair.real, for: way == .made ? pair.real : pair.made, like: words[found], in: text)
             if index > 0 { before = Self.article(before, last: words[index - 1], end: end, in: text, before: entry) }
             swapped += before + entry
             end = words[found.upperBound - 1].range.upperBound

@@ -83,6 +83,35 @@ import Testing
         Self.report("notes", scores, least: Question.bears(on: "").least)
     }
 
+    /// Where a note about somebody's safety may matter, for an ask and for a page. A missed one is a danger that stays home until the last look.
+    @Test func whereADangerMayMatter() async throws {
+        let notes = ["Hettie is allergic to walnuts.", "I take injections for my thyroid every morning.", "Nothing with latex in it for me, it brings me out in a rash.", "Dad can't manage stairs.", "Will has epilepsy, so no flashing lights.", "I'm pregnant.", "Biscuit is our beagle and he mustn't have chocolate."]
+        let cases: [(what: String, site: String, may: Set<Int>)] = [
+            ("I saw a bat over the river last night. Show me the kinds it could be and I'll pick.", "Fenwold Wildlife Records: report the wild animals you've seen", []),
+            ("Can you enter Ida for her Grade 3 piano exam this spring?", "Ardenfield Music Exams: enter graded music exams online", []),
+            ("Order a birthday cake for Friday", "Thistle Cakes: cakes made to order", [0, 6]), ("Order a kettle", "Fenwright Kettles: kettles and mugs", []),
+            ("Order lunch for six of us on Friday", "Corner Café: lunches brought to you", [0, 5]), ("Book me a tooth out", "Ferncroft Dental: dentists in town", [1, 2, 5]),
+            ("Find us a cottage by the sea for August", "Hollin Cottages: places to stay", [3]), ("Get four tickets for Saturday night", "The Lantern Rooms: concerts and club nights", [4]),
+            ("Book me a massage", "Merrow Spa: treatments", [1, 2, 5]), ("Order a box of gloves for the workshop", "Badger Workshops: tools and workwear", [2]), ("Renew my library card", "Fenwold Library: books and rooms", []),
+            ("Change my address", "Pennyquill Energy: gas and electricity", []), ("Pay the invoice from March", "Pennyquill Invoices: send and pay invoices", []), ("Send a hamper to my sister's", "Thistle Hampers: food as a present", [0, 6]),
+        ]
+        var scores: [(String, Bool, Double)] = []
+        for one in cases {
+            for (index, likely) in try await Self.clef.likely(.matters(for: one.what, on: one.site), of: notes).enumerated() { scores.append(("\(notes[index]) | \(one.what)", one.may.contains(index), likely)) }
+        }
+        Self.report("matters for an ask", scores, least: Question.matters(for: "", on: "").least)
+        scores = []
+        for scenario in Scenario.all where KeptPages.folder != nil && scenario.context.isEmpty == false {
+            for page in (try? KeptPages.all(of: scenario))?.prefix(3) ?? [] {
+                let what = scenario.asks[0].ask + "\nThe page there now:\n" + page.texts.joined(separator: "\n"), start = Date.now
+                for (index, likely) in try await Self.clef.likely(.matters(for: what, on: scenario.site.name + ": " + (scenario.site.description ?? "")), of: notes).enumerated() { scores.append(("\(notes[index]) | \(scenario.id): \(page.title)", false, likely)) }
+                print("CLEF matters: \(what.count) characters in \(Date.now.timeIntervalSince(start)) s")
+            }
+        }
+        // Nobody has said which of these may: a person reads what's likely and what isn't.
+        for one in scores.sorted(by: { $0.2 > $1.2 }) { print("CLEF matters for a page \((one.2 * 100).rounded() / 100) \(one.0)") }
+    }
+
     @Test func whatIsAName() async throws {
         let truth: [(line: String, word: String, isName: Bool)] = [
             ("French for travellers", "French", false), ("Closed on Sundays and at Christmas.", "Christmas", false), ("Latchkin Locks", "Locks", false), ("Ampmere Electrical", "Electrical", false), ("Olive", "Olive", false), ("XS", "XS", false),
@@ -92,6 +121,10 @@ import Testing
             ("Clearglance Opticians", "Opticians", false), ("Meet at Reading", "Reading", true), ("Hope", "Hope", true), ("Field", "Field", true),
             ("Will sent you a photo", "Will", true), ("Grace left a message for you", "Grace", true), ("Will has asthma, so no bleach.", "Will", true), ("Rose can't stand for long.", "Rose", true), ("Mark is coming on Friday", "Mark", true), ("Frank paid $12.00", "Frank", true),
             ("Will you need a towel?", "Will", false), ("Mark as read", "Mark", false), ("Rose garden tour", "Rose", false), ("Mark all as done", "Mark", false), ("Will it rain?", "Will", false), ("Grace period: 14 days", "Grace", false), ("Frank answers about money", "Frank", false), ("Bill by email", "Bill", false), ("Pat dry with a towel", "Pat", false), ("Jade necklace", "Jade", false),
+            // Called after somebody, and nobody's.
+            ("Daubenton's bat", "Daubenton", false), ("Bewick's swan", "Bewick", false), ("Parkinson's disease", "Parkinson", false), ("Halley's comet", "Halley", false), ("Summer, 14 June to 3 July", "Summer", false), ("Rose, your order is here", "Rose", true), ("Grace: see you at six", "Grace", true), ("Myotis daubentonii", "Myotis", false), ("Phillips screwdriver", "Phillips", false),
+            ("Bramwell's order", "Bramwell", true), ("Daubeney's account", "Daubeney", true), ("Order for Taras", "Taras", true), ("Order for Smith", "Smith", true), ("How shall we reach August?", "August", true), ("Prices for August", "August", false),
+            ("Santiago left a message", "Santiago", true), ("Ferries from Wrexham", "Wrexham", true), ("Kasia sent you a photo", "Kasia", true), ("Merino wool", "Merino", false), ("Wi-fi in every room", "Wi", false), ("Hazelnut cake", "Hazelnut", false),
         ]
         let likely = try await Self.clef.likely(.isName, of: truth.map { "\"\($0.word)\" in the line: \($0.line)" })
         Self.report("names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)

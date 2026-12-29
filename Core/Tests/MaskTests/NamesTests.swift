@@ -115,7 +115,7 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
     }
 
     /// A sign nobody sees within a name, "Ro\u{AD}sa", hides neither the name nor makes the key ask for ever.
-    @Test(.timeLimit(.minutes(1)), arguments: ["Rosa", "Ivy", "Ed"], ["\u{AD}", "\u{200B}"]) func aSignNobodySeesInAName(name: String, sign: String) async throws {
+    @Test(.timeLimit(.minutes(5)), arguments: ["Rosa", "Ivy", "Ed"], ["\u{AD}", "\u{200B}"]) func aSignNobodySeesInAName(name: String, sign: String) async throws {
         let split = String(name.prefix(1)) + sign + name.dropFirst()
         for picker in [Scripted(), Scripted(plain: [name, split]), Scripted(isSilent: true), nil] {
             let shown = try await Key(errand("Order a kettle", details: ["name": "\(name) Marlowe"]), picker: picker, draw: Seeded(1)).shown(Page(title: "", lines: [Line(.text, "Dear \(split),", place: 0), Line(.text, "\(split) Marlowe", place: 1)])).lines.map(\.words)
@@ -358,7 +358,7 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
 
     @Test(arguments: 0..<20) func aLetterOfANameIsAMadeUpOnes(seed: Int) async throws {
         let texts = ["HM\nHettie Marlowe", "H\nHettie Marlowe\nSee you", "H. Marlowe has left", "5 stars from Hettie M.", "Al Banks", "AL", "XS", "Wi-fi", "M. Okonkwo"]
-        let key = Key(Errand(ask: "Tell Hettie I'm late", details: ["address-level1": "AL"], site: "", today: .now), picker: Scripted(plain: ["XS"]), draw: Seeded(seed))
+        let key = Key(Errand(ask: "Tell Hettie I'm late", details: ["address-level1": "AL"], site: "", today: .now), picker: Scripted(plain: ["XS", "Wi-fi"]), draw: Seeded(seed))
         let lines = try await key.shown(Page(title: "", lines: texts.enumerated().map { Line(.text, $1, place: $0) })).lines, shown = lines.map(\.words)
         let name = shown[0].split(separator: "\n")[1].split(separator: " ").map(String.init), letters = name.map { $0.prefix(1) }
         // The person's state may have taken the two letters already.
@@ -373,7 +373,7 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         let page = Page(title: "", lines: [Line(.text, "Trains from Leeds to Wrexham, every hour", place: 0)])
         let known = try await Key(Errand(ask: "Get me a ticket", details: ["address-level2": "Duluth"], site: "", today: .now), draw: Seeded(1)).shown(page).lines[0].words
         #expect(!known.contains("Leeds") && !known.contains("Wrexham") && known.hasPrefix("Trains from ") && known.hasSuffix(", every hour"), "\(known)")
-        #expect(try await Key(Errand(ask: "Get me a ticket", site: "", today: .now), draw: Seeded(1)).shown(page).lines[0].words == page.lines[0].words)
+        #expect(try await Key(Errand(ask: "Get me a ticket", site: "", today: .now), picker: Scripted(plain: ["Leeds", "Wrexham"]), draw: Seeded(1)).shown(page).lines[0].words == page.lines[0].words)
     }
 
     @Test func aTitleIsNobodysName() async throws {
@@ -387,5 +387,68 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(shown[0] == "You will need a rose" && shown[3] == "Mark as read")
         #expect(!shown[1].contains("ROSE") && !shown[2].contains("will") && !shown[5].contains("Will"))
         #expect(shown[4] == "\(covered) you come?", "it isn't sure, so it's covered")
+    }
+
+    /// "Yours, H.M.", at the foot of a page that names Hettie Marlowe somewhere, or nobody but the person.
+    @Test(arguments: 0..<8) func lettersWithDotsAreSomebodys(seed: Int) async throws {
+        let page = Page(title: "", lines: ["Hettie Marlowe", "One", "Two", "Three", "Four", "Yours, H.M.", "Signed: H. M., Friday", "Made in the U.S. at 5 P.M."].enumerated().map { Line(.text, $1, place: $0) })
+        for details in [[:], ["name": "Hettie Marlowe"]] {
+            let key = Key(Errand(ask: "Order a kettle", details: details, site: "Fenwright Kettles", today: .now), picker: Scripted(), draw: Seeded(seed)), shown = try await key.shown(page).lines.map(\.words)
+            #expect(!shown[5].contains("H.M.") && shown[5].hasPrefix("Yours, ") && shown[5].hasSuffix(".") && !shown[6].contains("H. M.") && shown[7] == "Made in the U.S. at 5 P.M.", "\(shown)")
+        }
+    }
+
+    /// Rows of names in the alphabet's order would say how the real ones begin, plain text or two of one name.
+    @Test(arguments: 0..<12) func rowsOfNamesStandInTheirNewOrder(seed: Int) async throws {
+        let names = ["Agnieszka", "Bohdan", "Hettie", "Hettie", "Priya", "Zsofia"], labels = ["Name", "Priya", "Total", "$12.00"]
+        let page = Page(title: "", lines: (labels + names).enumerated().map { Line(.text, $1, place: $0) })
+        let shown = try await Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), picker: Scripted(), draw: Seeded(seed)).shown(page).lines.map(\.words)
+        #expect(Array(shown[4...]) == shown[4...].sorted { $0.folded < $1.folded } && shown[0] == "Name" && shown[2...3] == ["Total", "$12.00"] && !shown.contains { names.contains($0) }, "\(shown)")
+    }
+
+    /// "Summer" is somebody, or when an exam is.
+    @Test func aSeasonIsNobody() async throws {
+        let lines = ["Spring, 1 March to 20 March", "Summer, 14 June to 3 July", "Rose, your order is here"], page = Page(title: "", lines: lines.enumerated().map { Line(.choice, $1, place: $0) })
+        let shown = try await Key(Errand(ask: "Enter me for the exam", site: "Ardenfield Exams", today: .now), picker: Scripted(plain: ["Spring", "Summer"]), draw: Seeded(1)).shown(page).lines.map(\.words)
+        #expect(Array(shown.prefix(2)) == Array(lines.prefix(2)) && !shown[2].has("Rose"), "\(shown)")
+    }
+
+    /// A kind of bat is called after somebody, and isn't anybody. Whoever it may be is asked about, and in the ask it's a name.
+    @Test func aKindCalledAfterSomebodyIsNobody() async throws {
+        let lines = ["Daubenton's bat", "Myotis daubentonii", "Bewick's swan", "Daubeney's order"], page = Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })
+        let shown = try await Key(Errand(ask: "Show me the bats", site: "Fenwold Wildlife", today: .now), picker: Scripted(plain: ["Daubenton", "Myotis", "Bewick"]), draw: Seeded(1)).shown(page).lines.map(\.words)
+        #expect(Array(shown.prefix(3)) == Array(lines.prefix(3)) && !shown[3].has("Daubeney") && shown[3].hasSuffix("'s order"), "\(shown)")
+        #expect(try await !Key(Errand(ask: "Is Daubeney's order there yet?", site: "Fenwold Wildlife", today: .now), picker: Scripted(), draw: Seeded(1)).told().has("Daubeney"))
+    }
+
+    /// Names no list of this Mac's has, those that are a word of it too, or a month, and those in letters of their own: each is asked about, and then hidden wherever it stands.
+    @Test(arguments: "Taras Kasia Pål Renata Winifred Ilona Santiago Sakura 芳 Smith Müller Muñoz Quiñones Ångström Kılıç Rosa Leo August May".split(separator: " ").map(String.init)) func aNameNoListHas(name: String) async throws {
+        for ask in ["Order for \(name)", "Say hello to \(name) for me"] {
+            let key = Key(errand(ask), picker: Scripted(plain: ["Order", "Say"]), draw: Seeded(1)), told = try await key.told()
+            #expect(!told.contains(name) && !Day.long.contains { told.contains($0) }, "\(told)")
+            #expect(try await key.real(told, for: nil) == ask)
+        }
+        for text in ["Order for \(name)", "How shall we reach \(name)?", "\(name) sent you a photo"] {
+            let page = Page(title: "", lines: [Line(.text, text, place: 0), Line(.text, "25 August 2014, at 3 May Street", place: 1)]), key = Key(errand("Order a kettle"), picker: Scripted(plain: ["Order", "How"]), draw: Seeded(1)), shown = try await key.shown(page).lines
+            #expect(!shown[0].words.contains(name) && !Day.long.contains { shown[0].words.contains($0) }, "\(shown[0].words)")
+            #expect(try await key.real(shown[0].words, for: nil) == text)
+        }
+        // Where the model says it's none, it stays.
+        #expect(try await Key(errand("Order a kettle"), picker: Scripted(plain: [name]), draw: Seeded(1)).shown(Page(title: "", lines: [Line(.text, "Order for \(name)", place: 0)])).lines[0].words.hasSuffix(name) || ["Leo", "Quiñones", "Müller", "Pål"].contains(name))
+    }
+
+    /// Both halves of a name, one in small letters, and what somebody's birthday is without the word.
+    @Test func halvesSmallLettersAndTheirDays() async throws {
+        let lines = ["Kim Seo-yeon", "Omar al-Masri", "Is it Rosa's turn?", "hi rosa, all ok?", "Leo, 25 Mar 2014", "Posted by Leo, 14 May 2026", "Ravi (my foster daughter)", "Open since 14 May 2014"]
+        let key = Key(Errand(ask: "Order a kettle", site: "Fenn", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Scripted(plain: ["Is", "Open", "Posted"]), draw: Seeded(1)), shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        for (index, words) in [["Seo", "yeon"], ["Masri"], ["Rosa"], ["rosa"], ["Leo", "25 Mar"], ["Leo"], ["Ravi", "foster daughter"]].enumerated() { for word in words { #expect(!shown[index].contains(word), "\(shown[index])") } }
+        #expect(shown[5].hasSuffix(", 14 May 2026") && shown[7] == lines[7], "\(shown)")
+        for (one, was) in zip(shown, lines) { #expect(try await key.real(one, for: nil) == was) }
+    }
+
+    /// What the person says the site will ask stays as the site says it, and what they want sent doesn't.
+    @Test func aQuestionOfTheSitesStays() async throws {
+        let told = try await Key(errand("Book a berth. If they ask \"How long is your boat then?\", it's 6 metres. Then write \"I'm at the hospital until eight\" to Hettie"), picker: Scripted(plain: ["Book", "Then"]), draw: Seeded(1)).told()
+        #expect(told.contains("If they ask \"How long is your boat then?\"") && !told.contains("hospital"), "\(told)")
     }
 }

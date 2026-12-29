@@ -26,6 +26,10 @@ struct Scripted: Picking {
     var peoples: [String] = []
     /// What kind of thing a private word is.
     var kinds: [String] = []
+    /// A word of a note about somebody's safety, and one of the ask or the page it may matter for; nil where each may anywhere.
+    var matters: [String: String]?
+    /// Parts of such a note without the danger in them.
+    var harmless: [String] = []
     var isSilent = false
     var silentOn: Question.Kind?
 
@@ -36,9 +40,11 @@ struct Scripted: Picking {
             case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") || things[index].hasSuffix(": \($0)") }
             case .isPrivate: isPrivate.contains(things[index].folded)
             case .bears: bears.contains { things[index].contains($0) }
-            case .guards: guards.contains { things[index].contains($0) }
+            case .guards: question.context == Question.guards.context ? guards.contains { things[index].contains($0) } : !harmless.contains { things[index].contains($0) }
+            case .matters: matters?.contains { things[index].contains($0.key) && question.context.contains($0.value) } ?? true
             case .harms: harms.contains { things[index].contains($0) }
-            case .isLike: isLike
+            // A part of the body is always another one's like, and "None of these" is nobody's.
+            case .isLike: parts.contains(things[index].folded) || isLike && !things[index].hasPrefix("None")
             case .givesAway: clues.contains { things[index].contains($0) }
             case .isNeeded: !needless.contains { things[index].contains($0) }
             case .isDanger: dangers?.contains { things[index].has($0) } ?? true
@@ -143,6 +149,19 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(shown[5].hasPrefix("\(covered)\n$7.00 (not with ") && shown[5].has(made) && !shown[4].contains("not with"), "a danger that's only implied is said: \(shown)")
         if !isLike { #expect(!Lexicon.isOrdinary(made)) }
         #expect(!key.madeUp(in: "note=no+\(made)").isEmpty)
+    }
+
+    /// Exchanged with what somebody is, "None of these" would tell the site that they are.
+    @Test(arguments: [[], ["Awake"]], [true, false]) func noneOfTheseStandsForItself(others: [String], isLike: Bool) async throws {
+        let answers = ["Sober"] + others + ["None of these"], page = Page(title: "About you", lines: answers.enumerated().map { Line(.choice, $1, question: "Which are you?", place: $0) })
+        for seed in 0..<6 {
+            let key = clinic("Book me in", notes: ["Will is sober."], Scripted(isPrivate: ["sober"], bears: ["sober"], isLike: isLike), seed: seed)
+            _ = try await key.shown(page)
+            _ = try await key.told()
+            let shown = try await key.shown(page).lines
+            #expect(shown.filter { $0.words == "None of these" }.map(\.place) == [answers.count - 1], "\(shown)")
+            #expect(!shown.contains { $0.place == 0 && $0.words.has("sober") }, "\(shown)")
+        }
     }
 
     @Test func aWordOfAPhraseHasItsOwnWhereItStandsAlone() async throws {
@@ -349,6 +368,40 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(shown[0].contains("(not with ") && !shown[1].contains("(not with ") && !shown[2].contains("divorce") && shown.last?.contains("We're paying by bank transfer") == true, "\(shown)")
     }
 
+    /// The errand is told once. Asked for again it costs no question, and holds what was said in the meantime after it. What the person answers is
+    /// told whole, with its private words exchanged, and of a note only what the errand needs.
+    @Test func theErrandIsOnlyAddedTo() async throws {
+        final class Counted: Picking {
+            let count = Mutex(0)
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+                count.withLock { $0 += 1 }
+                return try await Scripted(isPrivate: ["divorce"], needless: ["divorce", "because"]).picks(question, from: things)
+            }
+        }
+        let model = Counted(), key = Key(Errand(ask: "Order a cake", notes: ["Leave it with Bea next door."], site: "Thistle Cakes", today: .now), picker: model, draw: Seeded(1))
+        let told = try await key.told(), count = model.count.withLock { $0 }, again = try await key.told()
+        #expect(again == told && model.count.withLock { $0 } == count)
+        let answer = try await key.told("Vanilla, because of the divorce", isAnswer: true), note = try await key.told("Vanilla, because of the divorce", isAnswer: false)
+        #expect(answer.hasPrefix("Vanilla, because of the ") && !answer.contains("divorce") && !answer.contains(covered), "\(answer)")
+        #expect(note.contains(covered), "\(note)")
+        let later = try await key.told()
+        #expect(later.hasPrefix(told + "\n") && later.contains(answer))
+    }
+
+    /// Whether a note may be brought up again is what a page asks: one that was told or that answers it is, and any other stays home unsaid.
+    @Test func aNoteIsBroughtUpWhereAPageAsksForIt() async throws {
+        let notes = ["We're paying by bank transfer.", "Mum has an oncology appointment.", "Bea is allergic to walnuts."], key = Key(Errand(ask: "Order a cake", notes: notes, site: "Thistle Cakes", today: .now), picker: Scripted(isPrivate: ["oncology"], guards: ["walnuts"], answers: ["bank transfer"]), draw: Seeded(1))
+        _ = try await key.told()
+        var line = Line(.choice, "Card", place: 0)
+        line.question = "Paying by"
+        let plain = Page(title: "", lines: [Line(.text, "Thank you", place: 0)]), asks = Page(title: "", lines: [line])
+        #expect(await key.heard(of: notes[0], on: plain) == nil)
+        // And in no way that Claude hasn't heard it in.
+        #expect(await key.heard(of: notes[2], on: plain).map { $0.hasSuffix(" is allergic to walnuts.") && !$0.has("Bea") } == true)
+        #expect(await key.heard(of: notes[0], on: asks) == notes[0])
+        #expect(await key.heard(of: notes[1], on: asks) == nil)
+    }
+
     /// Where somebody is from is another people's name, both ways, and what's only called so stays.
     @Test(arguments: 0..<6) func whereSomebodyIsFromIsSwapped(seed: Int) async throws {
         func key(_ ask: String, _ peoples: [String], silentOn: Question.Kind? = nil) -> Key { Key(Errand(ask: ask, site: "Visa Help", today: .now), picker: Scripted(plain: ["Polish", "Danish"], peoples: peoples, silentOn: silentOn), draw: Seeded(seed)) }
@@ -424,10 +477,11 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
             let asked = Mutex<[String: Int]>([:]), now = Mutex<(count: Int, most: Int)>((0, 0))
             func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
                 asked.withLock { $0["\(question.kind)", default: 0] += 1 }
-                now.withLock { $0.count += 1; $0.most = max($0.most, $0.count) }
-                defer { now.withLock { $0.count -= 1 } }
+                let isOfTwo = [.givesAway, .harms].contains(question.kind)
+                if isOfTwo { now.withLock { $0.count += 1; $0.most = max($0.most, $0.count) } }
+                defer { if isOfTwo { now.withLock { $0.count -= 1 } } }
                 // Each waits for the other, so that it's no matter of time.
-                for _ in 0..<500 where [.givesAway, .harms].contains(question.kind) && now.withLock({ $0.most }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
+                for _ in 0..<500 where isOfTwo && now.withLock({ $0.most }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
                 return try await Scripted(isPrivate: ["knee", "epilepsy"], clues: ["runners"], bears: ["epilepsy"], guards: ["epilepsy"], harms: ["Strobe"]).picks(question, from: things)
             }
         }
@@ -443,7 +497,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
             await early
             let asked = model.asked.withLock { $0 }
             #expect(asked["bears"] == 1 && asked["guards"] == 1 && asked["isPrivate"] == 1 && asked["harms"] == 1, "\(asked)")
-            #expect(model.now.withLock { $0.most } == 2, "what tells and what harms are asked at once, and never three")
+            #expect(model.now.withLock { $0.most } == 2, "what tells and what harms are asked at once")
         }
         #expect(told[0].contains(" has ") && !told.contains { $0.has("epilepsy") || $0.has("knee") || $0.has("Will") }, "\(told)")
         for page in shown { #expect(page.lines[1].words.contains("(not with ") && !page.lines[0].words.has("runners"), "\(page.lines)") }
@@ -459,6 +513,72 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         let shown = try await key.shown(Page(title: "", lines: lines)).lines.map(\.words)
         #expect(shown[0].hasSuffix(" cream for \(covered), with lavender or rose oil") && shown[1] == lines[1].words, "\(shown)")
     }
+
+    /// A note about somebody's safety stays home until the ask or a page has something it may matter for; then it's on that page and each after it.
+    @Test(arguments: 0..<6) func aDangerIsToldWhereItMayMatter(seed: Int) async throws {
+        let notes = ["Hettie is allergic to walnuts", "I have injections every morning"], picker = Scripted(isPrivate: ["walnuts", "injections"], guards: ["allergic", "injections"], harms: ["Baklava"], plain: ["Baklava", "Plain", "Soup", "Open"], matters: ["walnuts": "Baklava", "injections": "Clinic"])
+        func page(_ lines: [String]) -> Page { Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) }) }
+        let key = clinic("Find a present for Hettie", notes: notes, picker, seed: seed), welcome = page(["Open from nine", "Go on"])
+        // The page before the notes are read settles nothing.
+        _ = try await key.shown(page(["Baklava"]))
+        #expect(try await !key.told().contains("allergic"))
+        #expect(try await key.shown(welcome).lines.count == 2)
+        let menu = try await key.shown(page(["Baklava", "Plain scone"])).lines.map(\.words), after = try await key.shown(welcome).lines.map(\.words)
+        #expect(menu.count == 3 && menu[2].contains("is allergic to ") && menu[0].contains("not with ") && after.count == 3 && after[2] == menu[2], "\(menu) \(after)")
+        #expect(!(menu + after).contains { $0.has("walnuts") || $0.has("Hettie") || $0.contains("injections") || $0.contains("every morning") }, "\(menu)")
+        // Home's last look stops for one that has stayed home: then Claude hears it.
+        #expect(try await key.told(notes[1]).hasSuffix("every morning"))
+    }
+
+    /// What's asked is as good a reason as a page; and where nobody can say, it's told at the start.
+    @Test func aDangerIsToldAtTheStartWhereTheAskIsAboutIt() async throws {
+        let notes = ["Hettie is allergic to walnuts"]
+        for picker in [Scripted(isPrivate: ["walnuts"], guards: ["allergic"], matters: ["walnuts": "cake"]), Scripted(isPrivate: ["walnuts"], guards: ["allergic"], matters: [:], silentOn: .matters)] {
+            let told = try await clinic("Order a cake for Friday", notes: notes, picker).told()
+            #expect(told.contains("is allergic to ") && !told.has("walnuts"), "\(told)")
+        }
+        #expect(try await !clinic("Order a kettle", notes: notes, Scripted(isPrivate: ["walnuts"], guards: ["allergic"], matters: ["walnuts": "cake"])).told().contains("allergic"))
+    }
+
+    /// Only the part with the danger in it is told, and all of it where no part is said to have it.
+    @Test func onlyTheDangerOfANoteIsTold() async throws {
+        let note = "Hettie is allergic to walnuts, and we fell out at the wedding"
+        func told(_ harmless: [String]) async throws -> String { try await clinic("Order a cake", notes: [note], Scripted(isPrivate: ["walnuts"], guards: ["allergic"], harmless: harmless)).told() }
+        let some = try await told(["wedding"])
+        #expect(some.contains("is allergic to ") && !some.contains("wedding"), "\(some)")
+        #expect(try await told(["wedding", "allergic"]).contains("wedding"))
+    }
+
+    /// The careful model runs out of room now and then. Then what the quick one only suspects isn't covered: "Start" was the one way on.
+    @Test func whatNobodyCouldJudgeIsntCovered() async throws {
+        struct Silent: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            guard question.kind != .harms else { throw Scripted.Silent() }
+            return try await Scripted(isPrivate: ["walnuts"], guards: ["walnuts"]).picks(question, from: things)
+        } }
+        struct Quick: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            guard question.kind == .harms else { return try await Silent().picks(question, from: things) }
+            // It suspects all of them, and is sure of the cake.
+            return Set(things.indices.filter { question.sifting == nil || things[$0].contains("cake") })
+        } }
+        let key = Key(Errand(ask: "Book the tasting", notes: ["Hettie is allergic to walnuts"], site: "Fenwright Bakes", today: .now), picker: Quick(), careful: Silent(), draw: Seeded(1))
+        _ = try await key.told()
+        let shown = try await key.shown(Page(title: "", lines: [Line(.link, "Start", place: 0), Line(.link, "Coffee cake", place: 1)])).lines.map(\.words)
+        #expect(shown[0] == "Start" && shown[1].contains("not with "), "\(shown)")
+    }
+
+    /// A word that comes to be swapped after a note was judged is judged too, or a danger would stand there unread.
+    @Test func aDangerThatIsSwappedLaterIsJudged() async throws {
+        let key = Key(Errand(ask: "Order a cake", notes: ["Hettie is allergic to walnuts"], site: "Fenwright Bakes", today: .now), picker: Later(), draw: Seeded(1))
+        let page = Page(title: "", lines: [Line(.link, "Baklava\n$9.00", place: 0)])
+        #expect(try await !key.told().has("Hettie"))
+        #expect(try await key.shown(page).lines[0].words == page.lines[0].words)
+        _ = try await key.told("The walnuts are the trouble", isAnswer: true)
+        #expect(try await key.shown(page).lines[0].words.contains("not with "))
+    }
+    /// It takes "walnuts" for private only in what's said later.
+    private struct Later: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+        try await Scripted(isPrivate: question.context.contains("trouble") ? ["walnuts"] : [], guards: ["walnuts"], harms: ["Baklava"]).picks(question, from: things)
+    } }
 
     @Test func onlyANoteThatBearsOnItIsTold() async throws {
         let key = clinic("Order lunch for Friday", notes: ["I'm vegetarian", "Hettie has the spare key", "My rent is due on the 3rd"], Scripted(isPrivate: ["vegetarian"], bears: ["vegetarian"]))

@@ -7,7 +7,7 @@ enum Kin {
     static let titles = ["Mr", "Mrs", "Ms", "Miss"]
     /// "She" and "his" stand around them, so a woman is exchanged with a woman and a man with a man.
     static let sets: [[String]] = [
-        titles, ["mum", "gran", "nan", "mom", "grandma", "mummy"], ["dad", "grandad", "grandpa", "daddy"], ["mother", "grandmother", "stepmother"], ["father", "grandfather", "stepfather"],
+        titles, ["mum", "gran", "nan", "mom", "grandma", "mummy"], ["dad", "grandad", "grandpa", "daddy", "papa"], ["mother", "grandmother", "stepmother"], ["father", "grandfather", "stepfather"],
         ["sister", "aunt", "niece"], ["brother", "uncle", "nephew"], ["cousin", "sibling", "godparent"], ["son", "grandson", "stepson"], ["daughter", "granddaughter", "stepdaughter"],
         ["wife", "girlfriend", "fiancée"], ["husband", "boyfriend", "fiancé"], ["ex-wife", "ex-girlfriend"], ["ex-husband", "ex-boyfriend"],
     ]

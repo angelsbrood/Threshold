@@ -72,7 +72,7 @@ enum Lexicon {
     /// A day's or a month's name, or its short form.
     static func isDay(_ word: String) -> Bool { days.contains(word) || word.hasSuffix("s") && days.contains(String(word.dropLast())) }
 
-    static func isWeekday(_ word: String) -> Bool { weekdays.contains(word) }
+    static func isWeekday(_ word: String) -> Bool { weekdays.contains(word) || word.hasSuffix("s") && weekdays.contains(String(word.dropLast())) }
     private static let weekdays: Set<String> = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_US")
@@ -103,6 +103,12 @@ enum Lexicon {
 
     /// Whether this Mac spells a word and knows no meaning of it: "li", "bo" and "dev".
     static func isMeaningless(_ word: String) -> Bool { isOrdinary(word) && !isDay(word) && !titles.contains(word) && NLEmbedding.wordEmbedding(for: .english)?.contains(word) == false }
+
+    static func isVerb(_ word: Word, in text: String) -> Bool {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = text
+        return tagger.tag(at: word.range.lowerBound, unit: .word, scheme: .lexicalClass).0 == .verb
+    }
 
     /// The words of `text` that the tagger takes for a person's name, and those for a place's or a firm's,
     /// as it stands and in the middle of a sentence. It reads a short line badly, so either will do.

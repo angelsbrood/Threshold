@@ -25,6 +25,8 @@ struct Details: Sendable {
     private(set) var entries: [Entry] = []
     private var byReal: [Detail: Int] = [:]
     private var byMade: [Detail: Int] = [:]
+    /// What the vault's own are, where Claude is only told that.
+    private var names: [Detail: String] = [:]
     private(set) var birthdays: Set<Day> = []
 
     // MARK: - Where they stand in a text
@@ -102,6 +104,9 @@ struct Details: Sendable {
         return birthdays.contains(day) || birthdays.contains(day.turned) || day.year! <= today - 14
     }
 
+    mutating func call(_ found: Found, _ name: String) { for one in found.could where names[one] == nil { names[one] = name } }
+    func name(of found: Found) -> String? { found.could.lazy.compactMap { names[$0] }.first }
+
     /// What stands for what's found, if there's anything yet.
     func made(for found: Found) -> String? { found.could.lazy.compactMap { byReal[$0] }.first.map { entries[$0].made } }
 
@@ -115,10 +120,10 @@ struct Details: Sendable {
             switch detail.kind {
             case .email: let local = (names.given + names.family).lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
             case .handle: let word = (names.given + names.family).lowercased() + digits(more); (made, marks) = ("@" + word, [word])
-            case .phone, .postcode: made = home.isInvented ? Home.unlike(real, keeping: more > 100 ? 1 : 0, by: &draw) : detail.kind == .phone ? home.phone(after: more, by: &draw) : home.postcode(after: more, by: &draw); marks = [made]
+            case .phone, .postcode: made = detail.kind == .phone ? home.phone(after: more, by: &draw) : home.postcode(after: more, by: &draw); marks = [made]
             case .number: made = digits(8); marks = [made]
             case .ending: made = digits(4); marks = [made]
-            case .street: let word = home.isInvented ? Home.place(by: &draw) : names.family; (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(word) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [word])
+            case .street: (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(names.family) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [names.family])
             case .day:
                 // A child's stays a child's of about its age.
                 let its = Day(key: real), year = its?.year.flatMap { $0 > 2004 ? $0 - Int.random(in: 0...1, using: &draw) : nil }
@@ -128,8 +133,6 @@ struct Details: Sendable {
                 made = day.key; marks = []
             }
             let itself = Self.found(in: detail.kind == .ending ? "ending " + made : made).flatMap(\.could)
-            // As it's written, it has to be known again. Where no first digit but the real one will do, that says which country, and no more.
-            guard !home.isInvented || !itself.isEmpty || more > 900 else { continue }
             guard itself.allSatisfy({ byMade[$0] == nil && byReal[$0] == nil && !found.could.contains($0) }) else { continue }
             // "© 2026" is the year, whatever a card ends in.
             if detail.kind == .ending && ["19", "20"].contains(made.prefix(2)) || [.ending, .number].contains(detail.kind) && isSeen(made) { continue }
@@ -212,6 +215,17 @@ struct Day: Hashable, Sendable {
         let suffix = !form.ordinal ? "" : (11...13).contains(day) ? "th" : [1: "st", 2: "nd", 3: "rd"][day % 10] ?? "th"
         let parts = form.parts.map { $0 == "y" ? "\(year ?? 0)" : $0 == "d" ? two(day) + suffix : form.month.map { String(Self.long[month - 1].prefix($0)) } ?? two(month) }
         return zip(parts, form.between + [""]).map { $0 + $1 }.joined()
+    }
+
+    /// The day written as `sample` writes the last one of 1999: "12/31/1999", "31.12.99", "Dec 31, 1999", "DD-MM-YYYY", or only a part of it, "December".
+    func written(as sample: String) -> String? {
+        if let its = Self.found(in: sample).first, its.range == sample.startIndex..<sample.endIndex, its.day.year != nil, its.day.day > 12 || its.form.month != nil { return written(its.form) }
+        func two(_ number: Int) -> String { number < 10 ? "0\(number)" : "\(number)" }
+        let hasName = sample.lowercased().contains("dec"), name = Self.long[month - 1], year = "\(year ?? 0)"
+        let parts = ["31": hasName ? "\(day)" : two(day), "dd": two(day), "d": "\(day)", "12": two(month), "mm": two(month), "m": "\(month)", "december": name, "dec": String(name.prefix(3)), "1999": year, "yyyy": year, "99": String(year.suffix(2)), "yy": String(year.suffix(2))]
+        let words = sample.matches(of: /\d+|\p{L}+/).map { String($0.0).lowercased() }
+        guard !words.isEmpty, words.allSatisfy({ parts[$0] != nil }) else { return nil }
+        return sample.replacing(/\d+|\p{L}+/) { parts[String($0.0).lowercased()]! }
     }
 
     init(year: Int?, month: Int, day: Int) { (self.year, self.month, self.day) = (year, month, day) }

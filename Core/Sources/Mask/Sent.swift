@@ -28,6 +28,7 @@ struct Sent {
     private var readings: Set<Reading> = []
     /// Every word of every reading.
     private var words: Set<String> = []
+    private var texts: Set<String> = []
 
     init(_ sent: String) {
         var open = [sent], seen: Set<String> = []
@@ -36,8 +37,15 @@ struct Sent {
             let next = open.flatMap { text in seen.insert(text).inserted ? [Self.percent(text), Self.escapes(text), Self.entities(text)] + Self.packed(text) : [] }
             open = next.filter { !seen.contains($0) }
         }
-        words = Set(seen.union(open).flatMap { $0.words.map(\.folded) })
-        readings = Set(seen.union(open).map(Reading.init))
+        texts = seen.union(open)
+        words = Set(texts.flatMap { $0.words.map(\.folded) })
+        readings = Set(texts.map(Reading.init))
+    }
+
+    /// Whether "[email]" was left over in it, which "user[email]=" isn't: there it's how a site calls a box.
+    func holds(name: String) -> Bool {
+        let left = Pattern(#"(?i)(?<![\p{L}\p{N}_\]])\["# + name.replacing(" ", with: "[ +]") + #"(?:[ +]as[ +][^\[\]\n]{1,40})?\]"#)
+        return texts.contains { !left.matches(in: $0).isEmpty }
     }
 
     /// Which of `made` are words of it, by themselves or one after the other.

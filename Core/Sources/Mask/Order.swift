@@ -9,12 +9,13 @@ enum Order {
         let kept = real.indices.filter { !isLetter(real, $0) }
         let real = kept.map { real[$0] }, shown = kept.map { shown[$0] }
         var lines = shown, done = 0
-        for blocks in lists(in: real) where blocks[0].lowerBound >= done {
+        for blocks in (lists(in: real) + rows(of: real, as: shown)).sorted(by: { $0[0].lowerBound < $1[0].lowerBound }) where blocks[0].lowerBound >= done {
             let names = blocks.map { real[$0.lowerBound].words.folded }
             var start = 0
             while start < names.count {
                 var end = start + 1
-                while end < names.count, sorts(names[end - 1], names[end]) { end += 1 }
+                // Two of one name stand beside each other.
+                while end < names.count, !sorts(names[end], names[end - 1]) { end += 1 }
                 // Three in order by chance are nothing rare, unless they're the whole list.
                 if end - start > 3 || end - start == names.count && names.count > 2 {
                     let run = blocks[start..<end], sorted = run.sorted { sorts(shown[$0.lowerBound].words.folded, shown[$1.lowerBound].words.folded) }
@@ -27,6 +28,16 @@ enum Order {
             }
         }
         return lines
+    }
+
+    /// Rows of plain text that each begin with a word that was swapped: a list of people. Any other text stays where it is, a
+    /// label over what it's the label of.
+    private static func rows(of real: [Line], as shown: [Line]) -> [[Range<Int>]] {
+        var rows: [[Range<Int>]] = []
+        for index in real.indices where real[index].kind == .text && shown[index].words.words.first?.text != real[index].words.words.first?.text {
+            if let last = rows.last?.last, last.upperBound == index { rows[rows.count - 1].append(index..<(index + 1)) } else { rows.append([index..<(index + 1)]) }
+        }
+        return rows
     }
 
     private static func sorts(_ one: String, _ other: String) -> Bool { one.compare(other, options: .numeric) == .orderedAscending }

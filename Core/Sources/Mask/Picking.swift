@@ -10,7 +10,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -47,9 +47,22 @@ public struct Question: Sendable {
         Question(kind: .bears, context: "Somebody asks their assistant: \(ask)", each: "Is this note about the same thing, so that it helps to do exactly that the right way?", least: 0.3)
     }
 
-    /// Whether a note is about somebody's safety. Such a one is always told, whatever the errand.
+    /// Whether a note is about somebody's safety. Such a one is told wherever it may matter.
     static let guards = Question(kind: .guards, context: "Somebody has written notes about their own life for an assistant that orders, books and arranges things for them.",
                                  each: "Could somebody be hurt or fall ill if the assistant did something without knowing this note, because it's about an allergy, an illness, a medicine, a disability or a danger?", least: 0.4)
+
+    /// Whether a note about somebody's safety may matter for `what`, an ask or a page. It's asked low, as nothing else is: only a clear
+    /// no keeps a danger home.
+    static func matters(for what: String, on site: String) -> Question {
+        Question(kind: .matters, context: "Somebody gets something done on a website (\(site)):\n\(what)", each: """
+            Could this note matter for somebody's safety there, because of what's chosen, eaten, worn, used or done, or because whoever deals with them there would have to know it?
+            """, least: 0.05)
+    }
+
+    /// Which parts of a note about somebody's safety carry the danger, asked as low.
+    static func carries(in note: String) -> Question {
+        Question(kind: .guards, context: "Somebody has noted this for whoever acts for them:\n\(note)", each: "Could somebody be hurt or fall ill if whoever acts for them didn't know this part of it?", least: 0.1)
+    }
 
     /// Whether what somebody wrote has to be told for an errand, part by part: what isn't stays home, reasons and secrets above all.
     static func isNeeded(for ask: String, on site: String) -> Question {
