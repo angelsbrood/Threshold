@@ -285,7 +285,7 @@ struct State: Sendable {
     }
 
     /// The words of `texts` that may say who somebody is to somebody, each with its line: what "my" stands before, and what's in brackets
-    /// after a name, "Kasia (flatmate)". Each word is asked about once.
+    /// after a name, "Kasia (flatmate)", or after what asks for it. Each word is asked about once.
     mutating func relations(in texts: [String]) -> [(word: String, line: String)] {
         var open: [(String, String)] = []
         for line in texts.flatMap({ $0.split(whereSeparator: \.isNewline).map(String.init) }) {
@@ -294,6 +294,8 @@ struct State: Sendable {
             if table.places(in: line).contains(where: { $0.pair.kind == .name }) {
                 for match in Self.brackets.matches(in: line) { near += words.indices.filter { match.range.contains(words[$0].range.lowerBound) } }
             }
+            // "Relationship: landlady".
+            if let first = words.first, first.folded.hasPrefix("relation"), let colon = line.firstIndex(of: ":") { near += words.indices.filter { words[$0].range.lowerBound > colon }.prefix(3) }
             for word in near.map({ words[$0] }) where word.isLetters && word.folded.count > 2 && !Lexicon.isBetween(word, in: line) && table.pair([word.folded]) == nil && related.insert(word.folded).inserted { open.append((word.folded, line)) }
         }
         return open
@@ -510,6 +512,25 @@ struct State: Sendable {
         }
     }
     private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}'’])"#)
+
+    /// Who among `texts`, the person's own, is called what: "my sister Kasia", "Mum (Hettie)", "Hettie is my mum". `shown`: what stands on
+    /// a page of one of the two, where Claude has read of the other and nothing yet of both: two labels don't say they're one person.
+    mutating func sameOnes(in texts: [String], on shown: Page) -> [String] {
+        let page = shown.texts.joined(separator: "\n"), told = said.joined(separator: "\n")
+        let pairs = texts.flatMap { text in
+            let text = signed(text, isOwn: true)
+            return Self.oneFirst.matches(in: text).map { ($0[1]!, $0[2]!) } + Self.nameFirst.matches(in: text).map { ($0[2]!, $0[1]!) }
+        }
+        return pairs.compactMap { one, other -> String? in
+            guard labels.isPerson(one), other.split(separator: " ").allSatisfy({ labels.isName(String($0)) }) else { return nil }
+            let its = [one] + other.split(separator: " ").map(String.init), all = its.map { read($0) }
+            guard !said.contains(where: { said in said.contains(all[0]) && all.dropFirst().contains(where: said.contains) }) else { return nil }
+            guard told.contains(all[0]) && all.dropFirst().contains(where: page.contains) || page.contains(all[0]) && all.dropFirst().contains(where: told.contains) else { return nil }
+            return "\(all[0]) is \(read(other))."
+        }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+    private static let sign = #"[\x{F0000}-\x{10FFFD}]"#, name = "(" + sign + "(?: " + sign + "){0,2})"
+    private static let oneFirst = Pattern("(" + sign + #")(?: \(?|'s (?:\p{L}+ )?name is | is (?:called )?)"# + name), nameFirst = Pattern("(?<!" + sign + " )" + name + #"(?: \(| is )(?:my )?("# + sign + ")")
 
     /// What a box holds, as Claude may see it: what it wrote there itself, where that was a part of something.
     mutating func shown(holds text: String, of line: Line, called box: String) -> String { filled.last { $0.box == box && $0.holds == text }?.wrote ?? shown(text, in: line) }

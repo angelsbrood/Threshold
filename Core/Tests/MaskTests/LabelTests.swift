@@ -145,6 +145,7 @@ import Testing
 
     @Test func whoSomebodyIsStaysHome() async throws {
         let key = key("Add my sister to the account.", Knowing(names: ["kasia"], people: ["landlady"]))
+        #expect(try await shown(self.key("Who's on the lease?", Knowing(people: ["landlady"])), ["Relationship: landlady", "Relation to you: landlady", "Rent: monthly"]) == ["Relationship: [person 1]", "Relation to you: [person 1]", "Rent: monthly"])
         #expect(try await key.told().hasPrefix("Add my [person 1] to the account."))
         #expect(try await shown(key, ["My late husband", "Sisters", "Kasia (my landlady)", "Ex-husband", "The husband"]) == ["My [person 2]", "[person 1 as plural]", "[name 1] (my [person 3])", "[person 4]", "The [person 5]"])
     }
@@ -260,5 +261,19 @@ import Testing
         let key = Key(Errand(ask: "Order lunch.", notes: ["Noah can't stand walnuts."], details: Self.details, site: "Lunchbox", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Silent(), draw: Seeded(5))
         let told = try await key.told(), its = try await shown(key, ["Walnut loaf", "Kasia (my landlady)"])
         #expect(!([told] + its).contains { $0.contains(covered) || $0.folded.contains("walnut") || $0.contains("landlady") }, "\(told) \(its)")
+    }
+
+    /// "Mum" in the ask and "Hettie Marlowe" on the page: only a note at home says they're one person, and two labels don't.
+    @Test(arguments: ["Mum is called Hettie Marlowe", "Hettie Marlowe is my mum", "My mum Hettie Marlowe lives in Leeds", "Mum (Hettie Marlowe) is 71", "Mum's full name is Hettie Marlowe"]) func whoIsWhoIsSaid(_ note: String) async throws {
+        let key = Key(Errand(ask: "Send Mum four balls of yarn", notes: [note], site: "Woolly Corner", today: .now), picker: Knowing(names: ["hettie", "marlowe", "leeds", "kasia", "nowak"]))
+        #expect(try await key.told().hasPrefix("Send [person 1] four balls of yarn"))
+        let shown = try await key.shown(Page(title: "Who is it for?", lines: [Line(.choice, "Hettie Marlowe", place: 0), Line(.choice, "Kasia Nowak", place: 1)]))
+        let label = try #require(shown.lines.first { $0.place == 0 }?.words)
+        #expect(shown.lines.last?.words == "The person has noted: [person 1] is \(label).", "\(shown.texts)")
+        // Where neither stands, nothing is said, and where Claude has read it, it isn't said again.
+        #expect(try await key.shown(Page(title: "Thank you", lines: [Line(.text, "It's on its way", place: 0)])).lines.count == 1)
+        let open = Key(Errand(ask: "Send Mum (Hettie Marlowe) four balls of yarn", site: "Woolly Corner", today: .now), picker: Knowing(names: ["hettie", "marlowe", "kasia"]))
+        _ = try await open.told()
+        #expect(try await open.shown(Page(title: "Who is it for?", lines: [Line(.choice, "Hettie Marlowe", place: 0)])).lines.count == 1)
     }
 }

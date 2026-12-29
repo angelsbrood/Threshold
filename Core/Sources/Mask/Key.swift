@@ -220,8 +220,9 @@ public final class Key: Masking {
         if !picked.isEmpty { told = await withoutTelling(picked, on: told, but: open) }
         // With each page that asks for it, since Claude may not have the one before any longer.
         let asked = Self.questions(on: page), said = state.withLock { state in asked.flatMap { state.answers[$0] ?? [] } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        for (words, why) in [(said, "for what's asked here"), (state.withLock { $0.cameIn }, "for somebody's safety")] where !words.isEmpty {
-            told.lines.append(Line(.text, "The person has noted, \(why): " + words.joined(separator: " "), place: (told.lines.map(\.place).max() ?? 0) + 1))
+        let same = state.withLock { [told] in $0.sameOnes(in: [errand.ask] + errand.notes, on: told) }
+        for (words, why) in [(said, ", for what's asked here"), (state.withLock { $0.cameIn }, ", for somebody's safety"), (same, "")] where !words.isEmpty {
+            told.lines.append(Line(.text, "The person has noted\(why): " + words.joined(separator: " "), place: (told.lines.map(\.place).max() ?? 0) + 1))
         }
         // The list itself doesn't say it, and whoever chose it has to know that it's done.
         if let chosen { told.lines.append(Line(.text, "What's chosen in the list above is \(chosen).", place: (told.lines.map(\.place).max() ?? 0) + 1)) }
