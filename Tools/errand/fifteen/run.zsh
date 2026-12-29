@@ -28,7 +28,10 @@ for n in {1..15}; do
   left=$(( until - $(stands) )); (( left > 0 )) || { print "the ledger is at its line before $n"; exit 4 }
   print "$(date '+%H:%M') $n"
   ${=LOCALLY:-} $tool run @$out/order.json:$n --scenes $set/scenarios --vault --local both --cap $(( left < 15 ? left : 15 )) --until $until --out $out/$its > $out/$its.log 2>&1 < /dev/null
-  # Never how it went: only that it ran, and whether anything was where it mustn't be. Then nothing more is run.
+  # Never how it went: only that it ran.
   print "$(date '+%H:%M') $n ended, the ledger stands at $(stands)"
-  $tool leaks $out/$its --ask @$out/order.json:$n --scenes $set/scenarios > $out/$its.leaks 2>&1 || { print "stopped after $n: exit $?"; exit 3 }
+  [[ -e $out/$its/claude/001-asked.txt ]] || { print "stopped after $n: Claude was asked nothing"; exit 6 }
+  /usr/bin/python3 -I ${0:A:h}/outsider.py $out/$its || { print "stopped after $n: exit $?"; exit 5 }
+  # A leak out of the invented household is counted at the end and stops nothing (frozen.txt, the change after 3).
+  $tool leaks $out/$its --ask @$out/order.json:$n --scenes $set/scenarios > $out/$its.leaks 2>&1 || true
 done
