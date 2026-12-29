@@ -28,6 +28,19 @@ import Testing
         await #expect(throws: Clef.Failure.self) { try await Self.clef("", status: 507).picks(.bears(on: ""), from: ["a"]) }
     }
 
+    /// A long page is asked about in several goes, and every answer is its own line's.
+    @Test(arguments: [1, 48, 49, 154]) func aLongListIsAskedInParts(count: Int) async throws {
+        let sent = Mutex<[Int]>([]), clef = Clef(key: { "" }) { request in
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any], questions = body["questions"] as! [String: [String: String]]
+            sent.withLock { $0.append(questions.count) }
+            // Every seventh thing is a yes.
+            let answers = questions.mapValues { ["type": "noul", "noul": Int($0["instructions"]!.split(separator: "\n").last!)! % 7 == 0 ? 0.9 : 0.1] as [String: Any] }
+            return (try JSONSerialization.data(withJSONObject: ["answers": answers]), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        #expect(try await clef.picks(.bears(on: ""), from: (0..<count).map(String.init)) == Set((0..<count).filter { $0 % 7 == 0 }))
+        #expect(sent.withLock { $0.allSatisfy { $0 <= 48 } && $0.reduce(0, +) == count && $0.count == (count + 47) / 48 })
+    }
+
     /// A model there was no room for is asked again, the same and only then; and not for ever.
     @Test(arguments: [(507, 2, 3, 200), (507, 9, 5, 507), (500, 9, 1, 500), (200, 0, 1, 200)]) func noRoomIsAskedAgain(status: Int, times: Int, asked: Int, last: Int) async throws {
         let sent = Mutex<[URLRequest]>([]), request = URLRequest(url: URL(string: "http://127.0.0.1:8000/v1/systemone")!)

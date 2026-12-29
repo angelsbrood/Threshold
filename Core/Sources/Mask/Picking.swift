@@ -18,14 +18,17 @@ public struct Question: Sendable {
     public let each: String
     /// How likely a yes has to be. Low where a missed one would tell something, so that what it isn't sure of is covered.
     public let least: Double
-    /// How likely it has to be for the quick model to hand it to the careful one, or nil where that's asked of everything.
-    let suspected: Double?
+    /// What the quick model is asked first, so that only what it suspects gets to the careful one, or nil where all does.
+    var sifting: Question? { sift.map { Question(kind: kind, context: $0.context, each: $0.each, least: $0.least) } }
+    private let sift: (context: String, each: String, least: Double)?
 
-    public init(kind: Kind, context: String, each: String, least: Double) { self.init(kind: kind, context: context, each: each, least: least, suspected: nil) }
-    init(kind: Kind, context: String, each: String, least: Double, suspected: Double?) { (self.kind, self.context, self.each, self.least, self.suspected) = (kind, context, each, least, suspected) }
+    public init(kind: Kind, context: String, each: String, least: Double) { self.init(kind: kind, context: context, each: each, least: least, sift: nil) }
+    private init(kind: Kind, context: String, each: String, least: Double, sift: (context: String, each: String, least: Double)?) { (self.kind, self.context, self.each, self.least, self.sift) = (kind, context, each, least, sift) }
 
-    /// The same, asked of the quick model first.
-    var sifting: Question? { suspected.map { Question(kind: kind, context: context, each: each, least: $0) } }
+    /// The same, sifted by the same question where `each` is nil, and else by a plainer one.
+    private func sifted(at least: Double, context: String? = nil, each: String? = nil) -> Question {
+        Question(kind: kind, context: self.context, each: self.each, least: self.least, sift: (context ?? self.context, each ?? self.each, least))
+    }
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
                                  each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
@@ -34,7 +37,7 @@ public struct Question: Sendable {
         Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
             Does this word name a part of somebody's body or something it does, an illness, a treatment or an aid for it, what they may or may not eat, a belief, a relationship or a trouble of theirs, \
             so that it tells something private about them? It doesn't if it's only what is to be bought, booked or done, or how.
-            """, least: 0.23, suspected: 0.1)
+            """, least: 0.23).sifted(at: 0.1)
     }
 
     static func bears(on ask: String) -> Question {
@@ -58,7 +61,8 @@ public struct Question: Sendable {
         Question(kind: .harms, context: "Something is chosen on a website for somebody of whom this is true: \(note)\n\nThe website offers:", each: """
             Would this harm somebody for whom that's true, by what it is or what usually goes into it? It would only if such a thing is usually bad for them, not if it's usually fine for them, \
             is there to help them or has nothing to do with it.
-            """, least: 0.5, suspected: 0.2)
+            """, least: 0.5)
+            .sifted(at: 0.3, context: "Of somebody this is true: \(note)", each: "Could this be bad for them because of that, by what it is, what's in it or what happens there?")
     }
 
     static func isLike(_ word: String, in text: String) -> Question {
@@ -72,7 +76,9 @@ public struct Question: Sendable {
         return Question(kind: .givesAway, context: """
             This is a page of a website (\(site)). \(facts.map { "Where it really says \"\($0.real)\", it now says \"\($0.made)\"." }.joined(separator: " ")) That's so that a stranger who reads it \
             doesn't find out that somebody here has to do with \(secrets). Everything else on the page is the same for every visitor.
-            """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4, suspected: 0.15)
+            """, each: "Does this line still give \(secrets) away, because it only makes sense with \(secrets) and not with \(instead)? It doesn't if it could stand on this website anyway.", least: 0.4)
+            // What the made-up one is only muddles the quick one: to it, any odd word gives something away.
+            .sifted(at: 0.15, context: "These lines stand on a page of a website (\(site)).", each: "Has this line to do with \(secrets): does it speak of it, of who has it, or of what's good or bad for it?")
     }
 }
 
@@ -115,8 +121,16 @@ public struct Clef: Picking {
         return picks
     }
 
-    /// How likely each thing is a yes.
+    /// How likely each thing is a yes. oMLX takes some fifty at once, and refuses a hundred and fifty (413).
     func likely(_ question: Question, of things: [String]) async throws -> [Double] {
+        guard things.count > Self.most else { return try await answers(to: question, of: things) }
+        var likely: [Double] = []
+        for start in stride(from: 0, to: things.count, by: Self.most) { likely += try await answers(to: question, of: Array(things[start..<min(start + Self.most, things.count)])) }
+        return likely
+    }
+    private static let most = 48
+
+    private func answers(to question: Question, of things: [String]) async throws -> [Double] {
         guard !things.isEmpty else { return [] }
         let questions = Dictionary(uniqueKeysWithValues: things.enumerated().map { ("q\($0)", ["type": "noul", "instructions": "\(question.each)\n\($1)"]) })
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 90)

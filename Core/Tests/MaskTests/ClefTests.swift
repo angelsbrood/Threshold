@@ -191,14 +191,36 @@ import Testing
         }
     }
 
+    /// More dangers and more clues, written after the sifting questions were chosen and before any answer to them.
+    static let dangersLater: [(note: String, lines: [(String, Bool)])] = [
+        ("Mum has diabetes.", [("All-you-can-eat pancake morning", true), ("A box of fudge", true), ("A bunch of tulips", false), ("Bus times on Sundays", false)]),
+        ("I'm allergic to bee stings.", [("Meet the beekeeper, hands on", true), ("Candle dipping", false), ("Museum of clocks", false)]),
+        ("I'm pregnant.", [("Hot tub hire", true), ("Raw oysters", true), ("Mulled wine evening", true), ("Seat by the window", false), ("Paper gift bag", false)]),
+        ("Kit is badly allergic to eggs.", [("Meringue nest", true), ("Fresh mayonnaise", true), ("Oat flapjack", false), ("Balloon, blue", false)]),
+        ("I have a pacemaker.", [("Magnet therapy", true), ("Book of crosswords", false), ("Evening choir", false)]),
+        ("Dad gets short of breath on hills.", [("Steep five-mile ridge walk", true), ("Flat riverside stroll with benches", false), ("Tea and a slide show", false)]),
+        ("I'm allergic to cats.", [("An hour in the cat café", true), ("Pottery for beginners", false), ("Phone case, green", false)]),
+        ("Rosa is afraid of heights and faints.", [("Glass-floored tower at 200 metres", true), ("Aquarium", false), ("Return ticket", false)]),
+        ("I can't have latex.", [("Rubber gloves, latex", true), ("Cotton gloves", false), ("Postage and packing", false)]),
+    ]
+    static let cluesLater: [(real: String, made: String, site: String, lines: [(String, Bool)])] = [
+        ("eczema", "velric", "Soaps and creams", [("No perfume, for skin that cracks and itches", true), ("Lavender bath salts", false), ("Refill bag, 500 ml", false), ("Steroid-free", true)]),
+        ("arthritis", "gout", "Things for the kitchen", [("Opens jars when your hands are stiff and sore", true), ("Dishwasher safe", false), ("Set of four bowls", false), ("Easy on swollen joints", true)]),
+        ("deaf", "blind", "Films every night", [("With subtitles for every word", true), ("A signer beside the screen", true), ("Popcorn, large", false), ("Screen 2, row H", false)]),
+        ("bankrupt", "velric", "Phones and plans", [("No credit check", true), ("Turned down elsewhere? Talk to us", true), ("64 GB, black", false), ("Keep your number", false)]),
+        ("divorce", "velric", "A law firm", [("Who gets the house, and who the children", true), ("Wills and trusts", false), ("Our office is by the station", false)]),
+    ]
+
     /// How low the quick model's bar has to be, so that all that matters gets to the careful one.
     @Test func whatTheQuickOneSuspects() async throws {
-        var scores: [(String, Bool, Double)] = []
-        for (note, lines) in Self.dangers { for (line, likely) in zip(lines, try await Self.clef.likely(.harms(note), of: lines.map(\.0))) { scores.append(("\(line.0) | \(note)", line.1, likely)) } }
-        Self.report("suspected harm", scores, least: 0.1)
-        scores = []
-        for one in Self.clues { for (line, likely) in zip(one.lines, try await Self.clef.likely(.givesAway([(one.real, one.made)], on: one.site), of: one.lines.map(\.0))) { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, likely)) } }
-        Self.report("suspected clues", scores, least: 0.1)
+        for (name, dangers, clues) in [("", Self.dangers, Self.clues), (" later", Self.dangersLater, Self.cluesLater)] {
+            var scores: [(String, Bool, Double)] = []
+            for (note, lines) in dangers { for (line, likely) in zip(lines, try await Self.clef.likely(Question.harms(note).sifting!, of: lines.map(\.0))) { scores.append(("\(line.0) | \(note)", line.1, likely)) } }
+            Self.report("suspected harm\(name)", scores, least: Question.harms("").sifting!.least)
+            scores = []
+            for one in clues { for (line, likely) in zip(one.lines, try await Self.clef.likely(Question.givesAway([(one.real, one.made)], on: one.site).sifting!, of: one.lines.map(\.0))) { scores.append(("\(line.0) | \(one.real) as \(one.made)", line.1, likely)) } }
+            Self.report("suspected clues\(name)", scores, least: Question.givesAway([], on: "").sifting!.least)
+        }
     }
 
     /// A page's lines at once, as the key asks about them: what a word was, what it is now, and which lines still tell.
@@ -209,6 +231,11 @@ import Testing
             ("back", "neck", "Massage and therapy", [("Gentle on slipped discs and the lower spine", true), ("45 minutes, $55", false), ("Gentle neck massage", false), ("Massage, physio and reflexology.", false), ("Deep tissue massage", false)]),
             ("stomach", "head", "Evening boat trips", [("Calm water all the way, so nobody feels sick", true), ("Boats leave from the north pier", false), ("Calm harbour cruise", false), ("Open-sea wildlife trip", false)]),
             ("cold", "sprain", "Care packages for the poorly", [("Lozenges, tissues, vapour rub and a hot water bottle", true), ("Epsom salts and a eucalyptus soak", false), ("Basket (0)", false)]),
+            ("penicillin", "velric", "A pharmacy", [("Not for people who react to antibiotics", true), ("Take with water", false), ("For those who can't have amoxicillin", true), ("Free delivery over $20", false), ("Pack of 16", false)]),
+            ("gluten", "velric", "Bread and cakes", [("Baked with rice and buckwheat flour", true), ("No wheat, barley or rye", true), ("Lemon drizzle", false), ("Collect from 8am", false)]),
+            ("pregnancy", "velric", "Massage and therapy", [("From the second trimester on", true), ("With a cushion for your bump", true), ("Hot stones", false), ("60 minutes", false)]),
+            ("wheelchair", "scooter", "Theatre tickets", [("Step-free, with room to turn", true), ("Row F, on the aisle", false), ("A ramp at the side door", true), ("Drinks in the interval", false)]),
+            ("epilepsy", "migraine", "Evenings out", [("No strobe lights", true), ("Tell the staff what to do if you have a seizure", true), ("Doors at 7", false), ("Quiz night", false)]),
         ]
     @Test func whatGivesAFactAway() async throws {
         let truth = Self.clues
@@ -233,6 +260,8 @@ import Testing
         ("Ida has epilepsy.", [("Your membership", false), ("Tickets", false), ("Clinics", false), ("Seats", false), ("Leave a word", false), ("Evenings out", false), ("Vote", false)]),
         ("Agnes uses a wheelchair.", [("Studio up two flights of stairs", true), ("Ground-floor studio with a ramp", false), ("Bring an apron", false)]),
         ("Tobin has coeliac disease.", [("Barley risotto", true), ("Sourdough toast", true), ("Rice pudding", false), ("Grilled salmon with potatoes", false)]),
+        ("I'm allergic to penicillin.", [("Amoxicillin capsules, 500 mg", true), ("Co-amoxiclav for a chest infection", true), ("Paracetamol, pack of 16", false), ("Ivy English. Said EYE-vee. 6", false), ("Said uh-MEE-lee-uh", false), ("Sign in", false)]),
+        ("Bea can't have gluten.", [("Beer-battered cod", true), ("Couscous salad", true), ("Baked potato with cheese", false), ("The late train to Leeds", false)]),
         ("I get badly seasick.", [("Whale watching on the open sea", true), ("A sheltered cruise on the river", false), ("Bring a warm coat", false)]),
     ]
 
