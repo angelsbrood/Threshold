@@ -114,7 +114,7 @@ public final class ErrandRun {
     /// The person's own words that the last look has held a press up for because the page left them out, each once; and what Claude is to hear
     /// of that.
     private var reminded: Set<String> = [], reminder: String?
-    /// What the person has answered, in their own words and the page's: the last look reads it beside their notes. And how often they were asked.
+    /// What the person has answered, in their own words and the page's: the last look reads it with what they asked for. And how often they were asked.
     private var answers: [String] = [], questions = 0
     private static let mostQuestions = 3
     /// The lists home has answered, each with the name Claude gave for it: which answer it is, Claude doesn't see.
@@ -327,10 +327,10 @@ public final class ErrandRun {
         try record.question(inquiry, reply)
         switch reply {
         case .choice(let index) where lines.indices.contains(index):
-            answers.append("\(inquiry.words) \(choices[index])")
+            answers.append("(\(inquiry.words) \(choices[index]))")
             return Talk.chose(lines[index].said)
         case .words(let its) where its.contains(where: { !$0.isWhitespace }):
-            answers.append("\(inquiry.words) \(its)")
+            answers.append("(\(inquiry.words) \(its))")
             guard let told = try? await record.timing("mask", { try await mask.told(its) }) else { return Talk.notTold }
             return Talk.answered(told)
         default: return Talk.noAnswer
@@ -410,9 +410,12 @@ public final class ErrandRun {
     private func agrees(to line: Line, on real: Page, pays: String? = nil) async throws -> Bool {
         let sheet = Sheet(site: site, press: line, page: own.hidden(in: real, codes: codes, told: errand.details.values), pays: pays)
         if let judge {
-            let words = [errand.ask] + errand.notes + answers, its = OwnSteps.without(real)
-            let (wrong, missed) = try await record.timing("home") {
-                async let wrong = judge.against(words, pressing: line, on: its), missed = judge.missed(Array(words.dropFirst()), asked: errand.ask, pressing: line, on: its)
+            // What they said in this errand is part of what they ask for, and goes before what they noted some time ago.
+            let ask = ([errand.ask] + answers).joined(separator: "\n"), words = [ask] + errand.notes, its = OwnSteps.without(real), isReminding = mask is any Reminding
+            let (wrong, missed) = await record.timing("home") {
+                async let wrong = judge.against(words, pressing: line, on: its)
+                // Two questions at once take the model longer, so this one isn't asked where nothing can come of it.
+                async let missed = isReminding ? judge.missed(errand.notes, asked: ask, pressing: line, on: its) : []
                 return (try? await wrong, (try? await missed) ?? [])
             }
             against = wrong.map { $0.sorted().filter(words.indices.contains).map { words[$0] } } ?? []

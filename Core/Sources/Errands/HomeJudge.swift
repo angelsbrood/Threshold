@@ -10,8 +10,8 @@ public protocol Judging: Sendable {
     /// Claude knew them only exchanged, and a page may only hint at what matters, so this is read at home. Throws where it can't say, and then
     /// nothing is sent.
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int>
-    /// Which of the `notes`, or of what the person answered since, say how something on `page` should be answered, where it leaves that open or
-    /// says otherwise. It names some that have nothing to do there, so it never decides alone. Where it can't say, the person sees the page and decides.
+    /// Which of the `notes` say how something on `page` should be answered, where it leaves that open or
+    /// says otherwise. It names some that have nothing to do there, so it never decides alone. `asked`: what the person wants, with what they've answered since. Where it can't say, the person sees the page and decides.
     func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int>
     /// The places on `page` that should say what `note` says and don't.
     func places(for note: String, on page: Page) async throws -> Set<Int>

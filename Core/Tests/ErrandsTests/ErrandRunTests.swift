@@ -307,8 +307,8 @@ struct ErrandRunTests {
         let judge = Judge(), (ending, _, claude, person, check) = try await run(Swap(), [ask] + Self.whole, reply: .choice(0), judge: judge)
         #expect(person.inquiries == [Inquiry(site: "chat.test", words: "Is it Hettie or somebody else?", choices: ["Hettie Calloway", "Morwen"])])
         #expect(claude.heard[1].contains("1. Asking (Threshold: \(Talk.chose("Robin Ashdown")))") && !claude.heard.contains { $0.contains("Hettie") || $0.contains("Calloway") })
-        // The last look reads it beside the notes.
-        #expect(judge.read.words == ["Let Hettie know", "Hettie wants it short.", "Is it Hettie or somebody else? Hettie Calloway"])
+        // The last look reads it as part of what they asked for.
+        #expect(judge.read.words == ["Let Hettie know\n(Is it Hettie or somebody else? Hettie Calloway)", "Hettie wants it short."])
         #expect(ending == .done("Hettie has your message.") && check.isClean)
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "questions/001.json").path))
     }
