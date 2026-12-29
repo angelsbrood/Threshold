@@ -206,6 +206,16 @@ import Testing
         #expect(try await key.real("[place 1]", for: nil) == "Portugal")
     }
 
+    /// Nor does Claude see which of them is chosen, where it's one that has a label: it's told by that.
+    @Test func whichCountryIsChosenIsSaidByItsLabel() async throws {
+        let key = key("Book me in for a visa for Portugal.", Knowing(names: ["portugal"])), all = ["France", "Portugal", "Spain", "United Kingdom", "Zambia"]
+        _ = try await key.told()
+        for (country, says) in [("United Kingdom", "What's chosen in the list above is [country]."), ("Portugal", "What's chosen in the list above is [place 1]."), ("Spain", "Spain")] {
+            let its = try await key.shown(Page(title: "", lines: all.enumerated().map { Line(.choice, $1, isOn: $1 == country, place: $0) })).lines
+            #expect(its.prefix(5).map(\.words) == all && its.filter { $0.isOn == true || $0.kind == .text }.map(\.words) == [says])
+        }
+    }
+
     /// Where the model says nothing of what's private, each word that may be has a label.
     @Test func nothingIsEverBlackedOut() async throws {
         struct Silent: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if [.isPrivate, .isRelation, .givesAway].contains(question.kind) { throw CancellationError() }; return [.bears, .isNeeded].contains(question.kind) ? Set(things.indices) : [] } }

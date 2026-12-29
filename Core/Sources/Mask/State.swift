@@ -6,6 +6,8 @@ struct State: Sendable {
     /// What's two capital letters, a state's code or somebody's initials, which may be the same two: "AL" isn't Al, and "WI" isn't in "Wi-fi".
     private var letters = Table(), initials = Table()
     private(set) var details: Details
+    /// What's chosen on the page in a list of all countries or states, by its label.
+    var chosen: String?
     /// The person's texts that go as they are, each with the one that stands for it.
     private var texts = Table()
     /// Where Claude gets labels in place of made-up words: each thing's own.
@@ -252,7 +254,7 @@ struct State: Sendable {
         let text = Self.hidden(Details.found(in: text).map(\.range), in: text)
         for line in text.split(whereSeparator: \.isNewline).map(String.init) where !regions.contains(line) {
             // "The Czech Republic" is one thing, and in the key already.
-            let within = Set(table.places(in: line, .real).map { String(line[$0.range]).words.map(\.folded) }.filter { $0.count > 1 }.joined())
+            let within = Set(table.places(in: line, labels == nil ? .real : .made).map { String(line[$0.range]).words.map(\.folded) }.filter { $0.count > 1 }.joined())
             let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair(real: [$0]) != nil }, isOwn: { own.contains($0) || within.contains($0) }, isSmall: small.contains, isPlain: { plain.contains($0) || Regions.isWide($0) })
             // "MN", where that's a state or somebody's letters already, is no name.
             for name in names.sorted(by: { ($0.isInitials ? 1 : 0, $0.words) < ($1.isInitials ? 1 : 0, $1.words) }) where !(name.words.count == 2 && !Regions.names.contains(name.words.folded) && name.words == name.words.uppercased() && [letters, initials].contains { $0.pair(real: [name.words.folded]) != nil }) {
@@ -611,6 +613,8 @@ struct State: Sendable {
     /// Whether `line` is one of a list of all countries or states, and whether it's where the person lives.
     func isListed(_ line: Line) -> Bool { line.kind == .choice && regions.contains(line.words) }
     func isHome(_ line: Line) -> Bool { [table, letters].contains { $0.pair(real: Table.key(line.words))?.name != nil } }
+    /// What Claude calls what `line` of such a list says, where that's hidden anywhere else.
+    mutating func called(_ line: Line) -> String? { labels == nil ? nil : [table, letters].lazy.compactMap { $0.pair(real: Table.key(line.words))?.made }.first.map { read($0) } }
 
     /// "H" or "HM" over "Hettie Marlowe": what a site draws in the place of a face.
     private mutating func firstLetter(_ piece: Substring, beside pieces: [Substring]) -> String? {

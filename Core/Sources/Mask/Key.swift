@@ -225,12 +225,14 @@ public final class Key: Masking {
             shown.title = state.shown(page.title)
             // Two answers that change places do so before their words are read.
             let (lines, exchanged) = isLabelling ? (page.lines, []) : Answers.exchanged(page.lines, facts: state.facts)
+            state.chosen = nil
             if isLabelling { state.number(page.lines) }
             for index in shown.lines.indices {
                 let isListed = state.isListed(page.lines[index])
                 shown.lines[index].words = state.shown(lines[index].words, isExchanged: exchanged.contains(index), isListed: isListed)
                 // Which of all countries is chosen would tell what the list doesn't.
                 if isListed, state.isHome(page.lines[index]) { shown.lines[index].isOn = false }
+                if isListed, page.lines[index].isOn == true, let name = state.called(page.lines[index]) { shown.lines[index].isOn = false; state.chosen = name }
                 shown.lines[index].question = page.lines[index].question.map { state.shown($0) }
                 shown.lines[index].holds = page.lines[index].holds.map { state.shown(holds: $0, in: shown.lines[index].words) }
             }
@@ -265,6 +267,8 @@ public final class Key: Masking {
         for (words, why) in [(said, "for what's asked here"), (state.withLock { $0.cameIn }, "for somebody's safety")] where !words.isEmpty {
             told.lines.append(Line(.text, "The person has noted, \(why): " + words.joined(separator: " "), place: (told.lines.map(\.place).max() ?? 0) + 1))
         }
+        // The list itself doesn't say it, and whoever chose it has to know that it's done.
+        if let chosen = state.withLock({ $0.chosen }) { told.lines.append(Line(.text, "What's chosen in the list above is \(chosen).", place: (told.lines.map(\.place).max() ?? 0) + 1)) }
         return told
     }
 
@@ -444,6 +448,8 @@ public final class Key: Masking {
     /// What `page` offers beside something private, "shoulder" and "hip" where the knee is: with labels for those too, the one that has one
     /// doesn't stand out. "None of these" says nothing, and stays.
     private func learnBeside(on page: Page) async {
+        // A list of all countries stands as it is.
+        let page = Page(title: page.title, lines: state.withLock { state in page.lines.filter { !state.isListed($0) } })
         for word in state.withLock({ $0.besides }) where page.texts.contains(where: { $0.has(word) }) {
             let others = state.withLock { state in Facts.offered(for: word, in: [page]).filter(state.isOpen) }
             guard !others.isEmpty else { continue }
