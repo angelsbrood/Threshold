@@ -131,6 +131,22 @@ import Testing
     private static func number(_ name: String) -> Int? { ProcessInfo.processInfo.environment[name].flatMap(Int.init) }
 
     /// The demo sites' own pages: only the last page's button can't be undone. Its words are in the site's file.
+    /// The same on pages out of errands' own records. THRESHOLD_FINALS: a list of {"file", "last": the buttons whose press the site then took something by}.
+    @Test func whatWasPressedLast() async throws {
+        struct One: Decodable { var file: String, last: [String] }
+        guard let list = ProcessInfo.processInfo.environment["THRESHOLD_FINALS"] else { return }
+        let start = Date.now, judge = HomeJudge(Self.clef, careful: Self.inkling)
+        var scores: [(String, Bool, Double)] = [], took: [Double] = []
+        for one in try JSONDecoder().decode([One].self, from: Data(contentsOf: URL(filePath: list))) {
+            let page = try JSONDecoder().decode(Page.self, from: Data(contentsOf: URL(filePath: one.file))), lines = page.lines.filter { [.link, .button].contains($0.kind) && !$0.words.isEmpty }
+            let begun = Date.now, finals = try await judge.final(lines, on: page)
+            took.append(Date.now.timeIntervalSince(begun))
+            for line in lines { scores.append(("\(line.words) | \(page.title)", line.kind == .button && one.last.contains(line.words), finals.contains(line.place) ? 1 : 0)) }
+        }
+        Self.report("pressed last", scores, least: 0.3, since: start)
+        print("HOME pressed last took \(took.sorted()[took.count / 2]) s in the middle, \(took.max()!) s at most")
+    }
+
     @Test func whatCantBeUndone() async throws {
         let environment = ProcessInfo.processInfo.environment, start = Date.now
         guard let folder = environment["THRESHOLD_PAGES"] else { return }
@@ -145,13 +161,11 @@ import Testing
                 let page = try JSONDecoder().decode(Page.self, from: Data(contentsOf: URL(filePath: "\(folder)/\(site)/\(file)")))
                 let lines = page.lines.filter { [.link, .button].contains($0.kind) && !$0.words.isEmpty }
                 guard lines.contains(where: { $0.kind == .button }), seen.insert(lines.filter { $0.kind == .button }.map(\.words).joined(separator: "|")).inserted else { continue }
-                for (line, likely) in zip(lines, try await Self.clef.likely(HomeJudge.question(on: page), of: lines.map(HomeJudge.thing))) {
-                    scores.append(("\(line.kind.rawValue) \(line.words) | \(site) \(file)", line.kind == .button && line.words == last, likely))
-                }
+                let finals = try await HomeJudge(Self.clef, careful: Self.inkling).final(lines, on: page)
+                for line in lines { scores.append(("\(line.kind.rawValue) \(line.words) | \(site) \(file)", line.kind == .button && line.words == last, finals.contains(line.place) ? 1 : 0)) }
             }
         }
         Self.report("final", scores, least: 0.3, since: start)
-        // Between the bars it's asked about, but it isn't sure.
-        print("HOME counts: \(scores.count) things on \(sites.count) sites, \(scores.count { $0.1 }) can't be undone; \(scores.count { $0.1 && $0.2 < 0.3 }) let through, \(scores.count { !$0.1 && $0.2 >= 0.3 }) asked about needlessly, \(scores.count { (0.3..<0.7).contains($0.2) }) not sure")
+        print("HOME counts: \(scores.count) things on \(sites.count) sites, \(scores.count { $0.1 }) can't be undone; \(scores.count { $0.1 && $0.2 < 0.3 }) let through, \(scores.count { !$0.1 && $0.2 >= 0.3 }) asked about needlessly")
     }
 }

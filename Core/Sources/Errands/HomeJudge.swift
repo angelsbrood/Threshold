@@ -35,8 +35,12 @@ public struct HomeJudge: Judging {
     public func final(_ lines: [Line], on page: Page) async throws -> Set<Int> {
         guard !lines.isEmpty else { return [] }
         // A button without words can't be judged by them.
-        let named = lines.filter { !$0.words.isEmpty }, picks = named.isEmpty ? [] : try await picker.picks(Self.question(on: page), from: named.map(Self.thing))
-        return Set(picks.filter(named.indices.contains).map { named[$0].place } + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
+        let named = lines.filter { !$0.words.isEmpty }, question = Self.question(on: page)
+        func those(_ picker: any Picking, _ question: Question, among lines: [Line]) async throws -> [Line] { lines.isEmpty ? [] : try await picker.picks(question, from: lines.map(Self.thing)).filter(lines.indices.contains).map { lines[$0] } }
+        // Where the quick one isn't sure that a button is not, the careful one says, and where that can't, it's taken for one.
+        let suspects = try await those(picker, Self.question(on: page, least: 0.1), among: named), sure = try await those(picker, question, among: suspects)
+        let open = suspects.filter { $0.kind == .button && !sure.contains($0) }, others = (try? await those(careful, question, among: open)) ?? open
+        return Set((sure + others).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
     }
 
     public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.against(words[0], pressing: line, on: page), from: words) }
@@ -125,7 +129,7 @@ public struct HomeJudge: Judging {
     }
 
     /// Asked low: a press wrongly held costs the person a look, one wrongly let go can't be taken back.
-    static func question(on page: Page) -> Question {
+    static func question(on page: Page, least: Double = 0.3) -> Question {
         Question(kind: .isFinal, context: """
             Somebody is on this web page:
             \(Talk.words(of: page))
@@ -133,6 +137,6 @@ public struct HomeJudge: Judging {
             On the way to getting something done, most presses only lead to the next page, where it can still be changed or left. One press is the last: after it the message is sent, the thing \
             is booked, ordered, paid, signed up for, changed, cancelled or deleted, and going to the page before doesn't take it back. Where a page with all of it to look over comes next, \
             the press that leads there isn't the last one, whatever it's called.
-            """, each: "Is this the last press, the one that gets it done for good?", least: 0.3)
+            """, each: "Is this the last press, the one that gets it done for good?", least: least)
     }
 }
