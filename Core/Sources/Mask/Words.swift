@@ -109,6 +109,11 @@ enum Lexicon {
     static func isVerb(_ word: Word, in text: String) -> Bool { kind(of: word, in: text) == .verb }
     /// "You", "this", "and": what stands for or between others, and is nobody's name.
     static func isBetween(_ word: Word, in text: String) -> Bool { [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection].contains(kind(of: word, in: text)) }
+    /// "liked", "sends": a verb that somebody did or does, and not "ship".
+    static func isDone(_ word: Word, in text: String) -> Bool {
+        isVerb(word, in: text) && Tagger.read(text, [.lemma]) { $0.tag(at: word.range.lowerBound, unit: .word, scheme: .lemma).0 }.map { $0.rawValue.folded != word.folded } == true
+    }
+    static func isGreeting(_ word: Word, in text: String) -> Bool { kind(of: word, in: text) == .interjection }
     private static func kind(of word: Word, in text: String) -> NLTag? {
         Tagger.read(text, [.lexicalClass]) { $0.tag(at: word.range.lowerBound, unit: .word, scheme: .lexicalClass).0 }
     }

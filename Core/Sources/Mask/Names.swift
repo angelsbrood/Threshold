@@ -28,21 +28,25 @@ enum People {
             let words = piece.words
             guard words.contains(where: { $0.isLetters && ($0.isCapitalized || isAsk) }) else { continue }
             let (people, others) = Lexicon.names(in: piece), tagged = (people: people, others: hidesPlaces || isAsk ? [] : others, hidden: hidesPlaces || isAsk ? others : [])
+            // "Seo-yeon" and "al-Masri": with the other half of a name. "Kelowna-based" has none.
+            func whole(_ index: Int) -> String {
+                func isHalf(_ one: Int, _ next: Int) -> Bool { words.indices.contains(one) && words.indices.contains(next) && piece[words[one].range.upperBound..<words[next].range.lowerBound] == "-" }
+                func isAName(_ word: Word) -> Bool { word.isLetters && !word.isCapitalized && (!Lexicon.isOrdinary(word.folded) || Lexicon.given.contains(word.folded) || Lexicon.isDay(word.folded) || word.text.count < 4 && !Lexicon.isBetween(word, in: piece)) }
+                let from = isHalf(index - 1, index) && particles.contains(words[index - 1].folded) ? index - 1 : index, to = isHalf(index, index + 1) && isAName(words[index + 1]) ? index + 1 : index
+                return String(piece[words[from].range.lowerBound..<words[to].range.upperBound])
+            }
             for run in runs(of: words, in: piece) {
                 let found = self.names(in: run, of: words, piece, tagged, isAsk, isKnown, isTown, isOwn, isSmall, isPlain)
                 names.formUnion(found)
-                // "Seo-yeon" and "al-Masri": the other half of a name. "Kelowna-based" has none.
-                for index in run { if let name = found.first(where: { $0.words == words[index].text }) {
-                    func isHalf(_ one: Int, _ next: Int) -> Bool { words.indices.contains(one) && words.indices.contains(next) && piece[words[one].range.upperBound..<words[next].range.lowerBound] == "-" }
-                    let from = isHalf(index - 1, index) && particles.contains(words[index - 1].folded) ? index - 1 : index, to = isHalf(index, index + 1) && words[index + 1].isLetters && !words[index + 1].isCapitalized && (!Lexicon.isOrdinary(words[index + 1].folded) || Lexicon.given.contains(words[index + 1].folded)) ? index + 1 : index
-                    if from < to, name.isUnsure { names.remove(name) }
-                    if from < to { names.insert(Name(words: String(piece[words[from].range.lowerBound..<words[to].range.upperBound]), isUnsure: name.isUnsure, isPlace: name.isPlace)) }
+                for index in run { if let name = found.first(where: { $0.words == words[index].text }), case let whole = whole(index), whole != name.words {
+                    if name.isUnsure { names.remove(name) }
+                    names.insert(Name(words: whole, isUnsure: name.isUnsure, isPlace: name.isPlace))
                 } }
                 names.formUnion(besideInitials(in: run, of: words, piece) { word, isLast in
                     isKnown(word.folded) || found.contains { !$0.isUnsure && $0.words == word.text } || isLast && (tagged.people.contains(word.folded) || Lexicon.given.contains(word.folded) || !Lexicon.isOrdinary(word.folded) || run.count == words.count)
                 })
             }
-            for word in open(words, piece, but: Set(names.flatMap { $0.words.words.map(\.folded) }), isKnown, isOwn, isPlain) { names.insert(Name(words: word.word.text, isUnsure: true, isPlace: tagged.others.contains(word.word.folded) || tagged.hidden.contains(word.word.folded) ? true : nil, isHere: word.isHere, isBare: !word.isHere && !Lexicon.isMeaningless(word.word.folded))) }
+            for word in open(words, piece, but: Set(names.flatMap { $0.words.words.map(\.folded) }), isKnown, isOwn, isPlain) { names.insert(Name(words: words.firstIndex { $0.range == word.word.range }.map(whole)!, isUnsure: true, isPlace: tagged.others.contains(word.word.folded) || tagged.hidden.contains(word.word.folded) ? true : nil, isHere: word.isHere, isBare: !word.isHere && !Lexicon.isMeaningless(word.word.folded))) }
             guard isAsk else { continue }
             for word in words where word.isLetters && !word.isCapitalized && !Lexicon.isOrdinary(word.folded) && !particles.contains(word.folded) {
                 let lifted = piece.replacingCharacters(in: word.range, with: word.text.capitalized)
@@ -58,13 +62,17 @@ enum People {
         func isBeside(_ index: Int, _ next: Int) -> Bool { words.indices.contains(index) && words.indices.contains(next) && text[words[index].range.upperBound..<words[next].range.lowerBound] == " " }
         return words.indices.compactMap { index in
             let word = words[index]
+            // "Field, Dawn" and "Lincoln, June": the surname first, as in a list.
+            func isListed(_ one: Int, _ other: Int) -> Bool { index == one && words.indices.contains(1) && words[other].isCapitalized && text[words[0].range.upperBound..<words[1].range.lowerBound] == ", " && (found.contains(words[other].folded) || isKnown(words[other].folded)) }
             guard word.isLetters, !word.text.contains(where: { "'’".contains($0) }), word.isCapitalized, word.text.count > 1 || !Lexicon.isOrdinary(word.folded), !Regions.isWide(word.folded), !found.contains(word.folded), !isKnown(word.folded), !isOwn(word.folded), !Lexicon.titles.contains(word.folded), !Lexicon.isWeekday(word.folded) else { return nil }
             let begins = index == 0 || text[words[index - 1].range.upperBound..<word.range.lowerBound].contains(where: ".!?:".contains), isActing = begins && isBeside(index, index + 1) && !words[index + 1].isCapitalized && Lexicon.isVerb(words[index + 1], in: text) && !Lexicon.isBetween(word, in: text)
             let isAfterSmall = isBeside(index - 1, index) && words[index - 1].isLetters && !words[index - 1].isCapitalized && !word.isUpper
             // "How shall we reach August?" is about somebody, or not; "3 August" and "August 2027" aren't.
-            if Lexicon.isDay(word.folded) { return isAfterSmall && word.text.count > 2 && !(isBeside(index, index + 1) && !words[index + 1].isLetters) || isActing ? (word, true) : nil }
+            // "Message August that I'm late" begins with what to do.
+            let isAfterVerb = index == 1 && isBeside(0, 1) && isBeside(1, 2) && words[2].isLetters && !words[2].isCapitalized
+            if Lexicon.isDay(word.folded) { return isAfterSmall && word.text.count > 2 && !(isBeside(index, index + 1) && !words[index + 1].isLetters) || isActing || isAfterVerb || isListed(1, 0) ? (word, true) : nil }
             // And so it is after a name: "Winslow Price".
-            if isAfterSmall || isActing || isBeside(index - 1, index) && (found.contains(words[index - 1].folded) || isKnown(words[index - 1].folded)) { return (word, true) }
+            if isAfterSmall || isActing || isListed(0, 1) || isBeside(index - 1, index) && (found.contains(words[index - 1].folded) || isKnown(words[index - 1].folded)) { return (word, true) }
             return isPlain(word.folded) || word.isUpper && word.text.count < 4 ? nil : (word, false)
         }
     }
@@ -116,11 +124,14 @@ enum People {
         let all = run
         while let first = run.first, isOwn(words[first].folded), !isKnown(words[first].folded) { run = run.dropFirst() }
         while let last = run.last, isOwn(words[last].folded), !isKnown(words[last].folded) { run = run.dropLast() }
-        // But "Hettie Marsh" and "Dr Marsh" are somebody's, at Marsh Lane Pharmacy too.
-        var surname: Int?
-        if let last = run.last, run.upperBound + 1 == all.upperBound, isGiven(words[last]) || isStrange(words[last]) || isKnown(words[last].folded) || Lexicon.titles.contains(words[last].folded) {
-            surname = run.upperBound
-            run = run.lowerBound..<all.upperBound
+        // But "Hettie Marsh" and "Dr Marsh" are somebody's, at Marsh Lane Pharmacy too, and so is "Hettie Marlowe" at Hettie & Co.
+        func isSomebodys(_ word: Word) -> Bool { isGiven(word) || isStrange(word) || isKnown(word.folded) }
+        var its: Set<Int> = []
+        if let first = run.first, let last = run.last {
+            let before = all.lowerBound..<run.lowerBound, after = run.upperBound..<all.upperBound
+            if after.count == 1 || after.count == 2 && isStrange(words[after.last!]), isSomebodys(words[last]) || Lexicon.titles.contains(words[last].folded) { its.formUnion(after) }
+            if 1...2 ~= before.count, before.allSatisfy({ isGiven(words[$0]) || isTagged(words[$0]) || isAsk && isStrange(words[$0]) }), isSomebodys(words[first]), isPlaces(words[first]) != true { its.formUnion(before) }
+            run = (its.min().map { min($0, run.lowerBound) } ?? run.lowerBound)..<(its.max().map { max($0 + 1, run.upperBound) } ?? run.upperBound)
         }
         // "Dr Ford": whatever follows a title is a name, an ordinary word too.
         let title = run.last { Lexicon.titles.contains(words[$0].folded) && $0 + 1 < run.upperBound && words[$0].folded != "st" }
@@ -128,7 +139,7 @@ enum People {
             return Set(run[(title + 1)...].filter { !words[$0].isInitial && words[$0].isCapitalized }.map { Name(words: words[$0].text) })
         }
         // "Message Hettie", "New Message From Hettie": what comes before a name.
-        while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
+        while let first = run.first, !its.contains(first), !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
         guard let first = run.first else { return [] }
         let isWhole = run.lowerBound == 0 && run.upperBound == words.count
         let begins = run.lowerBound == 0 || ".!?:".contains(text[..<words[run.lowerBound].range.lowerBound].last { !$0.isWhitespace } ?? ".")
@@ -161,7 +172,9 @@ enum People {
             // "Tell Bohdan I'm late."
             if word.folded == "i" || word.folded.hasPrefix("i'") { continue }
             let isSurname = taken == 1 && index == run.upperBound - 1 && run.count == 2 && !isShort(word)
-            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isPlace(word) || taken > 0 && particle != nil || isGiven(word) && !Lexicon.isDay(word.folded) || isSurname || index == surname, !isOwn(word.folded) || isKnown(word.folded) || index == surname, !word.isInitial else { continue }
+            // "April Marlowe", though April is a month.
+            let isFirst = isGiven(word) && index + 1 < run.upperBound && words[index + 1].isCapitalized && (isKnown(words[index + 1].folded) || isStrange(words[index + 1])) && isPlaces(words[index + 1]) != true && !isTown(words[index + 1].folded)
+            guard isKnown(word.folded) || isStrange(word) || isTagged(word) || isPlace(word) || taken > 0 && particle != nil || isGiven(word) && !Lexicon.isDay(word.folded) || isFirst || isSurname || its.contains(index), !isOwn(word.folded) || isKnown(word.folded) || its.contains(index), !word.isInitial else { continue }
             // "Latchkin Locks" may be a firm, and what it does is worth knowing; after a name people have, it's a surname.
             // "Hettie Price" may be somebody, though the page has a price too; "Mobile Unit" is nobody for whoever lives in Mobile.
             let isUnsure = !isKnown(word.folded) && !isTagged(word) && (isStrange(word) ? isSmall(word.folded) && !isGiven(word) : isPlace(word) || isSurname && (isSmall(word.folded) || isPlain(word.folded) || !isGiven(words[run.lowerBound]) && (!isKnown(words[run.lowerBound].folded) || isTown(words[run.lowerBound].folded))))

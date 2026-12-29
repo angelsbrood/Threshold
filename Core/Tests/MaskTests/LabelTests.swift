@@ -45,6 +45,45 @@ import Testing
         #expect(try await key.real("For [name 1] [name 2], about [private 1 as plural].", for: nil) == "For Kasia Nowak, about knees.")
     }
 
+    /// Somebody whose name is in the site's own, or is a month's, is somebody all the same.
+    @Test func aNameTheSiteOrTheCalendarHasTooIsHidden() async throws {
+        let shop = key("Send flowers to Kasia.", notes: ["Rosa Nowak's number is 07700 900456."], site: "Rosa & Co Florist")
+        _ = try await shop.told()
+        let theirs = try await shown(shop, ["Rosa & Co Florist", "Rosa Nowak", "Rosa's birthday"])
+        #expect(theirs[0] == "Rosa & Co Florist" && theirs[1].wholeMatch(of: /\[name \d+\] \[name \d+\]/) != nil && theirs[2] == "\(theirs[1].prefix { $0 != "]" })]'s birthday", "\(theirs)")
+        let garage = key("Book my car in.", site: "Abu Bakr Garage")
+        _ = try await garage.told()
+        let its = try await shown(garage, ["Abu Bakr Garage", "Noor Abu Bakr, born 5 August 1979"])
+        #expect(its[0] == "Abu Bakr Garage" && !its[1].contains("Bakr") && !its[1].contains("Noor"))
+        let month = key("Is there anything on this weekend?", notes: ["April Nowak's number is 07700 900456."])
+        _ = try await month.told()
+        #expect(try await shown(month, ["April Nowak", "Can April come too?", "Sat 3 April", "April showers bouquet"])[..<3] == ["[name 1] [name 2]", "Can [name 1] come too?", "Sat 3 April"])
+        // And who only the ask names is asked about, as a month after "for" is.
+        #expect(try await key("Message August that I'm late.", Knowing(names: ["august"])).told().hasPrefix("Message [name 1] that I'm late."))
+        #expect(try await key("Message August that I'm late.").told().hasPrefix("Message August that I'm late."))
+        #expect(try await key("Ask Kahu whether Min-jun can come too.", Knowing(names: ["min"])).told().hasPrefix("Ask [name 1] whether [name 2] can come too."))
+    }
+
+    /// A name that's a word too, in small letters: whether somebody does something there, or is greeted.
+    @Test func aNameInSmallLettersIsHiddenWhereItsSomebody() async throws {
+        let key = key("Message Rose and Will that I'm late.", notes: ["May Nowak is coming.", "Pat Nowak too."], Knowing(names: ["rose", "will", "pat", "may"]))
+        _ = try await key.told()
+        let its = try await shown(key, ["rose liked this", "pat sent you a photo", "hi may, all ok?", "will ship on Monday", "may contain nuts", "a rose, a tulip", "you will get a pat on the back"])
+        #expect(its[0].hasPrefix("[name") && its[1].hasPrefix("[name") && its[2].hasPrefix("hi [name"), "\(its)")
+        #expect(Array(its[3...]) == ["will ship on Monday", "may contain nuts", "a rose, a tulip", "you will get a pat on the back"])
+    }
+
+    /// A surname before the name, letters with a space between them, and a name in an address of the web.
+    @Test func aNameWrittenAnotherWayIsHidden() async throws {
+        let key = key("Message Dawn Field and Seo-yeon O that I'm late.", notes: ["Pål Nowak, Ji-ho Nowak and Éric Nowak are coming."], Knowing(names: ["field"]))
+        _ = try await key.told()
+        let its = try await shown(key, ["Field, Dawn", "O, Seo-yeon", "D a w n", "S e o - y e o n", "?user=%C3%89ric&page=2", "pål liked this", "ji-ho liked this", "B o h d a n", "A B C", "S m a l l", "100%25 wool"])
+        #expect(its[0].wholeMatch(of: /\[name \d+\], \[name \d+\]/) != nil && its[1].wholeMatch(of: /\[initial \d+\], \[name \d+\]/) != nil, "\(its)")
+        #expect(its[2...3].allSatisfy { $0.wholeMatch(of: /\[name \d+\]/) != nil } && its[4].wholeMatch(of: /\?user=\[name \d+\]&page=2/) != nil && its[5...6].allSatisfy { $0.wholeMatch(of: /\[name \d+\] liked this/) != nil } && its[7].wholeMatch(of: /\[name \d+\]/) != nil, "\(its)")
+        #expect(Array(its[8...]) == ["A B C", "S m a l l", "100%25 wool"])
+        #expect(try await key.real(its[2], for: nil) == "D a w n")
+    }
+
     /// What's beside it in a list has a label too, or what's missing would say which it is. "None of these" stands for itself.
     @Test func whatStandsBesideItInAListIsHiddenToo() async throws {
         let key = key("Book me in about my knee.", Knowing(facts: ["knee"])), offered = ["Shoulder", "Hip", "Knee", "Elbow", "None of these"]

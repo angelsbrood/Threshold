@@ -190,9 +190,9 @@ struct State: Sendable {
             for (one, next) in zip(places, places.dropFirst()) where piece[one.range.upperBound..<next.range.lowerBound] == " " { whole.insert([one.pair.real.folded, next.pair.real.folded]) }
         }
         // Two letters are somebody's only beside their name: "XS" is a size.
-        for (index, piece) in pieces.enumerated() where piece.count == 2 && piece.words.count == 1 && piece.words[0].isUpper && initials.pair([piece.folded]) == nil {
+        for (index, piece) in pieces.enumerated() where piece.count == 2 && piece.words.count == 1 && piece == piece.uppercased() && piece.allSatisfy(\.isLetter) && initials.pair([piece.folded]) == nil {
             let near = pieces[max(0, index - 2)...min(pieces.count - 1, index + 2)].joined(separator: "\n")
-            guard whole.contains(where: { $0[0].prefix(1) + $0[1].prefix(1) == piece.folded && near.has($0[0]) && near.has($0[1]) }) else { continue }
+            guard whole.contains(where: { Self.isInitials(piece, of: $0) && near.has($0[0]) && near.has($0[1]) }) else { continue }
             initials.add(Pair(kind: .name, real: piece, sign: labels.sign("initials", piece, sameAs: "\(piece.prefix(1)).\(piece.suffix(1))")))
         }
         for match in pieces.flatMap({ Self.dotted.matches(in: $0) }) {
@@ -201,6 +201,9 @@ struct State: Sendable {
             table.add(Pair(kind: .name, real: "\(one) \(next)", sign: labels.sign("initials", "\(one).\(next)", sameAs: one + next)))
         }
     }
+
+    /// "HM", and "芳王" of 王芳, whose surname comes first.
+    private static func isInitials(_ piece: String, of name: [String]) -> Bool { [name[0].prefix(1) + name[1].prefix(1), name[1].prefix(1) + name[0].prefix(1)].contains { $0 == piece.folded } }
 
     private static let dotted = Pattern(#"(?<![\p{L}\p{N}.])(\p{Lu}\p{M}*)\. ?(\p{Lu}\p{M}*)\.(?![\p{L}\p{N}])"#)
 
@@ -268,6 +271,17 @@ struct State: Sendable {
         }
         if holdsName { add(People.Name(words: word.text)) }
     }
+
+    /// Where somebody known stands in `text` written another way: "H e t t i e", "?user=%C3%89ric".
+    private func writtenOut(in text: String) -> [Range<String.Index>] {
+        (Self.spaced.matches(in: text) + (text.contains("%") ? Self.encoded.matches(in: text) : [])).filter { match in
+            let stands = match[0]!, name = Table.key(stands.contains("%") ? stands.removingPercentEncoding ?? "" : stands.filter { $0 != " " })
+            // "S M L" are sizes.
+            let mayBe = name.count == 1 && name[0].count > 3 && !stands.contains("%") && stands.dropFirst().allSatisfy { !$0.isUppercase } && stands.first!.isUppercase && !Lexicon.isOrdinary(name[0])
+            return mayBe || name.joined().count > 1 && (table.pair(name)?.kind == .name || name.allSatisfy { table.pair([$0])?.kind == .name })
+        }.map(\.range)
+    }
+    private static let spaced = Pattern(#"(?<![\p{L}\p{N}] )(?<![\p{L}\p{N}])\p{L}\p{M}*(?:(?: - | )\p{L}\p{M}*)+(?![\p{L}\p{N}\p{M}])"#), encoded = Pattern(#"(?:[\p{L}\p{N}_-]*(?:%[0-9A-Fa-f]{2})+[\p{L}\p{N}_-]*)+"#)
 
     /// A quoted text of some length is the person's own, and goes as it is, but for those of `asked` that the site says itself.
     mutating func settle(quotes asked: [String], sites: Set<Int>) {
@@ -471,6 +485,7 @@ struct State: Sendable {
         for range in sitesName(in: piece) { add(range, String(piece[range])) }
         // What looks like a label on the site's own page is none.
         if !isOwn { for range in Labels.found(in: piece) { add(range, labels.sign("private", String(piece[range]))) } }
+        for range in writtenOut(in: piece) { add(range, labels.sign("name", String(piece[range]))) }
         for range in qualifiers(in: piece, isOwn: isOwn) { add(range, labels.sign("person", String(piece[range]))) }
         if !facts.isEmpty { for word in piece.words where tells(word) { add(word.range, labels.sign("private", word.text)) } }
         places.sort { $0.0.lowerBound < $1.0.lowerBound }
@@ -510,12 +525,12 @@ struct State: Sendable {
     /// "H. Marlowe" and "Hettie M." with a label for the letter too.
     private mutating func initialled(_ text: String) -> String {
         Self.besideName.matches(in: text).reversed().reduce(into: text) { text, match in
-            guard labels.isName(match[2] ?? match[3]!) else { return }
-            let range = (match.ranges[1] ?? match.ranges[4])!
+            guard labels.isName(match[2] ?? match[3] ?? match[6]!) else { return }
+            let range = (match.ranges[1] ?? match.ranges[4] ?? match.ranges[5])!
             text.replaceSubrange(range, with: labels.sign("initial", String(text[range])))
         }
     }
-    private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}'’])"#)
+    private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu}\p{M}*)(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu}\p{M}*)(?![\p{L}\p{M}\p{N}]|['’](?!s\b))|^(\p{Lu}\p{M}*)(?=, ([\x{F0000}-\x{10FFFD}]))"#)
 
     /// Who among `texts`, the person's own, is called what: "my sister Kasia", "Mum (Hettie)", "Hettie is my mum". `shown`: what stands on
     /// a page of one of the two, where Claude has read of the other and nothing yet of both: two labels don't say they're one person.
@@ -554,7 +569,7 @@ struct State: Sendable {
         if piece.count == 1, piece.first!.isLetter { return pieces.contains { table.places(in: String($0)).contains { $0.pair.kind == .name && $0.pair.real.folded.hasPrefix(String(piece).folded) } } ? labels.sign("initial", String(piece)) : nil }
         guard piece.count == 2, piece == piece.uppercased(), let pair = initials.pair(Table.key(String(piece))) else { return nil }
         // "MN" is Minnesota too, for whoever lives there.
-        return letters.pair([String(piece).folded]) == nil || whole.contains { one in one[0].prefix(1) + one[1].prefix(1) == String(piece).folded && pieces.contains { String($0).has(one[0]) && String($0).has(one[1]) } } ? pair.sign : nil
+        return letters.pair([String(piece).folded]) == nil || whole.contains { one in Self.isInitials(String(piece), of: one) && pieces.contains { String($0).has(one[0]) && String($0).has(one[1]) } } ? pair.sign : nil
     }
 
     /// What stands for the beginning of one of the person's own texts, as a list shows it: "I'm at the hospital un…".
@@ -628,6 +643,13 @@ struct State: Sendable {
         let isBefore = at.upperBound < words.count && isName(table.longestMatch(words, from: at.upperBound, in: text)?.0) && Table.isJoined(words[(at.upperBound - 1)...at.upperBound], in: text)
         // Joined by a dot, an underscore or an at sign, it's a handle: "will.banks", "@will".
         let isHandle = [before, after].contains { $0.map { "._@/".contains($0) } == true } && text[last.range.upperBound...].first { !".".contains($0) }?.isWhitespace != true
+        // "ji-ho" is two words, and "pål" is nobody's pal.
+        let small = first.text.lowercased()
+        if pair.kind == .name, at.count > 1 { return true }
+        if pair.kind == .name, small != first.folded, small == pair.real.lowercased(), !Lexicon.isSpelled(small) { return true }
+        // "rose liked this" and "hi rose, all ok?", but not "will ship on Monday".
+        if pair.kind == .name, before == nil, words.indices.contains(at.upperBound), after == " ", Lexicon.isDone(words[at.upperBound], in: text) { return true }
+        if pair.kind == .name, at.lowerBound == 1, after == ",", Lexicon.isGreeting(words[0], in: text) { return true }
         guard first.isCapitalized else { return isAfter || isBefore || isHandle && before != "." }
         if isAfter || isBefore || isHandle { return true }
         // "Mobile" may be a town, and "Mobile: 555-0148" what a number is; "Mobile, AL" is one. In a line where every word has a capital,
