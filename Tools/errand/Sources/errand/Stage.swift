@@ -42,8 +42,9 @@ struct Somebody {
         let details = marked.sorted { $0.key < $1.key }.map { (mark: $0.key, label: labels[$0.key] ?? $0.key, value: $0.value) }
         let pairs = details.compactMap { its -> FixedKey.Pair? in
             if its.mark.hasPrefix("country") { return .init(real: its.value, madeUp: its.value == "Ireland" ? "Portugal" : "Ireland", isExchange: true) }
-            // A birthday is looked for by its day, and two letters such as a state's stand in any words.
-            guard its.mark != "bday", its.value.count(where: { $0.isLetter || $0.isNumber }) > 3 else { return nil }
+            if its.mark == "bday" { return .init(real: its.value, madeUp: "1984-03-12") }
+            // Two letters such as a state's stand in any words.
+            guard its.value.count(where: { $0.isLetter || $0.isNumber }) > 3 else { return nil }
             return .init(real: its.value, madeUp: oskar.first { $0.real == usual[its.mark] }?.madeUp ?? "Ashdown Vale", isName: its.mark == "name")
         }
         var own = oskars
