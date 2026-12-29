@@ -182,11 +182,11 @@ final class Scripted: Doing {
         return Answer(steps: [Answer.Step(kind, try number(of: parts[0], nth, in: asking), words: kind == .write ? parts.last : nil)], note: "\(verb) \(parts[0])")
     }
 
-    /// The number of the `nth` thing on the page whose words begin so.
+    /// The number of the `nth` thing on the page whose words begin so, or have it somewhere: "…1.6 (2018)", where what comes before is swapped.
     private func number(of words: String, _ nth: Int, in asking: Asking) throws -> Int {
         let page = asking.words.components(separatedBy: "The page now:\n").last ?? ""
         guard let number = page.split(separator: "\n").compactMap({ row -> Int? in
-            guard let match = row.wholeMatch(of: /\[(\d+)\] (?:link|button|box|tick box|answer): (.*)/), match.2.hasPrefix(words) else { return nil }
+            guard let match = row.wholeMatch(of: /\[(\d+)\] (?:link|button|box|tick box|answer): (.*)/), match.2.hasPrefix(words) || words.hasPrefix("…") && match.2.contains(words.dropFirst()) else { return nil }
             return Int(match.1)
         }).dropFirst(nth - 1).first else { throw Lost(description: "nothing on the page is called \"\(words)\"") }
         return number
