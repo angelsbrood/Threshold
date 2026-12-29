@@ -110,8 +110,8 @@ public final class Key: Masking {
 
     /// A text of parts, with something else in the place of those that aren't told.
     private func joined(_ parts: [(text: String, isTold: Bool)]) -> String {
-        guard isLabelling else { return Facts.told(parts) }
-        return Facts.told(parts) { text in self.state.withLock { $0.label(text) } }
+        guard isLabelling, parts.contains(where: \.isTold) else { return Facts.told(parts) }
+        return Facts.told(parts.map { part in (part.text, part.isTold || state.withLock { $0.saysWho(part.text) }) }) { text in self.state.withLock { $0.label(text) } }
     }
 
     /// Those of `notes` about somebody's safety that may matter for `what`: all of them where nobody can say.

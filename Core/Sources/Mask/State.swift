@@ -489,6 +489,13 @@ struct State: Sendable {
     }
     mutating func labelled(_ text: String, _ kind: String = "private") -> String { read(kind == "private" ? label(text) : labels!.sign(kind, text)) }
 
+    /// Whether `part` holds nothing but names and who somebody is, "Kasia (my sister)": with their labels that says only whom the rest is about.
+    mutating func saysWho(_ part: String) -> Bool {
+        learnKin(in: part)
+        let signed = shown(piece: part, isExchanged: false, isOwn: true, isListed: false), open = Set(signed.words.map(\.folded))
+        return signed.unicodeScalars.contains { Labels.isSign(String($0)) } && part.words.allSatisfy { !open.contains($0.folded) || Lexicon.isBetween($0, in: part) }
+    }
+
     /// `words` are told from here on, and what they were hidden as a whole for doesn't hide them any longer.
     mutating func open(_ words: String) { opened.formUnion(texts.pairs.filter { labels?.isPrivate($0.made) == true && words.has($0.real) }.map(\.real)) }
 

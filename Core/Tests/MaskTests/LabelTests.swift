@@ -82,6 +82,13 @@ import Testing
         #expect(try await !shown(key, ["Dialysis unit"])[0].contains("ialysis"))
     }
 
+    /// Whom a note is about is told with it, though nobody thinks that it's needed: the labels say nothing.
+    @Test func whomItIsAboutIsAlwaysSaid() async throws {
+        let key = key("Is there a flood warning where my sister lives?", notes: ["My sister (Kasia) lives by the lock, where she grew up."], Knowing(names: ["kasia"], bears: ["lock"], unneeded: ["My sister", "Kasia", "grew up"]))
+        let told = try await key.told()
+        #expect(told.contains("\nMy [person 1] ([name 1]) lives by the lock, [private 1]."), "\(told)")
+    }
+
     @Test func whatThePersonAnswersIsTold() async throws {
         let key = key("Apply for the job.", Knowing(facts: ["divorce"]))
         _ = try await key.told()
