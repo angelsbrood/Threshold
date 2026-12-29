@@ -41,6 +41,13 @@ struct MatchingTests {
         #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
     }
 
+    /// What's wrong for nobody nobody is asked about, not even where no model answers.
+    @Test func whatIsWrongForNobodyIsTaken() async throws {
+        let quick = Matching(), notes = ["I've had a pacemaker since May", "We're out of oat milk"]
+        #expect(await key("Book me a massage", notes, quick).matched(notes, among: [], for: "Hot stones") == [.none, .none] && quick.asked.withLock { $0 }.isEmpty)
+        #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "Hot stones") == [.none, .none])
+    }
+
     /// A model that only says yes or no of each case: two that are so can't be told apart.
     @Test func aModelWithoutChoicesIsAskedEachCase() async throws {
         struct Plain: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isSo ? Set(things.indices.filter { things[$0].contains(question.context.contains("flat") ? "people" : "pacemaker") }) : [] } }
@@ -55,6 +62,10 @@ struct MatchingTests {
         _ = try await key.told()
         #expect(key.state.withLock { $0.said } == [ask])
         #expect(await key.matched([ask], among: ["people allergic to nuts"], for: "Walnut cake") == [.none])
+        // A note is held against it whatever Claude was told: that it knows doesn't say it has minded.
+        let told = self.key("Book me a table", ["I'm allergic to nuts"], quick)
+        told.state.withLock { $0.said.append("I'm allergic to nuts") }
+        #expect(await told.matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
         #expect(await self.key("Book me a table", [], quick).matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
     }
 

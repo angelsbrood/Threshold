@@ -176,16 +176,8 @@ public struct Clef: Picking {
         return picks
     }
 
-    /// How likely each thing is a yes. oMLX takes some fifty at once, and refuses a hundred and fifty (413).
+    /// How likely each thing is a yes.
     func likely(_ question: Question, of things: [String]) async throws -> [Double] {
-        guard things.count > Self.most else { return try await answers(to: question, of: things) }
-        var likely: [Double] = []
-        for start in stride(from: 0, to: things.count, by: Self.most) { likely += try await answers(to: question, of: Array(things[start..<min(start + Self.most, things.count)])) }
-        return likely
-    }
-    private static let most = 48
-
-    private func answers(to question: Question, of things: [String]) async throws -> [Double] {
         try await asked(question.context, things.map { ["type": "noul", "instructions": "\(question.each)\n\($0)"] }).map { answer in
             guard let likely = (answer["noul"] as? NSNumber)?.doubleValue, 0...1 ~= likely else { throw Failure(description: "the local model left a question out") }
             return likely
@@ -207,8 +199,13 @@ public struct Clef: Picking {
     /// Two digits, so that they're read in their order.
     private static func line(_ index: Int) -> String { "line" + (index < 9 ? "0" : "") + "\(index + 1)" }
 
+    /// oMLX takes some fifty at once, and refuses a hundred and fifty (413).
     private func asked(_ state: String, _ questions: [[String: Any]]) async throws -> [[String: Any]] {
-        guard !questions.isEmpty else { return [] }
+        var answers: [[String: Any]] = []
+        for start in stride(from: 0, to: questions.count, by: 48) { answers += try await answered(state, Array(questions[start..<min(start + 48, questions.count)])) }
+        return answers
+    }
+    private func answered(_ state: String, _ questions: [[String: Any]]) async throws -> [[String: Any]] {
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 90)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
