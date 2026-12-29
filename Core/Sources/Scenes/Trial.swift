@@ -145,11 +145,11 @@ public struct Trial: Sendable {
     /// No answer in this long, for what takes a second at most.
     struct Hanging: Error {}
     /// What hangs can't be stopped from outside, so it's left behind.
-    static func limited<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+    static func limited<T: Sendable>(_ longer: Int? = nil, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             let isDone = Mutex(false)
             let settle: @Sendable (Result<T, any Error>) -> Void = { result in if isDone.withLock({ let was = $0; $0 = true; return !was }) { continuation.resume(with: result) } }
-            let limit = Task { try? await Task.sleep(for: .seconds(limit)); if !Task.isCancelled { settle(.failure(Hanging())) } }
+            let limit = Task { try? await Task.sleep(for: .seconds(longer ?? limit)); if !Task.isCancelled { settle(.failure(Hanging())) } }
             Task { do { settle(.success(try await work())) } catch { settle(.failure(error)) }; limit.cancel() }
         }
     }

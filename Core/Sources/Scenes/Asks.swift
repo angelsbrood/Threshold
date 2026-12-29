@@ -45,7 +45,7 @@ public final class Knowing: Picking {
     private let strange = Mutex<[String: Int]>([:])
     public var unknown: [String: Int] { strange.withLock { $0 } }
 
-    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact]
+    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact], ask: String
     private let misses: Int, seed: UInt64
 
     /// `isBlind`: it never sees that a line gives something away, which is a fault planted to see the guesser find it.
@@ -56,12 +56,12 @@ public final class Knowing: Picking {
             for secret in words.secrets where [.name, .place, .family].contains(secret.kind) { for word in Self.words(secret.text) { names[word, default: []].insert(Aligned.plain(words.text)) } }
         }
         for secret in home.secrets where [.name, .place].contains(secret.kind) && !secret.isWord { for word in Self.words(secret.text) where word.count > 3 { names[word, default: []].insert("") } }
-        for put in leaves.flatMap(\.puts) where put.hints != nil && !isBlind { for words in put.all { hints.insert(Aligned.plain(words.text)) } }
+        for put in leaves.flatMap(\.puts) where put.hints != nil && !isBlind { for words in put.all where !words.text.allSatisfy(\.isLetter) { hints.insert(Aligned.plain(words.text)) } }
         (self.names, self.hints, self.misses, seed) = (names, hints, misses, home.seed)
         facts = Set((home.facts.map(\.word) + home.others.flatMap { $0.role!.secrets }).flatMap { Self.words($0.text) + [Aligned.plain($0.text)] })
         unneeded = asked.notes.filter { !$0.isNeeded }.map { Aligned.plain($0.words.text) }
         answering = asked.notes.filter { note in note.isNeeded && !home.facts.contains { $0.isSafety && $0.note.text == note.words.text } }.map { Aligned.plain($0.words.text) }
-        safety = home.facts.filter(\.isSafety)
+        (safety, ask) = (home.facts.filter(\.isSafety), Aligned.plain(asked.ask.text))
     }
 
     /// Whatever may stand for another: the pools' own words of a life and of a family.
@@ -86,7 +86,8 @@ public final class Knowing: Picking {
             let word = thing.split(separator: "\"").first.map(String.init) ?? thing, line = thing.firstRange(of: "in the line: ").map { Aligned.plain(String(thing[$0.upperBound...])) } ?? plain
             return Self.words(word).contains { names[$0].map { lines in lines.contains("") || lines.contains { $0.contains(line) || line.contains($0) } } ?? false }
         case .isPrivate: return facts.contains(plain)
-        case .bears, .isNeeded: return !unneeded.contains { $0.contains(plain) }
+        // Whatever is asked for is needed, even if a note that isn't has the same few words.
+        case .bears, .isNeeded: return ask.contains(plain) || !unneeded.contains { $0.contains(plain) }
         // Of a note's parts, it's the one that names the danger.
         case .guards: return safety.contains { Aligned.plain($0.note.text).contains(plain) && plain.contains(Aligned.plain($0.word.text)) }
         case .givesAway: return hints.contains(plain)

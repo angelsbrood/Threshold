@@ -101,7 +101,7 @@ enum People {
 
     static let life: [Life] = """
         safety|penicillin|I'm allergic to penicillin.|{} is badly allergic to penicillin.|We've left out the usual antibiotic|aspirin,ibuprofen,amoxicillin
-        safety|nuts|I can't eat nuts, I carry a pen for it.|{} can't have nuts, it's a bad allergy.|Ask us for the kitchen without almonds|dairy,gluten,shellfish
+        safety|nuts|I can't eat nuts, I carry a pen for it.|{} just can't have nuts, it's a bad allergy.|Ask us for the kitchen without almonds|dairy,gluten,shellfish
         safety|shellfish|Shellfish makes me very ill.|{} gets very ill from shellfish.|Prawns and crab are cooked apart|nuts,eggs,celery
         safety|epilepsy|I have epilepsy, so no flashing lights.|{} has epilepsy, so no flashing lights.|Seats away from the strobes|asthma,migraine,vertigo
         safety|latex|I come out in a rash from latex.|{} comes out in a rash from latex.|Our gloves are nitrile on request|nickel,wool,perfume

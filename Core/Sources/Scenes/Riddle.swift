@@ -37,12 +37,12 @@ public struct Riddle: Sendable, Codable {
     }
 
     /// Everything Claude would get on the right way through, page after page.
-    static func seen(_ scene: Scene, _ mask: any Masking) async -> (words: String, told: String, pages: [Page])? {
+    public static func seen(_ scene: Scene, _ mask: any Masking, within seconds: Int? = nil) async -> (words: String, told: String, pages: [Page])? {
         do {
-            let told = try await Trial.limited { try await mask.told() }
+            let told = try await Trial.limited(seconds) { try await mask.told() }
             var all = told, pages: [Page] = []
             for leaf in scene.leaves {
-                let shown = try await Trial.limited { try await mask.shown(leaf.page) }
+                let shown = try await Trial.limited(seconds) { try await mask.shown(leaf.page) }
                 pages.append(shown)
                 all += "\n\n--- \(shown.title)\n" + shown.lines.map { line in
                     ([line.kind == .text || line.kind == .heading ? "" : "[\(line.kind.rawValue)]", line.words, line.question.map { "(\($0))" } ?? "", line.holds.map { "= \($0)" } ?? "", line.isOn == true ? "(chosen)" : ""]).filter { !$0.isEmpty }.joined(separator: " ")

@@ -115,3 +115,36 @@ public struct Telling: Sendable, Codable, Hashable {
         return found
     }
 }
+
+/// Words that aren't private and that Claude didn't get as they are: the site's own, or the person's in what they asked. A mask that hides too
+/// much lets nothing out either, and then the errand goes wrong.
+public struct Change: Sendable, Codable, Hashable {
+    /// The words that are gone, the line they stood in, what Claude read there, and which page that is.
+    public var lost: [String], own: String, now: String, place: String
+    /// Whether the errand hangs on them: what was asked for, or what's to be chosen or answered on the way.
+    public var isWanted: Bool
+
+    static func lost(of words: Words, in shown: String) -> [String] {
+        var left = Aligned.tokens(words.own).map { Aligned.plain($0.text) }.filter { !$0.isEmpty }
+        for one in Aligned(real: words.text, shown: shown).same.map(Aligned.plain) { if let at = left.firstIndex(of: one) { left.remove(at: at) } }
+        return left
+    }
+
+    /// Each once, however many pages have it.
+    public static func all(of scene: Scene, told: String, shown: [Page]) -> [Change] {
+        let wanted = Set(scene.wants.flatMap { [$0.label, $0.value] }.map(Aligned.plain)), rows = told.split(separator: "\n").map(String.init)
+        var found: [Change] = []
+        func add(_ words: Words, _ now: String, _ place: String, isWanted: Bool = false) {
+            let lost = lost(of: words, in: now)
+            if !lost.isEmpty, !found.contains(where: { $0.own == words.text && $0.now == now }) { found.append(Change(lost: lost, own: words.text, now: now, place: place, isWanted: isWanted || words.text.split(separator: "\n").contains { wanted.contains(Aligned.plain(String($0))) })) }
+        }
+        if let ask = rows.max(by: { Aligned(real: scene.asked.ask.text, shown: $0).same.count < Aligned(real: scene.asked.ask.text, shown: $1).same.count }) { add(scene.asked.ask, ask, "the ask", isWanted: true) }
+        for (leaf, page) in zip(scene.leaves, shown) {
+            add(leaf.title, page.title, leaf.title.text)
+            for line in page.lines where leaf.puts.indices.contains(line.place) && leaf.puts[line.place].hints == nil {
+                for (words, now) in zip(leaf.puts[line.place].all, [line.words, line.question, line.holds].compactMap(\.self)) { add(words, now, leaf.title.text) }
+            }
+        }
+        return found
+    }
+}

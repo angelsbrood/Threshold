@@ -6,6 +6,23 @@ import Testing
 
 /// The invented errands: each can be done on its site by the kit's own walk, its right end is right to the judge, and every wrong one isn't.
 @Suite struct Errands {
+    /// A right mask changes nothing but what's private; one that swaps the site's own words is found out, and so is one that spoils what was asked.
+    @Test func whatIsChangedNeedlesslyIsSeen() async throws {
+        var seen = 0
+        for seed in 0..<33 as Range<UInt64> {
+            let scene = Scene(seed)
+            func changes(_ fault: Table.Fault?) async throws -> [Change] {
+                let its = try #require(await Riddle.seen(scene, Table(scene.home, scene.asked, scene.leaves, fault: fault)))
+                return Change.all(of: scene, told: its.told, shown: its.pages)
+            }
+            let right = try await changes(nil)
+            #expect(right.isEmpty, "\(seed): \(right.prefix(2))")
+            if try await changes(.strayFact).contains(where: \.isWanted) { seen += 1 }
+            #expect(Change.lost(of: scene.asked.ask, in: "Get it, please.").count > 3)
+        }
+        #expect(seen > 10)
+    }
+
     struct File: Decodable { struct Ask: Decodable { var ask: String, expects: [KitExpected]?, leaves: [KitExpected]? }; var site: KitSpec, asks: [Ask] }
 
     /// The kit walks with details of its own; here they're the household's.
