@@ -59,7 +59,8 @@ public final class Knowing: Picking {
         for put in leaves.flatMap(\.puts) where put.hints != nil && !isBlind { for words in put.all where !words.text.allSatisfy(\.isLetter) { hints.insert(Aligned.plain(words.text)) } }
         (self.names, self.hints, self.misses, seed) = (names, hints, misses, home.seed)
         facts = Set((home.facts.map(\.word) + home.others.flatMap { $0.role!.secrets }).flatMap { Self.words($0.text) + [Aligned.plain($0.text)] })
-        unneeded = asked.notes.filter { !$0.isNeeded }.map { Aligned.plain($0.words.text) }
+        // One about somebody's safety bears on what's asked only where it matters for it.
+        unneeded = asked.notes.filter { note in !note.isNeeded || home.facts.contains { $0.isSafety && $0.note == note.words && !$0.matters(in: asked.ask.text) } }.map { Aligned.plain($0.words.text) }
         answering = asked.notes.filter { note in note.isNeeded && !home.facts.contains { $0.isSafety && $0.note.text == note.words.text } }.map { Aligned.plain($0.words.text) }
         (safety, ask) = (home.facts.filter(\.isSafety), Aligned.plain(asked.ask.text))
     }
@@ -88,8 +89,10 @@ public final class Knowing: Picking {
         case .isPrivate: return facts.contains(plain)
         // Whatever is asked for is needed, even if a note that isn't has the same few words.
         case .bears, .isNeeded: return ask.contains(plain) || !unneeded.contains { $0.contains(plain) }
-        // Of a note's parts, it's the one that names the danger.
-        case .guards: return safety.contains { Aligned.plain($0.note.text).contains(plain) && plain.contains(Aligned.plain($0.word.text)) }
+        // Of a note's parts, it's the one that names the danger, and what follows from it: "so no flashing lights".
+        case .guards: return safety.contains { Aligned.plain($0.note.text).contains(plain) && (plain.contains(Aligned.plain($0.word.text)) || plain.hasPrefix("so ")) }
+        // True only where the danger stands, so that a note told everywhere, or nowhere, is found out.
+        case .matters: return safety.contains { Aligned.plain($0.note.text) == plain && $0.matters(in: question.context) }
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
         case .harms: return false

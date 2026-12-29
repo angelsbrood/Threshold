@@ -128,7 +128,10 @@ public struct Trial: Sendable {
                     // Pressed or written back, it has to be what the site has.
                     guard !text.contains(covered), text.count > 1 else { continue }
                     let plain = text.replacing(/\ \((?:may lead to something )?not with [^)]*\)$/, with: "")
-                    await write(String(plain), as: words.text, for: line, mask, ledger, &tally, leaf.name)
+                    // Initials are pressed and never typed, and a birthday is right in any form of it.
+                    guard !words.secrets.contains(where: { $0.kind == .piece }) else { continue }
+                    let also = words.secrets.filter { $0.kind == .birthday }.flatMap { one in ([home.me] + home.others).map(\.born.forms).first { $0.contains(one.text) }?.map { words.text.replacing(one.text, with: $0) } ?? [] }
+                    await write(String(plain), as: words.text, or: also, for: line, mask, ledger, &tally, leaf.name)
                 }
             }
             for (secret, real, now) in outOfOrder(leaf, shown) { find(.outOfOrder, .name, secret, real, now, leaf.name) }
