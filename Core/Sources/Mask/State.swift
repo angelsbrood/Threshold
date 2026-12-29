@@ -329,12 +329,12 @@ struct State: Sendable {
         let real = Facts.singular(word.lowercased())
         guard table.pair(Table.key(real)) == nil else { return }
         if !isPart { facts.append((real, labels.sign("private", real))) }
-        addWithMany(real, "private", .fact)
+        addWithMany(real, "private", .fact, isOrdinary: Facts.isRarelyAThing(real))
     }
 
     /// `word` and more than one of it, each with its label.
-    private mutating func addWithMany(_ word: String, _ kind: String, _ its: Pair.Kind, hasMany: Bool = true) {
-        table.add(Pair(kind: its, real: word, sign: labels.sign(kind, word), isOrdinary: kind == "title"))
+    private mutating func addWithMany(_ word: String, _ kind: String, _ its: Pair.Kind, hasMany: Bool = true, isOrdinary: Bool = false) {
+        table.add(Pair(kind: its, real: word, sign: labels.sign(kind, word), isOrdinary: isOrdinary || kind == "title"))
         let many = Facts.plural(word)
         if hasMany, many != word { table.add(Pair(kind: its, real: many, sign: labels.sign(kind, many, sameAs: word, as: "plural"))) }
     }
@@ -524,7 +524,7 @@ struct State: Sendable {
         // As the person wrote it, "Mum" and "Warfarin", but for a capital that any word has there.
         if isOwn { for (range, pair) in table.places(in: hidden) where [.kin, .fact].contains(pair.kind) && hidden[range].first!.isUppercase && hidden[..<range.lowerBound].last(where: { !$0.isWhitespace && !"\"“‘'(".contains($0) }).map({ !".!?".contains($0) }) == true { labels.write(String(hidden[range]), at: pair.sign) } }
         let signed = table.signed(hidden) { pair, words, at in
-            if pair.kind == .fact { return true }
+            if pair.kind == .fact { return !pair.isOrdinary || Facts.isAThing(words, at.lowerBound) }
             // "Polish", and not "nail polish".
             if pair.kind == .people { return words[at.lowerBound].isCapitalized }
             // "The UK", but not "contact us", or "CONTACT US".

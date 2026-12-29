@@ -334,6 +334,15 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(try await !key("Find a Danish pastry", [], silentOn: .isOrigin).told().contains("Danish"))
     }
 
+    /// What the note means by "back" is hidden on a page, and not each word that's written so.
+    @Test func aFactIsHiddenWhereItIsMeant() async throws {
+        let key = Key(Errand(ask: "Find me a chair, I've had two operations on the back", notes: [], site: "Fenwright Chairs", purpose: "Chairs", today: .now), picker: Scripted(isPrivate: ["back"]))
+        _ = try await key.told()
+        let open = ["How will you get it back?", "Back to results", "Back", "Send back within 30 days", "Money back guarantee", "We'll call you back"], hidden = ["Good for a bad back", "Back pain", "Back and neck cushion", "Is your back sore?", "Kind to the lower back"]
+        let shown = try await key.shown(Page(title: "Chairs", lines: (open + hidden).enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(shown.prefix(open.count).elementsEqual(open) && !shown.dropFirst(open.count).contains { $0.has("back") }, "\(shown)")
+    }
+
     /// A verb that says nothing by itself stays, and what it's about is exchanged.
     @Test func aBareVerbIsNoFact() async throws {
         #expect(Facts.words(in: "Book the first visit about the back, any morning") { _ in false }.contains("back") && !Facts.words(in: "Send it back on Friday") { _ in false }.contains("back"))

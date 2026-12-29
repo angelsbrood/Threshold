@@ -28,6 +28,22 @@ enum Facts {
         return words
     }
 
+    /// "Back" and "down", which mostly stand for no thing: "send them back today".
+    static func isRarelyAThing(_ word: String) -> Bool { classes(of: "Send them \(word) today").first { $0.at == 10 }?.its == .particle }
+
+    /// Whether such a word at `at` does stand for a thing there: "your bad back" and "back pain", but not "get it back" or "back to results".
+    static func isAThing(_ words: [Word], _ at: Int) -> Bool {
+        let classes = classes(of: words.map(\.text).joined(separator: " "))
+        guard let its = classes.firstIndex(where: { $0.at == words[..<at].reduce(0) { $0 + $1.text.count + 1 } }) else { return true }
+        let before = its > 0 ? classes[its - 1].its : nil, after = its + 1 < classes.count ? classes[its + 1].its : nil
+        if after == .noun, before != .noun { return true }
+        return before.map { ![.verb, .pronoun, .noun].contains($0) } ?? (after == .conjunction)
+    }
+    /// What each word is, by where it begins.
+    private static func classes(of text: String) -> [(at: Int, its: NLTag)] {
+        Tagger.read(text, [.lexicalClass]) { tagger in tagger.tags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]).map { (text.distance(from: text.startIndex, to: $0.1.lowerBound), $0.0 ?? .otherWord) } }
+    }
+
     private static let opens: Set<String> = ["and", "but", "so", "or", "for", "because", "since", "as", "while", "though", "although", "if", "when", "unless", "until", "which", "who"]
 
     /// A text in parts, each a thing said for itself: up to a stop, and from a word that opens a reason or another clause.

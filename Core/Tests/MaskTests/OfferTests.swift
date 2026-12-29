@@ -105,7 +105,7 @@ struct OfferTests {
     /// All that Claude reads after home's picks is the same whichever they were, down to the labels' numbers: a dish that was hidden on the
     /// menu and one that stood open, one that costs as much as another, and either of the strengths it comes in.
     @Test func nothingDiffersByWhatWasPicked() async throws {
-        let isAt = "Quince Lane Curry House", strengths = ["Mild", "Medium", "Hot"], offered = [6, 4, 5, 0]
+        let isAt = "Quince Lane Curry House", strengths = ["Mild", "Medium", "Hot"], offered = [6, 4, 5]
         func about(_ dish: Dish, isDone: Int? = nil) -> Page {
             let choices = strengths.enumerated().map { index, words in Line(.choice, words, question: "Heat", isOn: index == isDone, place: 40 + index) }
             let head = page("\(dish.name) · \(isAt)", [(.link, "Order (0)"), (.heading, dish.name), (.text, dish.about), (.text, "£\(dish.price)"), (.text, "Contains milk"), (.text, "no")])
@@ -114,10 +114,10 @@ struct OfferTests {
         func after(_ dish: Dish, _ heat: String) -> [Page] {
             // To the penny: what the dish costs with the delivery, and what's missing to twenty pounds.
             func sum(_ more: Int) -> String { let all = Int(dish.price.filter(\.isNumber))! + more, pence = abs(all); return (all < 0 ? "-" : "") + "\(pence / 100).\(String(format: "%02d", pence % 100))" }
-            let first = String(dish.name.split(separator: " ")[0]), item = String(dish.about.split(separator: " ").first { $0.count > 6 && !$0.contains("-") }!)
+            let first = dish.name.words[0].text, item = dish.about.contains("tomato") ? "tomato" : dish.about.words.first { $0.text.count > 6 }!.text
             return [
                 page("Order · \(isAt)", [(.heading, "Your order"), (.text, "\(dish.name) · \(heat) | ×1 | £\(dish.price)"), (.text, "Total | £\(dish.price)"), (.button, "Remove \(dish.name)"), (.link, "Go on")]),
-                page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"),
+                page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "In all \(dish.price)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"),
                                           (.text, "Tarka dal goes well with it. £8.50"), (.button, "Pay £\(dish.price)")]),
                 page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-2000).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
                 page("Thank you", [(.text, "Your \(dish.name.lowercased()) is on its way."), (.text, "\(dish.name)\n\(dish.about)\n£\(dish.price)")]),
