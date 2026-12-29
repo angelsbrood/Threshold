@@ -31,9 +31,6 @@ struct Labels: Sendable {
 
     static func isSign(_ text: String) -> Bool { text.unicodeScalars.first.flatMap(index) != nil }
 
-    /// Whether `text` has a label for what it is, whatever home picked.
-    func hides(_ text: String) -> Bool { byText[Self.key(text, "private")] != nil }
-
     /// Whether `sign` stands for a name, or for something private of no other kind.
     func isName(_ sign: String) -> Bool { ["name", "given name", "family name", "full name"].contains(kind(of: sign)) }
     func isPrivate(_ sign: String) -> Bool { kind(of: sign) == "private" }

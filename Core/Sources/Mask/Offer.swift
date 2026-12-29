@@ -39,8 +39,8 @@ struct Offer: Sendable {
         common = Set(seen.flatMap { $0.texts.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) } })
 
         for (index, title) in zip(order, titles) { for text in [title, names[index]!] { table.add(Pair(kind: .text, real: text, sign: sign("thing", text, sameAs: title))) } }
-        // Whatever stands elsewhere on the site too says nothing of them: "delivery". What's private has a label either way, and gets a new one.
-        var elsewhere = Set(Self.tokens(in: known).filter { !labels.hides($0) }.map(\.folded))
+        // Whatever stands elsewhere on the site too says nothing of them: "delivery".
+        var elsewhere = Set(Self.tokens(in: known).map(\.folded))
         for page in seen {
             let at = page.lines.indices.filter { lines.contains(page.lines[$0].words) }, list = at.isEmpty ? 0..<0 : at.min()!..<(at.max()! + 1)
             for index in page.lines.indices where !list.contains(index) && !titles.contains(where: page.lines[index].words.has) { elsewhere.formUnion(Self.tokens(in: page.lines[index].words).map(\.folded)) }

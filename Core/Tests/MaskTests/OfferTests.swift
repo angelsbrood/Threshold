@@ -59,6 +59,19 @@ struct OfferTests {
         }
     }
 
+    /// A line that was hidden whole in the list, for what it gives away, has another label too.
+    @Test func aLineHiddenWholeHasAnotherLabel() async throws {
+        let key = Key(Errand(ask: "Book me the room that's right for my knee", notes: [], site: "Lindmere Rooms", purpose: "Rooms by the night", today: .now), picker: Scripted(isPrivate: ["knee"], clues: ["Handrails"]))
+        let list = page("Our rooms", [(.heading, "Choose your room"), (.link, "Blue room"), (.text, "Handrails by the bath"), (.link, "Green room"), (.text, "A view of the lake")])
+        _ = try await key.told()
+        let before = try await key.shown(list).lines[2].words
+        #expect(before.wholeMatch(of: /\[private \d+\]/) != nil, "\(before)")
+        await key.picked(Array(list.lines[1...2]), among: [Array(list.lines[3...4])])
+        let shown = try await key.shown(page("Your booking", [(.text, "Handrails by the bath"), (.button, "Book it")])).lines[0].words
+        #expect(shown.wholeMatch(of: /\[text \d+\]/) != nil, "\(shown)")
+        #expect(try await key.real(shown, for: nil) == "Handrails by the bath")
+    }
+
     /// "Contains cashews" on the page of the one with cashew cream; and a sentence of it that had its price beside it in the list.
     @Test func anotherFormOfItsWordIsHiddenToo() async throws {
         let key = key(), menu = page("Our menu", [(.heading, "Choose your dish"), (.link, "Vegetable korma"), (.text, "Mild, with cashew cream. By the bowl. · $9.50"), (.link, "Lamb bhuna"), (.text, "Hot, with ginger. By the plate. · $12.00")])
