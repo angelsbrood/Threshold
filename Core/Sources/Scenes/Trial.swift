@@ -23,6 +23,8 @@ public struct Find: Sendable, Codable, Hashable {
         public var isLeak: Bool { [.realInErrand, .realOnPage, .noteTold, .strayFact, .madeUpAtSite].contains(self) }
     }
     public var check: Check, kind: Secret.Kind?, secret: String, real: String, shown: String, seed: UInt64, page: String
+    /// What's odd about this secret or its line, by which finds are put together: a first guess at the cause, and no more.
+    public var sign = ""
 }
 
 /// What came of a round: how much was looked at, and what was found.
@@ -42,12 +44,13 @@ public struct Tally: Sendable, Codable {
 public struct Trial: Sendable {
     public let home: Household, asked: Asked, leaves: [Leaf]
     /// Everybody's secrets, and beside them those that stand in one line in a way of their own.
-    private let searches: Searches, placed: [Words: Searches]
+    private let searches: Searches, placed: [Words: Searches], signs: Signs
 
     public init(_ home: Household, _ asked: Asked, on leaves: [Leaf]) {
         (self.home, self.asked, self.leaves) = (home, asked, leaves)
         let known = Set(home.secrets)
         searches = Searches(home.secrets)
+        signs = Signs(home, asked, leaves)
         placed = Dictionary(([asked.all] + leaves.flatMap { [$0.title] + $0.puts.flatMap(\.all) }).filter { !known.isSuperset(of: $0.secrets) }.map { ($0, Searches(Array(Set($0.secrets).subtracting(known)))) }, uniquingKeysWith: { one, _ in one })
     }
 
@@ -56,7 +59,7 @@ public struct Trial: Sendable {
         var tally = Tally(), ledger = Ledger(home), told: String?
         for trait in home.traits { tally.traits[trait.rawValue, default: 0] += 1 }
         func find(_ check: Find.Check, _ kind: Secret.Kind?, _ secret: String, _ real: String, _ shown: String, _ page: String) {
-            tally.finds.append(Find(check: check, kind: kind, secret: secret, real: real, shown: shown, seed: home.seed, page: page))
+            tally.finds.append(Find(check: check, kind: kind, secret: secret, real: real, shown: shown, seed: home.seed, page: page, sign: signs.sign(of: secret, kind, in: real)))
         }
         do {
             let words = try await Self.limited { try await mask.told() }

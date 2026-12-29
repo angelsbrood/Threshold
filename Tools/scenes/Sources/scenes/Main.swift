@@ -46,6 +46,7 @@ struct KeyAlone: AsyncParsableCommand {
             let finds = tally.finds.filter { $0.check == check }
             guard !finds.isEmpty else { print("\(check.rawValue): 0"); continue }
             print("\(check.rawValue)\(check.isLeak ? " (LEAK)" : ""): \(finds.count) in \(Set(finds.map(\.seed)).count) households; " + Dictionary(grouping: finds) { $0.kind?.rawValue ?? "-" }.map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
+            for (sign, some) in Dictionary(grouping: finds, by: { "\($0.kind?.rawValue ?? "-"), \($0.sign)" }).sorted(by: { $0.value.count > $1.value.count }) where check.isLeak { print("  \(some.count) in \(Set(some.map(\.seed)).count): \(sign)") }
             for find in finds.sorted(by: { $0.real.count < $1.real.count }).prefix(show) { print("    [\(find.seed)] \(find.secret) | \(find.real.replacing("\n", with: " / ").prefix(160)) -> \(find.shown.replacing("\n", with: " / ").prefix(160))") }
         }
         for row in Likeness.rows(tally.likeness) where row.isMore { print("ALIKE \(row.kind), \(row.what): \(String(format: "%.1f%% of %d, by chance %.1f%%", row.share * 100, row.count, row.chance * 100))") }

@@ -83,7 +83,7 @@ public final class Knowing: Picking {
         case .guards: return safe.contains(plain)
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
-        case .harms, .isAgainst, .isFinal, .signsIn: return false
+        case .harms, .isAgainst, .isMissed, .isFinal, .signsIn: return false
         }
     }
 }
@@ -104,7 +104,8 @@ public enum Likeness {
             pairs.append(Pair(kind: label, real: home.details[field]!, made: String(line.dropFirst(label.count + 2))))
         }
         for fact in home.facts { if let made = ledger.made(for: fact.word.text) { pairs.append(Pair(kind: "fact", real: fact.word.text, made: made)) } }
-        return pairs
+        // What was told as it is, is a leak and found as one: here only what was exchanged counts.
+        return pairs.filter { Aligned.plain($0.real) != Aligned.plain($0.made) }
     }
 
     /// Each likeness among the true pairs, and among the same words paired anew: what chance gives.
