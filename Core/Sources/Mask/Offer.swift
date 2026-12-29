@@ -42,7 +42,9 @@ struct Offer: Sendable {
         // Whatever stands elsewhere on the site too says nothing of them: "delivery".
         var elsewhere = Set(Self.tokens(in: known).map(\.folded))
         for page in seen {
-            let at = page.lines.indices.filter { lines.contains(page.lines[$0].words) }, list = at.isEmpty ? 0..<0 : at.min()!..<(at.max()! + 1)
+            let at = page.lines.indices.filter { lines.contains(page.lines[$0].words) }
+            // But the others in their list are of their kind, and what one of those has too still tells one of these from another.
+            let list = Set(at.min().map { Array($0...at.max()!) } ?? []).union(Order.lists(in: page.lines).filter { $0.contains { lines.contains(page.lines[$0.lowerBound].words) } }.joined().joined())
             for index in page.lines.indices where !list.contains(index) && !titles.contains(where: page.lines[index].words.has) { elsewhere.formUnion(Self.tokens(in: page.lines[index].words).map(\.folded)) }
         }
         // But what an earlier pick has hidden says something of these here, by its label.
@@ -56,7 +58,8 @@ struct Offer: Sendable {
                     table.add(Pair(kind: .text, real: part, sign: sign("text", part)))
                 }
                 days.formUnion(Day.found(in: text).map(\.day).filter { day in !texts.allSatisfy { $0.contains { Day.found(in: $0).contains { $0.day.isSame(as: day) } } } })
-                for token in Self.tokens(in: text) where !elsewhere.contains(token.folded) && !tokens.allSatisfy({ $0.contains(token.folded) }) {
+                // A price is one of theirs wherever it stands, though something else costs as much.
+                for token in Self.tokens(in: text) where (token.first!.isNumber || !elsewhere.contains(token.folded)) && !tokens.allSatisfy({ $0.contains(token.folded) }) {
                     guard !token.first!.isNumber else { table.add(Pair(kind: .exact, real: token, sign: sign("number", token))); continue }
                     let its = title.has(token) ? sign("thing", token, sameAs: title) : sign("text", token)
                     table.add(Pair(kind: .fact, real: token, sign: its))
@@ -102,7 +105,15 @@ struct Offer: Sendable {
             }
         }
     }
-    private static let sentence = Pattern(#"[^\s.!?;·|](?:[^.!?;·|]|[.!?;](?!\s|$))*"#)
+    private static let sentence = Pattern(#"[^\s.!?;·|](?:[^.!?;·|\n]|[.!?;](?!\s|$))*"#)
+
+    /// The name or line of theirs that begins with `words`, the last of which may be cut short.
+    func whole(of words: [String]) -> String? {
+        table.pairs.first { pair in
+            let whole = Table.key(pair.real)
+            return pair.kind == .text && words.count <= whole.count && words.dropLast().elementsEqual(whole.prefix(words.count - 1)) && whole[words.count - 1].hasPrefix(words.last!)
+        }?.real
+    }
 
     /// `page` as Claude may see it, and which of its lines stand as they are: those it saw before, and a list that has all of the things. What's
     /// new has labels, but one of the things that has changed stands as it was: "Added" in its place would say which it is.

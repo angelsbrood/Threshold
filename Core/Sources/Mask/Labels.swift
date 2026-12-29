@@ -34,6 +34,7 @@ struct Labels: Sendable {
     /// Whether `sign` stands for a name, or for something private of no other kind.
     func isName(_ sign: String) -> Bool { ["name", "given name", "family name", "full name"].contains(kind(of: sign)) }
     func isPrivate(_ sign: String) -> Bool { kind(of: sign) == "private" }
+    func isText(_ sign: String) -> Bool { kind(of: sign) == "text" }
     func isPerson(_ sign: String) -> Bool { kind(of: sign) == "person" }
     private func kind(of sign: String) -> String? { sign.unicodeScalars.first.flatMap(Self.index).map { things[signs[$0].thing].kind } }
 

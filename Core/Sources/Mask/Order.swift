@@ -40,11 +40,11 @@ enum Order {
     }
 
     /// Rows that each begin with a label: a list of people, or a box for each of them. Any other line stays where it is, what's
-    /// written over a value too.
+    /// written over a value too, and a thing's name with what's said of it is no list.
     private static func rows(of real: [Line], as shown: [Line]? = nil) -> [[Range<Int>]] {
         var rows: [[Range<Int>]] = []
         for index in real.indices where shown.map({ $0[index].words.words.first?.text != real[index].words.words.first?.text }) ?? true {
-            if let last = rows.last?.last, last.upperBound == index { rows[rows.count - 1].append(index..<(index + 1)) } else { rows.append([index..<(index + 1)]) }
+            if let last = rows.last?.last, last.upperBound == index, real[last.lowerBound].kind == real[index].kind { rows[rows.count - 1].append(index..<(index + 1)) } else { rows.append([index..<(index + 1)]) }
         }
         return rows
     }

@@ -93,6 +93,64 @@ struct OfferTests {
         #expect(!before.isEmpty && !shown.contains { text in before.contains { text.contains($0) } || text.has("naan") || text.has("ginger") } && shown.last == "Pay", "\(before) \(shown)")
     }
 
+    private struct Dish { let name: String, about: String, price: String }
+    /// A menu like a real one: a dish hidden whole for the note, one that costs as much as another, words that stand in several.
+    private let dishes = [
+        Dish(name: "Lamb biryani", about: "Slow-cooked lamb layered with rice, with a pot of raita.", price: "12.50"), Dish(name: "Chicken korma", about: "Chicken in a mild sauce of cream, coconut and almonds.", price: "10.95"),
+        Dish(name: "Prawn balti", about: "King prawns with peppers and tomato, cooked in the pan.", price: "12.95"), Dish(name: "Saag paneer", about: "Spinach with cubes of cheese, garlic and a little cream.", price: "9.95"),
+        Dish(name: "Chana masala", about: "Chickpeas in a tomato and ginger sauce.", price: "8.95"), Dish(name: "Aubergine and coconut curry", about: "Roasted aubergine in coconut milk with curry leaves.", price: "9.75"),
+        Dish(name: "Cashew and pea curry", about: "Peas and whole cashews in a rich onion sauce. Ours alone.", price: "9.95"), Dish(name: "Tarka dal", about: "Yellow lentils finished with garlic fried in butter.", price: "8.50"),
+    ]
+
+    /// All that Claude reads after home's picks is the same whichever they were, down to the labels' numbers: a dish that was hidden on the
+    /// menu and one that stood open, one that costs as much as another, and either of the strengths it comes in.
+    @Test func nothingDiffersByWhatWasPicked() async throws {
+        let isAt = "Quince Lane Curry House", strengths = ["Mild", "Medium", "Hot"], offered = [6, 4, 5, 0]
+        func about(_ dish: Dish, isDone: Int? = nil) -> Page {
+            let choices = strengths.enumerated().map { index, words in Line(.choice, words, question: "Heat", isOn: index == isDone, place: 40 + index) }
+            let head = page("\(dish.name) · \(isAt)", [(.link, "Order (0)"), (.heading, dish.name), (.text, dish.about), (.text, "£\(dish.price)"), (.text, "Contains milk"), (.text, "no")])
+            return Page(title: head.title, lines: head.lines + choices + [Line(.box, "How many", place: 50), Line(.button, "Add to order", place: 51)])
+        }
+        func after(_ dish: Dish, _ heat: String) -> [Page] {
+            let first = String(dish.name.split(separator: " ")[0]), item = String(dish.about.split(separator: " ").first { $0.count > 6 && !$0.contains("-") }!)
+            return [
+                page("Order · \(isAt)", [(.heading, "Your order"), (.text, "\(dish.name) · \(heat) | ×1 | £\(dish.price)"), (.text, "Total | £\(dish.price)"), (.button, "Remove \(dish.name)"), (.link, "Go on")]),
+                page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"),
+                                          (.text, "Tarka dal goes well with it. £8.50"), (.button, "Pay £\(dish.price)")]),
+                page("Thank you", [(.text, "Your \(dish.name.lowercased()) is on its way."), (.text, "\(dish.name)\n\(dish.about)\n£\(dish.price)")]),
+            ]
+        }
+        var reads: [(what: String, said: [String])] = []
+        for one in offered {
+            for heat in [0, 1] {
+                let key = Key(Errand(ask: "My sister's eating with us tonight, get her a curry she can have", notes: ["My sister has a bad nut allergy"], site: isAt, purpose: "Curry, biryani and naan to take away or have delivered", today: .now),
+                              picker: Scripted(isPrivate: ["nut", "allergy"], clues: ["Cashew", "cashews", "almonds"], bears: ["nut"], plain: ["Mild", "Medium", "Hot", "Chana", "Masala", "Aubergine", "Tarka", "Lamb", "Peas"]))
+                let menu = page("\(isAt) · \(isAt)", [(.link, isAt), (.link, "Order (0)"), (.heading, "The menu"), (.heading, "Mains")] + dishes.flatMap { [(.link, $0.name), (.text, "\($0.about) · £\($0.price)")] } + [(.heading, "Rice"), (.link, "Pilau rice"), (.text, "Basmati with cardamom. · £3.50"), (.link, "Plain rice"), (.text, "Steamed basmati. · £3.00")])
+                func block(_ dish: Int) -> [Line] { Array(menu.lines[(4 + 2 * dish)...(5 + 2 * dish)]) }
+                _ = try await key.told()
+                let shown = try await key.shown(menu)
+                #expect(shown.lines[16].words.hasPrefix("[") && shown.lines[17].words.hasPrefix("[") && shown.lines[12].words == "Chana masala")
+                await key.picked(block(one), among: offered.filter { $0 != one }.map(block))
+                var said: [String] = []
+                func read(_ page: Page) async throws {
+                    let shown = try await key.shown(page)
+                    said += [shown.title] + shown.lines.map { "\($0.kind) \($0.question ?? "") \($0.words) \($0.isOn == true)" }
+                    for (line, real) in zip(shown.lines, page.lines) { let back = try await key.real(line.words, for: nil); #expect(Table.key(back) == Table.key(real.words), "\(back) for \(real.words)") }
+                }
+                let its = about(dishes[one])
+                try await read(its)
+                let choices = its.lines.filter { $0.kind == .choice }
+                await key.picked([choices[heat]], among: [[choices[1 - heat]]])
+                for next in [about(dishes[one]), about(dishes[one], isDone: heat)] + after(dishes[one], strengths[heat]) { try await read(next) }
+                reads.append(("\(dishes[one].name), \(strengths[heat])", said))
+            }
+        }
+        for read in reads.dropFirst() {
+            for (one, other) in zip(reads[0].said, read.said) { #expect(one == other, "\(reads[0].what) and \(read.what)") }
+            #expect(read.said.count == reads[0].said.count)
+        }
+    }
+
     /// "You may also like" the two others: labels for them too, or the one that's missing is the one.
     @Test func theOthersDontSayItEither() async throws {
         let key = key()

@@ -182,8 +182,8 @@ public final class Key: Masking {
         await settleNames()
         await learnRelations(on: page)
         await learnBeside(on: page)
-        let (shown, facts, picked, open, chosen) = state.withLock { state in
-            let (page, open) = state.turned(to: page)
+        let (shown, facts, picked, chosen) = state.withLock { state in
+            let page = state.turned(to: page)
             var shown = page, chosen: String?
             shown.title = state.shown(page.title, in: nil)
             state.number(page.lines)
@@ -212,10 +212,10 @@ public final class Key: Masking {
                 if isNamed { number += 1 }
                 shown.lines[index].number = isNamed ? number : nil
             }
-            return (shown, state.facts.map { ($0.real, state.read($0.sign)) }, state.offers.map { ($0.name, state.read($0.table.pair(Table.key($0.name))!.sign)) }, Set(open.map { page.lines[$0].place }), chosen)
+            return (shown, state.facts.map { ($0.real, state.read($0.sign)) }, zip(state.offers, state.open).map { offer, open in (offer, state.read(offer.table.pair(Table.key(offer.name))!.sign), open) }, chosen)
         }
         var told = await withoutTelling(facts, on: shown)
-        if !picked.isEmpty { told = await withoutTelling(picked, on: told, but: open) }
+        for (offer, label, open) in picked { told = await withoutTelling([(offer.name, label)], on: told, after: (offer, open)) }
         // With each page that asks for it, since Claude may not have the one before any longer.
         let asked = Self.questions(on: page), said = state.withLock { state in asked.flatMap { state.answers[$0] ?? [] } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         let same = state.withLock { [told] in $0.sameOnes(in: [errand.ask] + errand.notes, on: told) }
@@ -374,15 +374,15 @@ public final class Key: Masking {
     /// What Claude knows already: which site it is, and the person's words as it was told them.
     private var known: String { state.withLock { state in ([errand.site, errand.purpose].map { state.shown($0) } + state.said).joined(separator: " ") } }
 
-    /// `page` without what gives a fact away by what it means: "for runners", where a knee was. `open`: where the lines stand that are left
-    /// as they are, for `facts` that are what home picked.
-    private func withoutTelling(_ facts: [(real: String, label: String)], on page: Page, but open: Set<Int>? = nil) async -> Page {
-        let known = known
+    /// `page` without what gives a fact away by what it means: "for runners", where a knee was. `pick`: the `facts` are what home picked
+    /// there, and where the lines stand that are left as they are.
+    private func withoutTelling(_ facts: [(real: String, label: String)], on page: Page, after pick: (offer: Offer, open: Set<Int>)? = nil) async -> Page {
+        let known = known, open = pick?.open
         guard let picker, !facts.isEmpty else { return page }
         let shut = open.map { open in Page(title: page.title, lines: page.lines.filter { !open.contains($0.place) }) } ?? page
         // Of what was picked they're judged for themselves, and what Claude has read already isn't.
-        let pieces = shut.texts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { piece in open == nil || !state.withLock { state in state.offers.contains { $0.hasSeen(state.labels.real(state.real(piece, for: nil))) } } }
-        func key(_ piece: String) -> String { (open == nil ? "" : "\0") + piece }
+        let pieces = shut.texts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { piece in pick.map { pick in !state.withLock { state in pick.offer.hasSeen(state.labels.real(state.real(piece, for: nil))) } } ?? true }
+        func key(_ piece: String) -> String { (pick.map { "\0\($0.offer.pick) " } ?? "") + piece }
         // A line that says nothing Claude doesn't know can't tell it anything.
         func says(_ piece: String) -> [String] { Facts.words(in: Labels.without(piece)) { known.has(Facts.singular($0[0])) } }
         let question = Question.givesAway(facts, on: errand.site + ": " + errand.purpose)
