@@ -316,6 +316,17 @@ struct ErrandRunTests {
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "questions/001.json").path))
     }
 
+    /// They chose Morwen, and Claude goes on with Hettie: nothing goes out before Claude has heard of it, and then they see both.
+    @Test func whatThePersonChoseIsStillThereAtTheEnd() async throws {
+        let ask = Answer(note: "Asking", ask: "Who is it for?", among: [12, 13])
+        let (ending, page, claude, person, check) = try await run(Swap(), [ask] + Self.whole.dropLast() + [Self.whole[2], Self.whole[3]], reply: .choice(1))
+        #expect(claude.heard[4].contains(Talk.notPicked("Morwen")) && ending == .done("Hettie has your message.") && page.sent.count == 2 && check.isClean)
+        #expect(person.sheets.map(\.picked) == [["Who is it for? Morwen"]] && FileManager.default.fileExists(atPath: folder.appending(path: "stopped/001.json").path))
+        // The right one holds nothing up, and stands on the sheet too.
+        let (_, _, other, its, _) = try await run(Swap(), [ask] + Self.whole, reply: .choice(0))
+        #expect(!other.heard.contains { $0.contains("doesn't name what the person chose") } && its.sheets.map(\.picked) == [["Who is it for? Hettie Calloway"]])
+    }
+
     @Test func whoAnswersWithoutAStepIsAskedOnceMore() async throws {
         let (ending, _, claude, _, check) = try await run(Swap(), [Self.whole[0], Script.wordy] + Self.whole.dropFirst())
         #expect(ending == .done("Hettie has your message.") && claude.heard[2].contains("2. \(Talk.inWords) (Threshold: \(Talk.nothingAsked))") && check.isClean)

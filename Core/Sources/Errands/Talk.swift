@@ -121,6 +121,11 @@ enum Talk {
             + ". Put that right if the site lets you and you know how, and then press it again"
     }
 
+    /// Said once of a thing the person chose, in the words Claude was shown it by.
+    static func notPicked(_ words: String) -> String {
+        "nothing was sent yet, since the page doesn't name what the person chose: \(quoted([words])). If it's about something else, go to what they chose. If it's the same thing under another name, press it again"
+    }
+
     /// What the person said to a question: a line of the page as Claude was shown it, by its number too, since its words may be covered; or
     /// their own words as the mask shows them.
     static func chose(_ line: Line) -> String { "the person chose " + (line.number.map { "number \($0), " } ?? "") + quoted([line.said]) }

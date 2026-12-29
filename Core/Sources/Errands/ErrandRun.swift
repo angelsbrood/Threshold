@@ -11,9 +11,12 @@ public struct Sheet: Sendable, Codable, Equatable {
     public var lines: [String]
     /// What it's paid with, where it's paid.
     public var pays: String?
+    /// What they chose themselves in this errand, each with what they were asked, in the page's words of then. Prices and days are for them to compare.
+    public var picked: [String]?
 
-    init(site: String, press: Line, page: Page, pays: String? = nil) {
+    init(site: String, press: Line, page: Page, pays: String? = nil, picked: [String] = []) {
         self.site = site
+        self.picked = picked.isEmpty ? nil : picked
         self.pays = pays
         self.press = press.said
         title = page.lines.first { $0.kind == .heading }?.words ?? page.title
@@ -116,6 +119,8 @@ public final class ErrandRun {
     private var reminded: Set<String> = [], reminder: String?
     /// What the person has answered, in their own words and the page's: the last look reads it with what they asked for. And how often they were asked.
     private var answers: [String] = [], questions = 0
+    /// Those of the answers that they chose from a page.
+    private var picks: [Picked] = []
     private static let mostQuestions = 3
     /// The lists home has answered, each with the name Claude gave for it: which answer it is, Claude doesn't see.
     private var filled: [[String]: String] = [:]
@@ -319,12 +324,13 @@ public final class ErrandRun {
     private func asked(_ words: String, among numbers: [Int], of shown: Page, on real: Page) async throws -> String {
         guard questions < Self.mostQuestions else { return Talk.askedEnough }
         guard numbers.count != 1 else { return Talk.onlyOne }
-        var lines: [Line] = [], choices: [String] = []
+        var lines: [Line] = [], reals: [Line] = [], choices: [String] = []
         for number in numbers {
             guard let line = shown.line(number) else { return Talk.noSuchLine }
             let place = decoy == nil ? line.place : try await match(line, on: real)
             guard let index = real.lines.firstIndex(where: { $0.place == place }) else { return Talk.noSuchLine }
             lines.append(line)
+            reals.append(real.lines[index])
             // With what the page says of it, up to the next thing that can be chosen.
             choices.append(([real.lines[index]] + real.lines[(index + 1)...].prefix { $0.kind == .text }).map(\.said).joined(separator: " | "))
         }
@@ -336,6 +342,9 @@ public final class ErrandRun {
         switch reply {
         case .choice(let index) where lines.indices.contains(index):
             answers.append("(\(inquiry.words) \(choices[index]))")
+            let pick = Picked(index, of: reals, shown: lines[index], said: choices[index], asked: inquiry.words)
+            picks.removeAll { $0.isAbout(theSameAs: pick) }
+            picks.append(pick)
             return Talk.chose(lines[index])
         case .words(let its) where its.contains(where: { !$0.isWhitespace }):
             answers.append("(\(inquiry.words) \(its))")
@@ -416,7 +425,13 @@ public final class ErrandRun {
 
     /// Home reads the person's own words against the real page once more, and then the person sees it, and says yes or no to this press.
     private func agrees(to line: Line, on real: Page, pays: String? = nil) async throws -> Bool {
-        let sheet = Sheet(site: site, press: line, page: own.hidden(in: real, codes: codes, told: errand.details.values), pays: pays)
+        let sheet = Sheet(site: site, press: line, page: own.hidden(in: real, codes: codes, told: errand.details.values), pays: pays, picked: picks.map { "\($0.asked) \($0.said)" })
+        if let index = picks.firstIndex(where: { !$0.isHeld && !$0.isNamed(on: sheet) }) {
+            picks[index].isHeld = true
+            reminder = Talk.notPicked(picks[index].shown)
+            try record.stopped(sheet, against: [], missed: [picks[index].said])
+            return false
+        }
         if let judge {
             // What they said in this errand is part of what they ask for, and goes before what they noted some time ago.
             let ask = ([errand.ask] + answers).joined(separator: "\n"), words = [ask] + errand.notes, its = OwnSteps.without(real), isReminding = mask is any Reminding
