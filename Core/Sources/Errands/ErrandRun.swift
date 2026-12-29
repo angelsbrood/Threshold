@@ -143,7 +143,7 @@ public final class ErrandRun {
     /// The first request, as it would go. Nothing is asked.
     public func firstAsking() async throws -> Asking {
         let real = try await signedIn(), told = try await told(at: real), shown = try await shown(real)
-        return Asking(instructions: Talk.instructions(fills: mask is any Filling), words: Talk.words(errand: told, today: today, soFar: [], page: shown))
+        return Asking(instructions: Talk.instructions(for: mask), words: Talk.words(errand: told, today: today, soFar: [], page: shown))
     }
 
     public func run() async throws -> Ending {
@@ -192,7 +192,7 @@ public final class ErrandRun {
             let shown = try await record.timing("mask") { try await shown(its ?? real, isDecoy: its != nil) }
             try record.page(real, shown: shown, decoy: its, turn: turn)
             if let mask = mask as? any Filling { try record.tellings(mask.tellings()) }
-            var asking = Asking(instructions: Talk.instructions(fills: mask is any Filling), words: Talk.words(errand: told!, today: today, soFar: soFar, page: shown))
+            var asking = Asking(instructions: Talk.instructions(for: mask), words: Talk.words(errand: told!, today: today, soFar: soFar, page: shown))
             if let place = lookAt {
                 asking.words += "\n\n" + Talk.picture
                 asking.picture = try await record.timing("page") { try await (decoy ?? page).picture(of: shown, around: place) }

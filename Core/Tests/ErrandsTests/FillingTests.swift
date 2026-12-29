@@ -36,10 +36,11 @@ private final class Form: SitePage {
 
 /// Keeps three details home. `blind`: it doesn't see a name that was left over; `tells`: the country is told as it is, with an entry or without.
 private struct Homely: Filling {
-    static let kept = ["postcode": "SK9 4QT", "country": "Portugal", "birthday": "9 May 1984"]
-    var fills = true, blind = false, tells = false, entry = false
+    var kept = ["postcode": "SK9 4QT", "country": "Portugal", "birthday": "9 May 1984"]
+    var fills = true, blind = false, tells = false, entry = false, isLabelling = false
 
-    func hide(_ words: String) -> String { Self.kept.reduce(words) { $1.key == "country" && tells ? $0 : $0.replacingOccurrences(of: $1.value, with: "[\($1.key)]") } }
+    func hide(_ words: String) -> String { kept.reduce(words) { $1.key == "country" && tells ? $0 : $0.replacingOccurrences(of: $1.value, with: "[\($1.key)]") } }
+    func told(_ words: String) async throws -> String { hide(words) }
     func told() async throws -> String { "Join for me. I'm Robin.\n\nKept at home: [postcode], [birthday], " + (tells ? "country: Portugal" : "[country]") }
     func shown(_ page: Page) async throws -> Page {
         var page = page
@@ -51,8 +52,8 @@ private struct Homely: Filling {
         }
         return page
     }
-    func real(_ words: String, for line: Line?) async throws -> String { fills ? Self.kept.reduce(words) { $0.replacingOccurrences(of: "[\($1.key)]", with: $1.value) } : words }
-    func madeUp(in sent: String) -> [String] { blind ? [] : Self.kept.keys.filter { sent.contains("[\($0)]") } }
+    func real(_ words: String, for line: Line?) async throws -> String { fills ? kept.reduce(words) { $0.replacingOccurrences(of: "[\($1.key)]", with: $1.value) } : words }
+    func madeUp(in sent: String) -> [String] { blind ? [] : kept.keys.filter { sent.contains("[\($0)]") } }
     func tellings() -> [Telling] { entry ? [Telling(what: "Portugal", form: "country: Portugal", need: "the page asks for it")] : [] }
 }
 
@@ -75,13 +76,18 @@ private struct Months: Judging {
 struct FillingTests {
     private let folder = URL.temporaryDirectory.appending(path: "filling-\(UUID().uuidString)")
 
-    private func run(_ mask: Homely = Homely(), _ steps: [Answer.Step]) async throws -> (ending: Ending, form: Form, claude: Said, check: RecordCheck) {
-        let record = try Record(folder), form = Form(record), claude = Said([Answer(steps: steps, note: "Filled it in"), Answer(steps: [.init(.press, 21)], note: "Joining")])
+    private func run(_ mask: Homely = Homely(), _ steps: [Answer.Step], asking: Answer? = nil, person: Nobody = Nobody()) async throws -> (ending: Ending, form: Form, claude: Said, check: RecordCheck) {
+        let record = try Record(folder), form = Form(record), claude = Said([asking].compactMap(\.self) + [Answer(steps: steps, note: "Filled it in"), Answer(steps: [.init(.press, 21)], note: "Joining")])
         try record.secrets(.init(real: ["SK9 4QT"], madeUp: ["Robin", "[postcode]"], ordinary: ["country": "Portugal", "born": "1984-05-09"]))
-        let ending = try await ErrandRun(Errand(ask: "Join for me", site: "Club", today: .now), site: "club.test", mask: mask, page: form, claude: claude, person: Nobody(), judge: Months(), record: record).run()
+        let ending = try await ErrandRun(Errand(ask: "Join for me", site: "Club", today: .now), site: "club.test", mask: mask, page: form, claude: claude, person: person, judge: Months(), record: record).run()
         return (ending, form, claude, try RecordCheck(of: folder))
     }
-    private final class Nobody: Approving { func says(_ sheet: Sheet) async throws -> Bool { true } }
+    private final class Nobody: Approving {
+        var reply: Reply?, inquiries: [Inquiry] = []
+        init(_ reply: Reply? = nil) { self.reply = reply }
+        func answers(_ inquiry: Inquiry) async throws -> Reply? { inquiries.append(inquiry); return reply }
+        func says(_ sheet: Sheet) async throws -> Bool { true }
+    }
     private static let all: [Answer.Step] = [.init(.write, 11, words: "[postcode]"), .init(.choose, 12, words: "[country]"), .init(.choose, 16, words: "[birthday]"), .init(.write, 20, words: "Please write to [postcode], not by phone.")]
 
     @Test func aBoxAListAndTheMiddleOfAText() async throws {
@@ -94,6 +100,24 @@ struct FillingTests {
         #expect(ending == .done("Joined, for SK9 4QT."))
         // The site's last page says the country by itself, and this key lets it through hidden.
         #expect(claude.heard[2].words.contains("[country]") && check.isClean)
+    }
+
+    /// "[person 1]" and "[private 2]" go wherever "[postcode]" does: into a box, a sentence, a question to the person, their answer and the closing words.
+    @Test func aLabelWorksWhereverItsWordsWould() async throws {
+        var mask = Homely()
+        (mask.kept["person 1"], mask.kept["private 2"], mask.isLabelling) = ("Signe", "a bad hip", true)
+        let person = Nobody(.words("Yes, Signe, for a bad hip")), asking = Answer(note: "Asking", ask: "Is [person 1] the one who joins?")
+        let (_, form, claude, check) = try await run(mask, [.init(.write, 11, words: "[postcode]"), .init(.write, 20, words: "For [person 1], who has [private 2].")], asking: asking, person: person)
+        #expect(form.postcode == "SK9 4QT" && form.note == "For Signe, who has a bad hip." && person.inquiries.map(\.words) == ["Is Signe the one who joins?"])
+        #expect(claude.heard[1].words.contains(Talk.answered("Yes, [person 1], for [private 2]")) && claude.heard[2].words.contains("holds \"For [person 1], who has [private 2].\""))
+        #expect(!claude.heard.contains { $0.words.contains("Signe") || $0.words.contains("hip") } && check.toClaude.isEmpty && check.toSite.isEmpty)
+        // Its instructions speak of nothing made up or covered, since there's nothing of either.
+        #expect(claude.heard.allSatisfy { $0.instructions.contains("such as [person 1]") && !$0.instructions.contains(covered) && !$0.instructions.contains("made up") })
+        // One that stays in a sentence never leaves, and one that does is found.
+        (mask.fills, mask.blind) = (false, false)
+        #expect(try await run(mask, [.init(.write, 20, words: "For [person 1]")]).ending == .heldBack(.madeUp))
+        mask.blind = true
+        #expect(try await run(mask, [.init(.write, 20, words: "For [person 1]")]).check.toSite.map(\.secret) == ["[person 1]"])
     }
 
     @Test func whatNoAnswerPlainlySaysIsntChosen() async throws {
