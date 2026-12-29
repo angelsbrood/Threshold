@@ -31,10 +31,11 @@ enum Facts {
         return words
     }
 
+    private static let opens: Set<String> = ["and", "but", "so", "or", "for", "because", "since", "as", "while", "though", "although", "if", "when", "unless", "until", "which", "who"]
+
     /// A text in parts, each a thing said for itself: up to a stop, and from a word that opens a reason or another clause.
     /// Together they're the whole text, in its order.
     static func parts(of text: String) -> [Range<String.Index>] {
-        let opens: Set<String> = ["and", "but", "so", "or", "for", "because", "since", "as", "while", "though", "although", "if", "when", "unless", "until", "which", "who"]
         var parts: [Range<String.Index>] = [], start = text.startIndex, end = start, said = 0
         for word in text.words {
             let between = text[end..<word.range.lowerBound], isStop = between.contains(where: \.isWhitespace) && between.contains(where: { ".,;:!?()–\n".contains($0) }) || between.contains("—")
@@ -77,9 +78,22 @@ enum Facts {
     }
 
     /// A text of such parts, with those that aren't told covered, each run of them once: "I need Thursday evening free ▇▇▇."
-    static func told(_ parts: [(text: String, isTold: Bool)]) -> String {
+    /// `label`: gives such a run a label of its own, and then what joins it to the rest stands, "because [private 1]".
+    static func told(_ parts: [(text: String, isTold: Bool)], label: ((String) -> String)? = nil) -> String {
         guard parts.contains(where: \.isTold) else { return covered }
         var text = ""
+        if let label {
+            var run = ""
+            for (index, part) in parts.enumerated() {
+                if part.isTold { text += part.text; continue }
+                run += part.text
+                guard index + 1 == parts.count || parts[index + 1].isTold else { continue }
+                let words = run.words, first = words.first { !opens.contains($0.folded) } ?? words.first, last = words.last
+                if let first, let last { text += run[..<first.range.lowerBound] + label(String(run[first.range.lowerBound..<last.range.upperBound])) + run[last.range.upperBound...] } else { text += run }
+                run = ""
+            }
+            return text
+        }
         for (index, part) in parts.enumerated() {
             if part.isTold { text += part.text } else if index + 1 == parts.count || parts[index + 1].isTold {
                 // The last one's stop stays, for what comes after it.

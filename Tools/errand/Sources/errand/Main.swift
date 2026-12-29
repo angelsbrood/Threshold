@@ -9,7 +9,7 @@ import Providers
 @main
 struct ErrandTool: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "errand", abstract: "Milestone 10's core on the demo sites: runs an errand, checks its record, keeps pages.",
-                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self])
+                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self, Again.self])
 }
 
 /// Where Threshold keeps its things on this Mac.

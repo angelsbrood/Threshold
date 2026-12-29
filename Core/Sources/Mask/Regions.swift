@@ -45,6 +45,12 @@ enum Regions {
     /// The country `value` names: its name and its code.
     static func country(_ value: String) -> [String]? { countries.first { ($0 + (alsoCalled[$0[1]] ?? [])).contains { $0.folded == value.folded } } }
 
+    /// All that the country or state called `value` is called, its code too; nil for what's neither.
+    static func called(_ value: String) -> [String]? {
+        guard names.contains(value.folded) else { return nil }
+        return (countries + states).first { ($0 + (alsoCalled[$0[1]] ?? [])).contains { $0.folded == value.folded } }.map { $0 + (alsoCalled[$0[1]] ?? []) }
+    }
+
     /// What peoples are called, as this Mac knows them: a language that's called after its country, "Danish".
     static let peoples: [String] = Set(Locale.availableIdentifiers.compactMap { Locale(identifier: $0).language.languageCode?.identifier }).sorted().compactMap { code in
         let english = Locale(identifier: "en_US")

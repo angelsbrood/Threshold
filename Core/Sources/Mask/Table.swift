@@ -42,7 +42,8 @@ struct Table: Sendable {
     static func key(_ text: String) -> [String] { text.words.map(\.folded) }
 
     mutating func add(_ pair: Pair) {
-        let real = Self.key(pair.real), made = Self.key(pair.made)
+        // A label's sign has no words, and is found by nobody.
+        let real = Self.key(pair.real), made = Labels.isSign(pair.made) ? [pair.made] : Self.key(pair.made)
         guard !real.isEmpty, !made.isEmpty, self.pair(real: real) == nil, self.pair(made: made) == nil else { return }
         pairs.append(pair)
         file(real, in: &byReal)
@@ -97,7 +98,7 @@ struct Table: Sendable {
             let sureness = isSure(pair, words, found)
             guard sureness != .no else { index += 1; continue }
             var before = String(text[end..<words[index].range.lowerBound])
-            let name = way == .made && isNamed ? pair.name.map { "[\($0)]" } : nil
+            let name = way == .made && isNamed && !Labels.isSign(pair.made) ? pair.name.map { "[\($0)]" } : nil
             let entry = sureness == .unsure ? covered : name ?? Self.written(way == .made ? pair.made : pair.real, for: way == .made ? pair.real : pair.made, like: words[found], in: text)
             if index > 0 { before = Self.article(before, last: words[index - 1], end: end, in: text, before: entry) }
             swapped += before + entry

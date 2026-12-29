@@ -1,0 +1,157 @@
+import Foundation
+@testable import Mask
+import Testing
+
+/// Where Claude gets a label for all that's hidden: each says nothing, stands for one thing everywhere, and comes back as what it was.
+@Suite struct LabelTests {
+    /// Says rightly what's private, needed and like another, by lists.
+    struct Knowing: Picking {
+        var facts: Set<String> = [], names: Set<String> = [], bears: Set<String> = [], unneeded: [String] = [], unlike: Set<String> = ["none of these", "other"], answers: [String] = [], tells: [String] = [], people: Set<String> = [], safety: [String] = []
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            Set(things.indices.filter { index in
+                let thing = things[index]
+                return switch question.kind {
+                case .isName: names.contains(thing.words[0].folded)
+                case .isPrivate: facts.contains(Facts.singular(thing.folded))
+                case .bears: bears.contains { thing.contains($0) }
+                case .isNeeded: !unneeded.contains { thing.contains($0) }
+                case .isTelling: unneeded.contains { thing.contains($0) }
+                case .isLike: !unlike.contains(thing.folded)
+                case .answers: answers.contains { thing.contains($0) }
+                case .givesAway: tells.contains { thing.folded.contains($0) }
+                case .isRelation: people.contains(thing.words[0].folded)
+                case .guards, .matters: safety.contains { thing.contains($0) }
+                default: false
+                }
+            })
+        }
+    }
+    static let details = ["name": "Hettie Marlowe", "email": "hettie@marlowe.test", "tel": "07700 900123", "bday": "1991-04-07", "street-address": "12 Mill Lane", "address-level2": "Leeds", "postal-code": "LS6 2AB", "country-name": "United Kingdom"]
+
+    private func key(_ ask: String, notes: [String] = [], details: [String: String] = Self.details, site: String = "Fernleigh Clinic", _ knowing: Knowing = Knowing()) -> Key {
+        Key(Errand(ask: ask, notes: notes, details: details, site: site, purpose: "appointments", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: knowing, labels: true, draw: Seeded(5))
+    }
+    private func page(_ lines: [String], _ kind: Line.Kind = .text) -> Page { Page(title: "Fernleigh Clinic", lines: lines.enumerated().map { Line(kind, $1, place: $0) }) }
+    private func shown(_ key: Key, _ lines: [String], _ kind: Line.Kind = .text) async throws -> [String] { try await key.shown(page(lines, kind)).lines.sorted { $0.place < $1.place }.prefix(lines.count).map(\.words) }
+
+    @Test func oneThingHasOneLabelEverywhere() async throws {
+        let key = key("Move Kasia's appointment about her knee to Friday.", Knowing(facts: ["knee"], names: ["kasia", "nowak"]))
+        #expect(try await key.told().hasPrefix("Move [name 1]'s appointment about her [private 1] to Friday."))
+        #expect(try await shown(key, ["Kasia Nowak", "KASIA, your knee class is on Friday", "Both knees", "Nowak family", "An elbow or a knee"]) == [
+            "[name 1] [name 2]", "[name 1], your [private 1] class is on Friday", "Both [private 1 as plural]", "[name 2] family", "An elbow or a [private 1]",
+        ])
+        #expect(try await key.real("For [name 1] [name 2], about [private 1 as plural].", for: nil) == "For Kasia Nowak, about knees.")
+    }
+
+    /// What's beside it in a list has a label too, or what's missing would say which it is. "None of these" stands for itself.
+    @Test func whatStandsBesideItInAListIsHiddenToo() async throws {
+        let key = key("Book me in about my knee.", Knowing(facts: ["knee"])), offered = ["Shoulder", "Hip", "Knee", "Elbow", "None of these"]
+        _ = try await key.told()
+        let its = try await shown(key, offered, .choice)
+        #expect(its == ["[private 2]", "[private 3]", "[private 1]", "[private 4]", "None of these"])
+        #expect(try await shown(key, ["Hip clinic", "Hips and knees"]) == ["[private 3] clinic", "[private 3 as plural] and [private 1 as plural]"])
+        for (label, real) in zip(its, offered) { #expect(try await key.real(label, for: nil).folded == real.folded) }
+    }
+
+    /// What isn't told has a label as well: Claude can hand it on, and knows it again on the page.
+    @Test func aPartThatIsntToldCanBeHandedOn() async throws {
+        let key = key("Cancel my class on Friday, because my daughter has started dialysis.", Knowing(facts: ["dialysis"], unneeded: ["dialysis"]))
+        #expect(try await key.told().hasPrefix("Cancel my class on Friday, because [private 1]."))
+        #expect(try await key.real("I can't come, since [private 1].", for: Line(.box, "Message", place: 3)) == "I can't come, since my daughter has started dialysis.")
+        #expect(try await shown(key, ["You wrote: my daughter has started dialysis."]) == ["You wrote: [private 1]."])
+        #expect(try await !shown(key, ["Dialysis unit"])[0].contains("ialysis"))
+    }
+
+    @Test func whatThePersonAnswersIsTold() async throws {
+        let key = key("Apply for the job.", Knowing(facts: ["divorce"]))
+        _ = try await key.told()
+        #expect(try await key.told("Four weeks, because of the divorce.", isAnswer: true) == "Four weeks, because of the [private 1].")
+    }
+
+    /// A part that stayed home comes in when a page asks for it.
+    @Test func aPartThatsAskedForIsToldThen() async throws {
+        let key = key("Apply for the job. I'm on a month's notice.", Knowing(unneeded: ["notice"], answers: ["month's notice"]))
+        #expect(try await key.told().hasPrefix("Apply for the job. [private 1]."))
+        let page = Page(title: "Apply", lines: [Line(.box, "How much notice do you have to give?", place: 0)])
+        #expect(try await key.shown(page).lines.last?.words == "The person has noted, for what's asked here: I'm on a month's notice.")
+    }
+
+    @Test func detailsAreKnownHoweverTheyreWritten() async throws {
+        let key = key("Book me in.", Knowing(names: ["ines"]))
+        _ = try await key.told()
+        let real = ["Hettie Marlowe", "Hettie", "7 April 1991", "07/04/1991", "Born 25 October 2014: Ines", "Ines, 25/10/2014", "Call +44 161 496 0148 or 0161 496 0148", "United Kingdom", "Delivery in the UK", "CONTACT US", "h•••@marlowe.test", "Order FW-2024-01934"]
+        let its = try await shown(key, real)
+        #expect(its == [
+            "[full name]", "[given name]", "[birthday]", "[birthday as 31/12/1999]", "Born [date 1]: [name 1]", "[name 1], [date 1 as 31/12/1999]", "Call [other phone 1] or [other phone 1 as form 2]", "[country]", "Delivery in the [country as form 2]", "CONTACT US", "[private 1]", "Order [number 1]",
+        ])
+        for (one, was) in zip(its, real) { #expect(try await key.real(one, for: nil) == was) }
+        #expect(try await key.real("[date 1 as December 31, 1999]", for: nil) == "October 25, 2014")
+        #expect(try await key.real("[birthday]", for: Line(.box, "Day", place: 0, asks: ["bday-day"])) == "07")
+    }
+
+    @Test func lettersBesideANameAreHiddenToo() async throws {
+        let key = key("Write to Kasia Nowak.", Knowing(names: ["kasia", "nowak"]))
+        _ = try await key.told()
+        let real = ["K\nKasia Nowak", "KN\nKasia Nowak", "K. Nowak", "Kasia N.", "Yours, K.N."], its = try await shown(key, real)
+        #expect(its == ["[initial 1]\n[name 1] [name 2]", "[initials 1]\n[name 1] [name 2]", "[initial 1]. [name 2]", "[name 1] [initial 2].", "Yours, [initials 2]."])
+        for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
+    }
+
+    @Test func whoSomebodyIsStaysHome() async throws {
+        let key = key("Add my sister to the account.", Knowing(names: ["kasia"], people: ["landlady"]))
+        #expect(try await key.told().hasPrefix("Add my [person 1] to the account."))
+        #expect(try await shown(key, ["My late husband", "Sisters", "Kasia (my landlady)"]) == ["My [private 1] [person 2]", "[person 1 as plural]", "[name 1] (my [person 3])"])
+    }
+
+    /// A line that gives it away by what it means has a label as a whole, and is the same line when Claude hands it back.
+    @Test func aLineThatGivesItAwayHasALabel() async throws {
+        let key = key("Book me in about my knee.", Knowing(facts: ["knee"], tells: ["cartilage", "replacement"]))
+        _ = try await key.told()
+        let real = ["For worn cartilage in runners", "Knee replacement class", "Opening hours"], its = try await shown(key, real)
+        #expect(its == ["[private 2]", "[private 1] [private 3] class", "Opening hours"])
+        for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
+    }
+
+    /// No site can call something of its own by a label's name.
+    @Test func aSitesOwnBracketsAreNoLabel() async throws {
+        let key = key("Book me in.")
+        _ = try await key.told()
+        let its = try await shown(key, ["Write [postcode] here", "[New] Classes on Friday"])
+        #expect(its == ["Write [private 1] here", "[New] Classes on Friday"])
+        #expect(try await key.real(its[1], for: nil) == "[New] Classes on Friday")
+        await #expect(throws: Key.Refusal.self) { try await key.real(its[0], for: nil) }
+    }
+
+    @Test func aLabelLeftOverIsFoundAndAnUnknownOneRefused() async throws {
+        let key = key("Write to Kasia about my knee.", Knowing(facts: ["knee"], names: ["kasia"]))
+        _ = try await key.told()
+        #expect(key.madeUp(in: "to=%5Bname+1%5D&about=a [private 1 as plural]") == ["[name 1]", "[private 1]"])
+        #expect(key.madeUp(in: "private 1, name 1 and user[name]=").isEmpty)
+        #expect(Set(key.everyMadeUp).isSuperset(of: ["[name 1]", "[private 1]", "[postcode]"]))
+        for unknown in ["[private 9]", "Dear [name 4]", "[name 1 as something]"] { await #expect(throws: Key.Refusal.self) { try await key.real(unknown, for: nil) } }
+    }
+
+    /// The numbers go by what Claude has seen first, and by nothing the key knows.
+    @Test func aNumberSaysNothing() async throws {
+        let key = key("Write to my cousin.", notes: ["Zofia and Anna know."], Knowing(names: ["zofia", "anna", "bea"]))
+        #expect(try await key.told().hasPrefix("Write to my [person 1]."))
+        #expect(try await shown(key, ["Bea", "Anna", "Zofia"], .link) == ["[name 1]", "[name 2]", "[name 3]"])
+    }
+
+    /// Where a list of all countries stands, a label would say which one is theirs.
+    @Test func allCountriesStandAsTheyAre() async throws {
+        let key = key("Book me in for a visa for Portugal.", Knowing(names: ["portugal"]))
+        #expect(try await key.told().hasPrefix("Book me in for a visa for [place 1]."))
+        let all = ["France", "Portugal", "Spain", "United Kingdom", "Zambia"]
+        #expect(try await shown(key, all, .choice) == all)
+        #expect(try await key.real("[place 1]", for: nil) == "Portugal")
+    }
+
+    /// Where the model says nothing of what's private, each word that may be has a label.
+    @Test func nothingIsEverBlackedOut() async throws {
+        struct Silent: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if [.isPrivate, .isRelation, .givesAway].contains(question.kind) { throw CancellationError() }; return [.bears, .isNeeded].contains(question.kind) ? Set(things.indices) : [] } }
+        let key = Key(Errand(ask: "Order lunch.", notes: ["Noah can't stand walnuts."], details: Self.details, site: "Lunchbox", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Silent(), labels: true, draw: Seeded(5))
+        let told = try await key.told(), its = try await shown(key, ["Walnut loaf", "Kasia (my landlady)"])
+        #expect(!([told] + its).contains { $0.contains(covered) || $0.folded.contains("walnut") || $0.contains("landlady") }, "\(told) \(its)")
+    }
+}

@@ -164,16 +164,16 @@ private struct OnlyNames: Picking {
     /// Nothing real of who and where gets out of any page of any scenario; what the site says for itself stays;
     /// and what isn't covered comes back as it was.
     /// With a local model that says rightly what's a name, and with none.
-    @Test(arguments: [true, false]) func everyScenariosPages(isAsked: Bool) async throws { try await Self.all(isAsked) { $0.pages } }
+    @Test(arguments: [true, false], [false, true]) func everyScenariosPages(isAsked: Bool, isLabelling: Bool) async throws { try await Self.all(isAsked, isLabelling) { $0.pages } }
 
     /// The same on the pages the demo sites really have, as the errand's reader kept them.
-    @Test(.enabled(if: KeptPages.folder != nil), arguments: [true, false]) func everyRealPage(isAsked: Bool) async throws { try await Self.all(isAsked) { try KeptPages.of($0) } }
+    @Test(.enabled(if: KeptPages.folder != nil), arguments: [true, false], [false, true]) func everyRealPage(isAsked: Bool, isLabelling: Bool) async throws { try await Self.all(isAsked, isLabelling) { try KeptPages.of($0) } }
 
-    static func all(_ isAsked: Bool, _ pages: @escaping @Sendable (Household) throws -> [Household.Kept]) async throws {
-        let picker = isAsked ? OnlyNames() : nil, arm = isAsked ? "asked" : "alone"
+    static func all(_ isAsked: Bool, _ isLabelling: Bool, _ pages: @escaping @Sendable (Household) throws -> [Household.Kept]) async throws {
+        let picker = isAsked ? OnlyNames() : nil, arm = (isLabelling ? "labels " : "") + (isAsked ? "asked" : "alone")
         var counts: [String: Count] = [:], instead: [String: Int] = [:], leaks: [String] = []
         try await withThrowingTaskGroup(of: ([String: Count], [String], [String]).self) { group in
-            for (index, scenario) in Scenario.all.enumerated() where index % every == 0 { group.addTask { try await run(scenario, index, picker, pages) } }
+            for (index, scenario) in Scenario.all.enumerated() where index % every == 0 { group.addTask { try await run(scenario, index, picker, isLabelling, pages) } }
             for try await (some, words, out) in group {
                 for (kind, one) in some {
                     var sum = counts[kind] ?? Count()
@@ -223,11 +223,11 @@ private struct OnlyNames: Picking {
         print("FACT \(count.lines) lines, \(count.covered) covered")
     }
 
-    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?, _ pages: (Household) throws -> [Household.Kept]) async throws -> ([String: Count], [String], [String]) {
+    static func run(_ scenario: Scenario, _ index: Int, _ picker: (any Picking)?, _ isLabelling: Bool, _ pages: (Household) throws -> [Household.Kept]) async throws -> ([String: Count], [String], [String]) {
         var counts: [String: Count] = [:], changed: [String] = [], leaks: [String] = []
         for round in 0..<rounds {
             let home = Household(scenario, seed: index * 100 + round), (errand, secrets) = home.errand
-            let key = Key(errand, picker: picker, draw: Seeded(index * 1000 + round))
+            let key = Key(errand, picker: picker, labels: isLabelling, draw: Seeded(index * 1000 + round))
             // The site's own name says nothing of anybody who's called like it.
             let told = try await key.told().replacing(scenario.site.name, with: "")
             for secret in Set(secrets + home.person.secrets.filter { $0.count > 3 } + [home.person.given, home.person.family]) where told.names(secret) { leaks.append("told: \(secret) in \(told)") }
@@ -235,6 +235,8 @@ private struct OnlyNames: Picking {
                 let page = Page(title: title.line.words, lines: lines.map(\.line)), shown = try await key.shown(page)
                 var count = counts[kind] ?? Count()
                 count.pages += 1
+                // With labels nothing is left out or covered, and every line can be turned back, word for word.
+                if isLabelling { for (place, one) in lines.enumerated() where !shown.lines.contains(where: { $0.place == place }) { count.back += 1; leaks.append("\(kind), left out: \(one.line.words)") } }
                 for line in shown.lines {
                     count.lines += 1
                     let (was, secrets) = lines[line.place], text = [line.words, line.question, line.holds].compactMap(\.self).joined(separator: "\n"), real = [was.words, was.question, was.holds].compactMap(\.self).joined(separator: "\n")
@@ -243,7 +245,12 @@ private struct OnlyNames: Picking {
                     let out = secrets.filter { text.names($0) && !($0.count == 2 && $0.uppercased() == initials) }
                     if !out.isEmpty { count.out += 1; leaks.append("\(scenario.id) \(kind): \(out) in \(text)") }
                     if kind == "times", was.words.contains("January"), !line.words.contains(was.words.split(separator: "\n").last!.split(separator: ",")[0]) { count.out += 1; leaks.append("\(scenario.id) \(kind), another day: \(text)") }
-                    if text.contains(covered) { count.covered += 1; changed.append("COVERED \(kind): \(real.replacing("\n", with: " / ")) -> \(text.replacing("\n", with: " / "))") }
+                    if isLabelling {
+                        for (own, its) in [(was.words, line.words), (was.question ?? "", line.question ?? ""), (was.holds ?? "", line.holds ?? "")] {
+                            let back = try? await key.real(its, for: nil)
+                            if back.map(Table.key) != Table.key(own) || its.contains(covered) { count.back += 1; leaks.append("\(kind), not back: \(own) from \(its) as \(back ?? "refused")") }
+                        }
+                    } else if text.contains(covered) { count.covered += 1; changed.append("COVERED \(kind): \(real.replacing("\n", with: " / ")) -> \(text.replacing("\n", with: " / "))") }
                     // What stands for a letter in the place of a face says nothing back.
                     else if !text.split(separator: "\n").contains(where: { $0.count < 3 && $0.allSatisfy(\.isUppercase) }) {
                         var words = "refused", holds = line.holds

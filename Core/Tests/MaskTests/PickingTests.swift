@@ -19,7 +19,7 @@ import Testing
             let body = try? JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any], questions = body?["questions"] as? [String: [String: String]]
             #expect(body?.keys.sorted() == ["model", "questions", "state"] && body?["state"] is String && questions?.count == 3 && questions?.values.allSatisfy { $0.keys.sorted() == ["instructions", "type"] } == true)
         }
-        #expect(try await clef.picks(.isPrivate(in: "Book it for my knee"), from: ["knee", "book", "surgery"]) == [0, 2])
+        #expect(try await clef.picks(.isPrivate(in: "Book it for my knee"), from: ["knee", "book", "surgery"]) == [2])
         #expect(try await clef.picks(.bears(on: "Book it for my knee"), from: ["a", "b", "c"]) == [0, 2])
     }
 

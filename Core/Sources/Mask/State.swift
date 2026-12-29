@@ -8,6 +8,12 @@ struct State: Sendable {
     private(set) var details: Details
     /// The person's texts that go as they are, each with the one that stands for it.
     private var texts = Table()
+    /// Where Claude gets labels in place of made-up words: each thing's own.
+    var labels: Labels?
+    /// How each of somebody else's details was written first, so that another way of writing it is known for the same.
+    private var called: [Detail: String] = [:]
+    /// What was hidden as a whole and has been told since; and what's been offered beside something private, and judged.
+    private var opened: Set<String> = [], settledBeside: Set<String> = []
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
     private var allFacts: [(real: String, made: String, isOffered: Bool)] = []
     var facts: [(real: String, made: String)] { allFacts.filter { !isDecoy || !$0.isOffered }.map { ($0.real, $0.made) } }
@@ -83,8 +89,9 @@ struct State: Sendable {
     /// What home wrote in a box where Claude had named a part of one: the box, as Claude sees it, what it holds, and what Claude wrote.
     private var filled: [(box: String, holds: String, wrote: String)] = []
 
-    init(_ errand: Errand, draw: Draw) {
+    init(_ errand: Errand, labels isLabelling: Bool = false, draw: Draw) {
         self.draw = draw
+        labels = isLabelling ? Labels() : nil
         thisYear = Calendar(identifier: .gregorian).component(.year, from: errand.today)
         details = Details(month: Calendar(identifier: .gregorian).component(.month, from: errand.today), home: Home.drawn(insteadOf: errand.details, by: &self.draw))
         asked = Set(Day.found(in: errand.ask).map { Day(year: nil, month: $0.day.month, day: $0.day.day).key })
@@ -113,6 +120,7 @@ struct State: Sendable {
             guard let value = given[field], !kept.contains(where: { $0.name == name }) else { continue }
             // "GB" is how a vault may have it, and hardly a box.
             kept.append((name, field == "country" && value.count == 2 ? Regions.country(value)?[0] ?? value : value.split(separator: "\n").joined(separator: ", ")))
+            labels?.call(field == "bday" ? Self.spelled(value) : kept.last!.real, name)
             switch field {
             case "honorific-prefix": break
             case "name", "given-name", "family-name":
@@ -124,8 +132,8 @@ struct State: Sendable {
             case "country", "country-name", "address-level1":
                 let its = field == "address-level1" ? (Regions.states + Regions.provinces).first { $0.contains { $0.folded == value.folded } } : Regions.country(value).map { $0 + (Regions.alsoCalled[$0[1]] ?? []) }
                 for one in (its ?? []) + [value] {
-                    let pair = Pair(kind: .place, real: one, made: one, marks: [], name: name)
-                    if one.count == 2 { letters.add(pair) } else { table.add(pair) }
+                    let pair = Pair(kind: .place, real: one, made: labels?.sign("place", one, sameAs: name) ?? one, marks: [], name: labels == nil ? name : nil)
+                    if one.count == 2, labels == nil || !Self.isShort(one) { letters.add(pair) } else { table.add(pair) }
                 }
             case "address-level2":
                 add(People.Name(words: value), as: .place)
@@ -140,16 +148,20 @@ struct State: Sendable {
             let isName = field != "street-address", its = isName ? value.words.map(\.text) : value.split { $0.isNewline || $0 == "," }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.words.count > 1 }
             for (index, part) in its.enumerated() where its.count > 1 && !(isName && part.first?.isLowercase == true) && !(kept + parts).contains(where: { $0.real.folded == part.folded }) {
                 parts.append(("part \(index + 1) of \(name)", part))
+                labels?.call(part, parts.last!.name)
                 if isName { add(People.Name(words: part, isFamily: field == "family-name")); table.call(part, parts.last!.name) } else { call(part, parts.last!.name) }
             }
         }
     }
 
+    /// The two countries that everybody calls by two letters, wherever they stand.
+    private static func isShort(_ code: String) -> Bool { ["UK", "US"].contains(code) }
+
     /// Something of the person's that's called `name`.
     private mutating func call(_ value: String, _ name: String) {
         // One with a form of its own is found by it, on a page as here.
         if let found = Details.found(in: value).first, found.could[0].key.first != "?", found.range == value.startIndex..<value.endIndex { details.call(found, name) }
-        if table.pair(real: Table.key(value)) == nil { table.add(Pair(kind: .exact, real: value, made: invent(.family), marks: [], name: name)) }
+        if table.pair(real: Table.key(value)) == nil { table.add(Pair(kind: .exact, real: value, made: labels?.sign(name, value) ?? invent(.family), marks: [], name: labels == nil ? name : nil)) }
     }
 
     // MARK: - Learning
@@ -178,9 +190,9 @@ struct State: Sendable {
             }
         }
         // A made-up name that stands here for real: that one gets another.
-        for word in Set(texts.flatMap(\.words).filter(\.isLetters).map(\.folded)) where table.pair(made: [word]).map({ $0.kind != .fact }) == true && table.pair(real: [word]) == nil {
+        if labels == nil { for word in Set(texts.flatMap(\.words).filter(\.isLetters).map(\.folded)) where table.pair(made: [word]).map({ $0.kind != .fact }) == true && table.pair(real: [word]) == nil {
             add(People.Name(words: word.capitalized), like: Invented.kind(of: word))
-        }
+        } }
         let names = table.pairs.filter { [.name, .place].contains($0.kind) }.flatMap { $0.marks ?? [$0.made] }.map(\.folded)
         for word in Set(texts.flatMap(\.words).map(\.folded)) where word.count > 5 { within.formUnion(names.filter { word != $0 && word.contains($0) }) }
         for word in texts.flatMap(\.words) where word.isLetters { learnJoined(word) }
@@ -197,7 +209,8 @@ struct State: Sendable {
             for (one, next) in zip(places, places.dropFirst()) where piece[one.range.upperBound..<next.range.lowerBound] == " " { whole.insert([one.pair.real.folded, next.pair.real.folded]) }
         }
         func letter(_ name: String?) -> String { (table.pair(real: Table.key(name ?? ""))?.made ?? invent(.given)).prefix(1).uppercased() }
-        let cut = short
+        // Where there are labels, a letter beside a name is one of somebody's wherever it stands.
+        let cut = labels == nil ? short : []
         short = []
         for words in cut {
             guard let at = words.firstIndex(where: { $0.count > 1 }) else { continue }
@@ -211,6 +224,7 @@ struct State: Sendable {
         for (index, piece) in pieces.enumerated() where piece.count == 2 && piece.words.count == 1 && piece.words[0].isUpper && initials.pair(real: [piece.folded]) == nil {
             let near = pieces[max(0, index - 2)...min(pieces.count - 1, index + 2)].joined(separator: "\n")
             guard let one = whole.first(where: { $0[0].prefix(1) + $0[1].prefix(1) == piece.folded && near.has($0[0]) && near.has($0[1]) }) else { continue }
+            if let sign = labels?.sign("initials", piece) { initials.add(Pair(kind: .name, real: piece, made: sign, marks: [])); continue }
             var made = letter(one[0]) + letter(one[1])
             // Where another's made-up letters are the same, or somebody's real ones, this one's are drawn.
             let real = whole.map { String($0[0].prefix(1) + $0[1].prefix(1)) }
@@ -221,7 +235,7 @@ struct State: Sendable {
         for match in pieces.flatMap({ Self.dotted.matches(in: $0) }) {
             let one = match[1]!, next = match[2]!
             guard table.pair(real: [one.folded, next.folded]) == nil, let known = whole.filter({ $0[0].hasPrefix(one.folded) && $0[1].hasPrefix(next.folded) }).sorted(by: { $0[0] + $0[1] < $1[0] + $1[1] }).first else { continue }
-            table.add(Pair(kind: .name, real: "\(one) \(next)", made: "\(letter(known[0])) \(letter(known[1]))", marks: []))
+            table.add(Pair(kind: .name, real: "\(one) \(next)", made: labels?.sign("initials", "\(one).\(next)") ?? "\(letter(known[0])) \(letter(known[1]))", marks: []))
         }
     }
 
@@ -300,6 +314,7 @@ struct State: Sendable {
         for (index, text) in asked.enumerated() where quotes.contains(text) {
             quotes.removeAll { $0 == text }
             if sites.contains(index) { continue }
+            if let sign = labels?.sign("text", text) { texts.add(Pair(kind: .text, real: text, made: sign, marks: [])); continue }
             let sentences = Invented.sentences(by: &draw) { sentence in texts.pairs.contains { $0.made.contains(sentence) } }
             texts.add(Pair(kind: .text, real: text, made: sentences.joined(separator: " "), marks: sentences))
         }
@@ -308,6 +323,7 @@ struct State: Sendable {
     private mutating func learnKin(in text: String) {
         let words = Set(text.words.map(\.folded))
         for set in Kin.sets where table.pair(real: Table.key(set[0])) == nil && set.contains(where: { words.contains($0.folded) || words.contains(Facts.plural($0.folded)) || Table.key($0).count > 1 && text.has($0) }) {
+            if labels != nil { for word in set { addLabelled(word, set == Kin.titles ? "title" : "person", .kin, hasMany: set != Kin.titles) }; continue }
             let step = Int.random(in: 1..<set.count, using: &draw)
             for (index, word) in set.enumerated() {
                 let other = set[(index + step) % set.count]
@@ -337,6 +353,7 @@ struct State: Sendable {
     mutating func addRelation(_ word: String) {
         let real = Facts.singular(word)
         guard table.pair(real: [real]) == nil else { return }
+        if labels != nil { return addLabelled(real, "person", .kin) }
         guard let other = Kin.others.filter({ $0 != real && table.pair(real: [$0]) == nil && !seen.contains($0) }).randomElement(using: &draw) else { return hide(real) }
         for (one, next) in [(real, other), (other, real)] {
             table.add(Pair(kind: .kin, real: one, made: next))
@@ -353,6 +370,10 @@ struct State: Sendable {
     mutating func addFact(_ word: String, others: [String], isOffered: Bool = false, isPart: Bool = false) {
         let real = Facts.singular(word.lowercased())
         guard table.pair(real: Table.key(real)) == nil, !hiddenWords.contains(real.folded) else { return }
+        if labels != nil {
+            if !isPart { allFacts.append((real, labels!.sign("private", real), false)) }
+            return addLabelled(real, "private", .fact)
+        }
         let free = others.map { Facts.singular($0.lowercased()) }.filter { other in Table.key(other) != Table.key(real) && table.pair(real: Table.key(other)) == nil }
         let other = free.randomElement(using: &draw), made = other ?? invent(.word).lowercased()
         if !isPart { allFacts.append((real, made, isOffered && other != nil)) }
@@ -363,9 +384,17 @@ struct State: Sendable {
         }
     }
 
+    /// `word` and more than one of it, each with its label.
+    private mutating func addLabelled(_ word: String, _ kind: String, _ its: Pair.Kind, hasMany: Bool = true) {
+        table.add(Pair(kind: its, real: word, made: labels!.sign(kind, word), isOrdinary: kind == "title", marks: []))
+        let many = Facts.plural(word)
+        if hasMany, many != word { table.add(Pair(kind: its, real: many, made: labels!.sign(kind, many, sameAs: word, as: "plural"), marks: [])) }
+    }
+
     /// `word` says where somebody is from: it's another people's name that stands for it, and the other way round.
     mutating func addPeople(_ word: String) {
         guard table.pair(real: [word.folded]) == nil else { return }
+        if let sign = labels?.sign("private", word) { return table.add(Pair(kind: .people, real: word, made: sign, marks: [])) }
         let free = Regions.peoples.filter { $0.folded.prefix(3) != word.folded.prefix(3) && !seen.contains($0.folded) && table.pair(made: [$0.folded]) == nil }
         let other = free.randomElement(using: &draw) ?? invent(.word).capitalized
         for (real, made) in [(word, other), (other, word)] { table.add(Pair(kind: .people, real: real, made: made, marks: [])) }
@@ -390,10 +419,18 @@ struct State: Sendable {
     /// `like`: which sort of name stands for it, where that isn't clear from the name itself.
     private mutating func add(_ name: People.Name, as kind: Pair.Kind = .name, like: Invented.Kind? = nil, made: String? = nil) {
         guard table.pair(real: Table.key(name.words)) == nil else { return }
+        if labels != nil, name.isPlace == true, let its = Regions.called(name.words) {
+            for one in [name.words] + its {
+                let pair = Pair(kind: .place, real: one, made: labels!.sign("place", one, sameAs: name.words), marks: [])
+                if one.count == 2, !Self.isShort(one) { letters.add(pair) } else { table.add(pair) }
+            }
+            return
+        }
         if name.isPlace == true, Regions.names.contains(name.words.folded), let other = Regions.exchanged(name.words, among: free(Regions.countries, for: name.words), by: &draw) ?? Regions.exchanged(name.words, among: free(Regions.states, for: name.words), by: &draw) { return exchange(other) }
         let like = like ?? (kind == .place || name.isPlace == true ? .town : name.isPlace == nil ? .either : name.isFamily ? .family : .given)
         let words = name.words.folded, isShouted = name.words.count > 1 && name.words == name.words.uppercased()
-        table.add(Pair(kind: kind, real: isShouted ? name.words.capitalized : name.words, made: made ?? invent(like), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) && ($0.text.count < 4 || !Lexicon.isMeaningless($0.folded)) }))
+        let real = isShouted ? name.words.capitalized : name.words, sign = labels?.sign("name", real)
+        table.add(Pair(kind: kind, real: real, made: sign ?? made ?? invent(like), isOrdinary: words.count < 3 || words.words.allSatisfy { Lexicon.isOrdinary($0.folded) && ($0.text.count < 4 || !Lexicon.isMeaningless($0.folded)) }))
     }
 
     /// The regions nothing stands for yet, and `real` itself.
@@ -426,10 +463,43 @@ struct State: Sendable {
     /// `isListed`: it's one of all countries, or all states. There no name stands, since the one that's missing would tell.
     mutating func shown(_ text: String, isExchanged: Bool = false, isOwn: Bool = false, isListed: Bool = false) -> String {
         isAboutSomebody = table.places(in: text, .made).contains { $0.pair.kind == .name }
-        let whole = texts.places(in: text, .made)
+        // A list of all countries stands as the site has it: there a label would say which one is somebody's.
+        if labels != nil, isListed { return text }
+        let whole = texts.places(in: text, .made).filter { !opened.contains($0.pair.real) }
         let pieces = Self.hidden(whole.map(\.range), in: text, from: 0xE800).split(separator: "\n", omittingEmptySubsequences: false)
-        let shown = pieces.map { isCutShort($0) ? covered : firstLetter($0, beside: pieces) ?? self.shown(piece: String($0), isExchanged: isExchanged, isOwn: isOwn, isListed: isListed) }.joined(separator: "\n")
-        return Self.back(shown, whole.map(\.pair.made), from: 0xE800)
+        let shown = pieces.map { cutShort($0) ?? firstLetter($0, beside: pieces) ?? self.shown(piece: String($0), isExchanged: isExchanged, isOwn: isOwn, isListed: isListed) }.joined(separator: "\n")
+        return read(Self.back(shown, whole.map(\.pair.made), from: 0xE800))
+    }
+
+    /// With the label in each sign's place.
+    mutating func read(_ text: String) -> String {
+        guard labels != nil else { return text }
+        let read = labels!.read(text)
+        // "[given name] [family name]" is one name, where that's all of it.
+        guard let whole = kept.first(where: { $0.name == "full name" })?.real, let given = kept.first(where: { $0.name == "given name" })?.real, let family = kept.first(where: { $0.name == "family name" })?.real, whole == given + " " + family else { return read }
+        return read.replacing("[given name] [family name]", with: "[full name]")
+    }
+
+    /// `text`, which nothing exchanges by itself, as something of its own: a line that gives something away, or a part that isn't told.
+    /// Wherever a page has it too, it's the same.
+    mutating func label(_ text: String) -> String {
+        let sign = labels!.sign("private", text)
+        if text.words.count > 1, texts.pair(real: Table.key(text)) == nil { texts.add(Pair(kind: .text, real: text, made: sign, marks: [])) }
+        return sign
+    }
+    mutating func labelled(_ text: String, _ kind: String = "private") -> String { read(kind == "private" ? label(text) : labels!.sign(kind, text)) }
+
+    /// `words` are told from here on, and what they were hidden as a whole for doesn't hide them any longer.
+    mutating func open(_ words: String) { opened.formUnion(texts.pairs.filter { labels?.isPrivate($0.made) == true && words.has($0.real) }.map(\.real)) }
+
+    /// What's private and may stand in a list of the site's, where the others beside it would say what it is.
+    var besides: [String] { facts.map(\.real) + table.pairs.filter { $0.kind == .place && Regions.names.contains($0.real.folded) }.map(\.real) }
+    /// Whether nothing is known yet of a word that's offered beside one.
+    func isOpen(_ word: String) -> Bool { table.pair(real: Table.key(word)) == nil && !settledBeside.contains(word.folded) }
+    mutating func settle(beside word: String, isAlike: Bool) {
+        settledBeside.insert(word.folded)
+        guard isAlike else { return }
+        if Regions.names.contains(word.folded) { add(People.Name(words: word, isPlace: true)) } else { addFact(word, others: [], isPart: true) }
     }
 
     /// "CA" is a state only by itself, after a town or before a postcode.
@@ -446,27 +516,37 @@ struct State: Sendable {
         return words.indices.filter { words[$0...].prefix(site.count).map(\.folded) == site }.map { words[$0].range.lowerBound..<words[$0 + site.count - 1].range.upperBound }
     }
 
-    /// "My late husband", "(foster daughter)": on a page what stands before such a word can say more than the word does, and is left out.
-    private func unqualified(_ piece: String) -> String {
+    /// "My late husband", "(foster daughter)": on a page what stands before such a word can say more than the word does.
+    private func qualifiers(in piece: String) -> [Range<String.Index>] {
         let words = piece.words
         func isSomebody(_ word: Word) -> Bool { table.pair(real: [word.folded])?.kind == .kin || related.contains(word.folded) && hiddenWords.contains(Facts.singular(word.folded)) }
-        return words.indices.reversed().reduce(into: piece) { left, index in
-            guard isSomebody(words[index]) else { return }
+        return words.indices.compactMap { index in
+            guard isSomebody(words[index]) else { return nil }
             var first = index
             while first > 0, index - first < 3, case let before = words[first - 1], before.isLetters, !before.isCapitalized, before.folded != "my", !Lexicon.isBetween(before, in: piece), table.pair(real: [before.folded])?.kind != .kin,
                   [" ", "-"].contains(piece[before.range.upperBound..<words[first].range.lowerBound]) { first -= 1 }
-            guard first < index, first > 0 && words[first - 1].folded == "my" || piece[..<words[first].range.lowerBound].last == "(" || piece[..<words[first].range.lowerBound].hasSuffix(": ") else { return }
-            left.removeSubrange(words[first].range.lowerBound..<words[index].range.lowerBound)
+            guard first < index, first > 0 && words[first - 1].folded == "my" || piece[..<words[first].range.lowerBound].last == "(" || piece[..<words[first].range.lowerBound].hasSuffix(": ") else { return nil }
+            return words[first].range.lowerBound..<words[index - 1].range.upperBound
         }
+    }
+    /// Without them, and what stands between them and the word.
+    private func unqualified(_ piece: String) -> String {
+        qualifiers(in: piece).reversed().reduce(into: piece) { left, range in left.removeSubrange(range.lowerBound..<left.index(after: range.upperBound)) }
     }
 
     private mutating func shown(piece: String, isExchanged: Bool, isOwn: Bool, isListed: Bool) -> String {
-        let piece = isOwn ? piece : unqualified(piece)
+        let piece = isOwn || labels != nil ? piece : unqualified(piece)
         // A day that's nobody's stays, whoever is called May.
         var places = Details.found(in: piece).compactMap { isPrivate($0, in: piece) ? ($0.range, made(for: $0, in: piece)) : $0.day == nil ? nil : ($0.range, String(piece[$0.range])) }
-        for range in sitesName(in: piece) where !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, String(piece[range]))) }
+        func add(_ range: Range<String.Index>, _ made: String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, made)) } }
+        for range in sitesName(in: piece) { add(range, String(piece[range])) }
+        if labels != nil {
+            // What looks like a label on the site's own page is none.
+            if !isOwn { for range in Labels.found(in: piece) { add(range, labels!.sign("private", String(piece[range]))) } }
+            if !isOwn { for range in qualifiers(in: piece) { add(range, labels!.sign("private", String(piece[range]))) } }
+        }
         if !isExchanged, !facts.isEmpty || !hiddenWords.isEmpty {
-            for word in piece.words where tells(word) && !places.contains(where: { $0.0.overlaps(word.range) }) { places.append((word.range, covered)) }
+            for word in piece.words where tells(word) { add(word.range, labels?.sign("private", word.text) ?? covered) }
         }
         places.sort { $0.0.lowerBound < $1.0.lowerBound }
         let hidden = Self.hidden(places.map(\.0), in: piece)
@@ -474,19 +554,34 @@ struct State: Sendable {
             if pair.kind == .fact { return isExchanged || isDecoy && pair.isOffered ? .no : .yes }
             // "Polish", and not "nail polish".
             if pair.kind == .people { return words[at.lowerBound].isCapitalized ? .yes : .no }
+            // "The UK", but not "contact us", or "CONTACT US".
+            if labels != nil, pair.kind == .place, Self.isShort(pair.real) { return words[at.lowerBound].isUpper && !words.contains { $0.text.count > 3 && $0.isUpper } ? .yes : .no }
             guard pair.isOrdinary else { return .yes }
             // "Mobile, AL" has no Al in it.
             if at.count == 1, words[at.lowerBound].isUpper, letters.pair(real: [words[at.lowerBound].folded])?.kind == .place, Self.isCode(words, at.lowerBound, in: hidden) { return .no }
             let sureness = self.sureness(of: pair, words, at, in: hidden)
-            return sureness == .unsure && (isOwn || isThere.contains(Self.standing(pair.real, hidden))) ? .yes : sureness
+            return sureness == .unsure && (labels != nil || isOwn || isThere.contains(Self.standing(pair.real, hidden))) ? .yes : sureness
         }
         let lettered = letters.swap(swapped, to: .made, isNamed: !isListed) { pair, words, at in
             words[at.lowerBound].isUpper && (words.count(where: \.isLetters) == 1 || pair.kind == .place && Self.isCode(words, at.lowerBound, in: swapped)) ? .yes : .no
         }
         // Of two letters only one table's go: what one made isn't looked up in the other.
         let all = lettered != swapped ? lettered : initials.swap(swapped, to: .made) { _, words, at in words[at.lowerBound].isUpper && words.count(where: \.isLetters) == 1 ? .yes : .no }
-        return Self.masked(Self.whole(Self.back(all, places.map(\.1))))
+        guard labels != nil else { return Self.masked(Self.whole(Self.back(all, places.map(\.1)))) }
+        return initialled(Self.halfHidden.matches(in: Self.back(all, places.map(\.1))).reversed().reduce(into: Self.back(all, places.map(\.1))) { text, match in
+            text.replaceSubrange(match.range, with: labels!.sign("private", labels!.real(match[0]!)))
+        })
     }
+
+    /// "H. Marlowe" and "Hettie M." with a label for the letter too.
+    private mutating func initialled(_ text: String) -> String {
+        Self.besideName.matches(in: text).reversed().reduce(into: text) { text, match in
+            guard labels!.isName(match[2] ?? match[3]!) else { return }
+            let range = (match.ranges[1] ?? match.ranges[4])!
+            text.replaceSubrange(range, with: labels!.sign("initial", String(text[range])))
+        }
+    }
+    private static let besideName = Pattern(#"(?<![\p{L}\p{N}])(\p{Lu})(?=\.? ?([\x{F0000}-\x{10FFFD}]))|([\x{F0000}-\x{10FFFD}]) (\p{Lu})(?![\p{L}\p{N}'’])"#)
 
     /// "[given name] [family name]" is one name, and an address in two parts one address.
     private static func whole(_ text: String) -> String {
@@ -501,23 +596,25 @@ struct State: Sendable {
     func isHome(_ line: Line) -> Bool { [table, letters].contains { $0.pair(real: Table.key(line.words))?.name != nil } }
 
     /// "H" or "HM" over "Hettie Marlowe": what a site draws in the place of a face.
-    private func firstLetter(_ piece: Substring, beside pieces: [Substring]) -> String? {
+    private mutating func firstLetter(_ piece: Substring, beside pieces: [Substring]) -> String? {
+        if labels != nil, piece.count == 1, piece.first!.isLetter, pieces.contains(where: { table.places(in: String($0), .made).contains { $0.pair.kind == .name && $0.pair.real.folded.hasPrefix(String(piece).folded) } }) { return labels!.sign("initial", String(piece)) }
         if piece.count == 2, let pair = initials.pair(real: Table.key(String(piece))), piece == piece.uppercased() {
             // "MN" is Minnesota too, for whoever lives there.
             return letters.pair(real: [String(piece).folded]) == nil || whole.contains { one in one[0].prefix(1) + one[1].prefix(1) == String(piece).folded && pieces.contains { String($0).has(one[0]) && String($0).has(one[1]) } } ? pair.made : nil
         }
         guard piece.count == 1, piece.first!.isLetter else { return nil }
-        let names = pieces.lazy.compactMap { table.places(in: String($0), .made).first { $0.pair.kind == .name }?.pair }
+        let names = pieces.lazy.compactMap { [table] in table.places(in: String($0), .made).first { $0.pair.kind == .name }?.pair }
         return names.first { $0.real.folded.hasPrefix(String(piece).folded) }.map { String($0.made.prefix(1)) }
     }
 
-    /// The beginning of one of the person's own texts, as a list shows it: "I'm at the hospital un…".
-    private func isCutShort(_ piece: Substring) -> Bool {
+    /// What stands for the beginning of one of the person's own texts, as a list shows it: "I'm at the hospital un…".
+    private mutating func cutShort(_ piece: Substring) -> String? {
         let words = String(piece).words.map(\.folded)
-        return words.count > 2 && texts.pairs.contains { pair in
+        guard words.count > 2, let its = texts.pairs.first(where: { pair in
             let whole = Table.key(pair.real)
             return words.count < whole.count && words.dropLast().elementsEqual(whole.prefix(words.count - 1)) && whole[words.count - 1].hasPrefix(words.last!)
-        }
+        }) else { return nil }
+        return labels?.sign("text", String(piece), sameAs: its.real) ?? covered
     }
 
     /// "Friday 8 January" is a day to choose, though somebody was born on another 8 January, or is said to be.
@@ -536,6 +633,7 @@ struct State: Sendable {
     }
 
     private mutating func made(for found: Details.Found, in text: String) -> String {
+        if labels != nil { return label(for: found, in: text) }
         if let name = details.name(of: found) { return "[\(name)]" }
         guard let (day, written) = found.day else {
             return details.made(for: found) ?? details.make(for: found, real: String(text[found.range]), names: (invent(.given), invent(.family)), by: &draw) { [seen] in seen.contains($0) }
@@ -548,6 +646,20 @@ struct State: Sendable {
         var made = Day(key: details.made(for: found) ?? details.make(for: found, real: day.key, names: ("", ""), by: &draw))!
         if day.year == nil { made.year = nil }
         return made.written(written)
+    }
+
+    /// The sign for a detail with a form of its own: the same one however it's written.
+    private mutating func label(for found: Details.Found, in text: String) -> String {
+        let stands = String(text[found.range]), kind = switch found.could[0].kind { case .email: "other email"; case .handle: "other handle"; case .phone: "other phone"; case .number, .ending: "number"; case .postcode: "other postcode"; case .street: "other address"; case .day: "date" }
+        var its = details.name(of: found) ?? found.could.lazy.compactMap { [called] in called[$0] }.first, form: String?
+        if let (day, written) = found.day {
+            // The person's own is known for what it is, so "07/04/1991" says which of the two is the month.
+            let birthday = details.birthdays.first { $0 == day || $0 == day.turned || day.year == nil && $0.month == day.month && $0.day == day.day }
+            if birthday != nil { its = "birthday" }
+            form = (birthday ?? day).sample(of: stands, written)
+        }
+        if its == nil { for one in found.could { called[one] = stands } }
+        return labels!.sign(kind, stands, sameAs: its, as: form)
     }
 
     /// `text` with a sign of its own in each range's place, which no word takes for a part of itself.
@@ -569,8 +681,10 @@ struct State: Sendable {
 
     /// "h•••@mail.test", "07••• ••0123": half hidden by the site already, and the other half tells.
     private static func masked(_ text: String) -> String {
-        text.replacing(#/\b([Aa])n(?=\s▇)/#) { $0.1 }.replacing(#/[^\s•*]*[\p{L}\p{N}@.+][•*]{2,}\S*|[•*]{2,}(?=[\p{L}@.])\S*/#, with: covered)
+        let text = text.replacing(#/\b([Aa])n(?=\s▇)/#) { $0.1 }
+        return halfHidden.matches(in: text).reversed().reduce(into: text) { $0.replaceSubrange($1.range, with: covered) }
     }
+    private static let halfHidden = Pattern(#"[^\s•*]*[\p{L}\p{N}@.+][•*]{2,}\S*|[•*]{2,}(?=[\p{L}@.])\S*"#)
 
     /// Whether an ordinary word stands for the person called by it here.
     private func sureness(of pair: Pair, _ words: [Word], _ at: Range<Int>, in text: String) -> Table.Sureness {
@@ -603,6 +717,7 @@ struct State: Sendable {
     // MARK: - Towards the site
 
     mutating func real(_ words: String, for line: Line?) -> String {
+        if labels != nil { return real(labelled: words, for: line) }
         let whole = texts.places(in: words, .real), written = words
         let own = names(in: words).filter { one in !whole.contains { $0.range.overlaps(one.range) } }.compactMap { one in home(one.name, as: one.sample, for: line).map { (one.range, $0) } }
         let places = (whole.map { ($0.range, $0.pair.real) } + own).sorted { $0.0.lowerBound < $1.0.lowerBound }
@@ -615,19 +730,31 @@ struct State: Sendable {
         return real
     }
 
+    private mutating func real(labelled words: String, for line: Line?) -> String {
+        let own = names(in: words).compactMap { one in home(one.name, as: one.sample, for: line).map { (range: one.range, real: $0) } }
+        let real = own.reversed().reduce(into: words) { text, one in
+            // Claude reads "a" before every label, and it's "an elbow".
+            let isAfterA = one.real.first.map { "aeiou".contains($0.lowercased()) } == true && [" a ", " A ", "\na ", "\nA "].contains { ("\n" + text[..<one.range.lowerBound]).hasSuffix($0) }
+            text.replaceSubrange(isAfterA ? text.index(before: one.range.lowerBound)..<one.range.upperBound : one.range, with: isAfterA ? "n " + one.real : one.real)
+        }
+        if let line, line.kind == .box, !own.isEmpty, shown(real) != words { filled.append((line.words, real, words)) }
+        return real
+    }
+
     /// The names of the person's details in `text`, each with the sample of its form: "[birthday as 31/12/1999]".
     func names(in text: String) -> [(range: Range<String.Index>, name: String, sample: String?)] {
         text.matches(of: /\[([^\[\]\n]{2,60})\]/).compactMap { match in
             let said = String(match.1).components(separatedBy: " as "), name = said[0].trimmingCharacters(in: .whitespaces).lowercased()
-            return (kept + parts).contains { $0.name == name } ? (match.range, name, said.count > 1 ? said[1...].joined(separator: " as ") : nil) : nil
+            return labels?.names.contains(name) ?? (kept + parts).contains { $0.name == name } ? (match.range, name, said.count > 1 ? said[1...].joined(separator: " as ") : nil) : nil
         }
     }
 
     /// The detail called `name`, as `line` wants it. Nil where the sample says no form of it.
     private func home(_ name: String, as sample: String?, for line: Line?) -> String? {
+        let part = line?.asks.compactMap { ["bday-day": "31", "bday-month": "12", "bday-year": "1999"][$0] }.first
+        if let labels { return sample != nil ? labels.real(name, as: sample) : part.flatMap { labels.real(name, as: $0) } ?? labels.real(name, as: nil) }
         guard let real = (kept + parts).first(where: { $0.name == name })?.real else { return nil }
         guard name == "birthday", let day = Day.found(in: real).first?.day else { return real }
-        let part = line?.asks.compactMap { ["bday-day": "31", "bday-month": "12", "bday-year": "1999"][$0] }.first
         return (sample ?? part).map { day.written(as: $0) } ?? Self.spelled(real)
     }
 
@@ -635,6 +762,7 @@ struct State: Sendable {
     /// has here for real, which says nothing where it's found. Ordinary words and short numbers are looked
     /// for as words, any other in whatever they stand.
     var marks: (anywhere: [String], words: [String]) {
+        if labels != nil { return ([], []) }
         // A phone number's groups may each stand somewhere without the number doing so.
         let isReal = { (made: String) in
             let words = Table.key(made)

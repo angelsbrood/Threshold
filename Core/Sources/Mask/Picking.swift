@@ -40,7 +40,7 @@ public struct Question: Sendable {
         Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
             Does this word name a part of somebody's body or something it does, an illness, a treatment or an aid for it, what they may or may not eat, a belief, a relationship or a trouble of theirs, \
             so that it tells something private about them? It doesn't if it's only what is to be bought, booked or done, or how.
-            """, least: 0.23).sifted(at: 0.1)
+            """, least: 0.52).sifted(at: 0.1)
     }
 
     static func bears(on ask: String) -> Question {
@@ -70,7 +70,7 @@ public struct Question: Sendable {
         Question(kind: .isNeeded, context: "Somebody asked: \(ask)\nA stranger does that for them on a website (\(site)). Whatever the stranger is told may become known there. This is what they wrote, part by part:", each: """
             Does the stranger have to be told this part, because without it they'd choose, enter, ask for or pass on something else on that website? \
             They don't if it only says why, or if the person wouldn't want it known there.
-            """, least: 0.5)
+            """, least: 0.08)
     }
 
     /// Whether a part of the ask that the errand can do without says anything of somebody: "and I'll pick" doesn't, and covered it would
@@ -129,6 +129,11 @@ public struct Question: Sendable {
     static func isLike(_ word: String, in text: String) -> Question {
         Question(kind: .isLike, context: "In this text the word \"\(word)\" will be replaced by another of the same kind, so that nobody learns the real one:\n\(text)",
                  each: "Is this another thing of the same kind as \"\(word)\", as common and as likely in its place, and not another word for \"\(word)\" or for a part of it?", least: 0.6)
+    }
+
+    /// Whether something a list offers beside `word` is another of its kind. Asked low, since a label too many costs little.
+    static func isBeside(_ word: String) -> Question {
+        Question(kind: .isLike, context: "A list on a website offers \"\(word)\", and these beside it.", each: "Is this another thing of the same kind as \"\(word)\", and not an answer such as none, any, other or not sure?", least: 0.3)
     }
 
     /// What kind of thing a private word is, of those that ordinary words are known for.
