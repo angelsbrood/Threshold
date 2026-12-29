@@ -22,14 +22,17 @@ struct Labels: Sendable {
 
     private static let first: UInt32 = 0xF0000
     /// Two capital letters are a thing of their own: "AL" isn't Al, and it may be a state or somebody's.
-    private static func key(_ text: String, _ kind: String) -> String {
+    private static func key(_ text: String, _ kind: String, _ pick: Int? = nil) -> String {
         let words = Table.key(text)
-        return (kind.hasPrefix("initial") ? "initial " : "") + (words.isEmpty || text.count == 2 && text.allSatisfy(\.isUppercase) ? text : words.joined(separator: " "))
+        return (pick.map { "pick \($0) " } ?? "") + (kind.hasPrefix("initial") ? "initial " : "") + (words.isEmpty || text.count == 2 && text.allSatisfy(\.isUppercase) ? text : words.joined(separator: " "))
     }
     private static func sign(_ index: Int) -> String { String(Character(UnicodeScalar(first + UInt32(index))!)) }
     private static func index(_ scalar: UnicodeScalar) -> Int? { scalar.value >= first ? Int(scalar.value - first) : nil }
 
     static func isSign(_ text: String) -> Bool { text.unicodeScalars.first.flatMap(index) != nil }
+
+    /// Whether `text` has a label for what it is, whatever home picked.
+    func hides(_ text: String) -> Bool { byText[Self.key(text, "private")] != nil }
 
     /// Whether `sign` stands for a name, or for something private of no other kind.
     func isName(_ sign: String) -> Bool { ["name", "given name", "family name", "full name"].contains(kind(of: sign)) }
@@ -45,20 +48,21 @@ struct Labels: Sendable {
         add(text, to: things.count - 1, as: nil)
     }
 
-    private mutating func add(_ text: String, to thing: Int, as form: String?) {
+    private mutating func add(_ text: String, to thing: Int, as form: String?, after pick: Int? = nil) {
         things[thing].ways.append((text, form))
         signs.append((thing, things[thing].ways.count - 1))
-        let key = Self.key(text, things[thing].kind)
+        let key = Self.key(text, things[thing].kind, pick)
         if byText[key] == nil { byText[key] = signs.count - 1 }
     }
 
     /// The sign for `text`. `other`: the same thing written another way, or the name of one of the person's own. `form`: what this
-    /// way of writing is called, where that says more than its number.
-    mutating func sign(_ kind: String, _ text: String, sameAs other: String? = nil, as form: String? = nil) -> String {
-        if let known = byText[Self.key(text, kind)] { return Self.sign(known) }
-        if let thing = other.flatMap({ byName[$0] ?? byText[Self.key($0, kind)].map { signs[$0].thing } }) { add(text, to: thing, as: form) } else {
+    /// way of writing is called, where that says more than its number. `pick`: after which of home's picks, since the one it had
+    /// before would say which thing was picked.
+    mutating func sign(_ kind: String, _ text: String, sameAs other: String? = nil, as form: String? = nil, after pick: Int? = nil) -> String {
+        if let known = byText[Self.key(text, kind, pick)] { return Self.sign(known) }
+        if let thing = other.flatMap({ byName[$0] ?? byText[Self.key($0, kind, pick)].map { signs[$0].thing } }) { add(text, to: thing, as: form, after: pick) } else {
             things.append(Thing(kind: kind, isOwn: false))
-            add(text, to: things.count - 1, as: nil)
+            add(text, to: things.count - 1, as: nil, after: pick)
         }
         return Self.sign(signs.count - 1)
     }

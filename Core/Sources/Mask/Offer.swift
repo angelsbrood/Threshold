@@ -5,6 +5,8 @@ import Foundation
 struct Offer: Sendable {
     /// What the picked one is called.
     let name: String
+    /// Which of home's picks it was.
+    let pick: Int
     /// All of the things' names, and what else says which is which, each with its sign.
     private(set) var table = Table()
     private(set) var days: Set<Day> = []
@@ -18,7 +20,10 @@ struct Offer: Sendable {
     private let said: [Set<String>]
 
     /// `blocks`: each thing with what the page said of it, the picked one first. `known`: what Claude knows without any page.
-    init?(_ blocks: [[Line]], seen pages: [Page], known: String, labels: inout Labels) {
+    init?(_ blocks: [[Line]], seen pages: [Page], known: String, after earlier: [Offer], labels: inout Labels) {
+        let pick = earlier.count + 1
+        func sign(_ kind: String, _ text: String, sameAs other: String? = nil) -> String { labels.sign(kind, text, sameAs: other, after: pick) }
+        self.pick = pick
         let texts = blocks.map { $0.flatMap { $0.words.split(whereSeparator: \.isNewline).map(String.init) } }
         // What it's called is the first that not each of them says: "Add to basket" stands with all.
         let names = texts.map { its in its.first { text in !texts.allSatisfy { $0.contains(text) } } }
@@ -33,30 +38,39 @@ struct Offer: Sendable {
         (seen, own, self.titles) = (pages.filter { !isAboutOne($0) }, lines, titles)
         common = Set(seen.flatMap { $0.texts.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) } })
 
-        for (index, title) in zip(order, titles) { for text in [title, names[index]!] { table.add(Pair(kind: .text, real: text, sign: labels.sign("thing", text, sameAs: title))) } }
-        // Whatever stands elsewhere on the site too says nothing of them: "delivery".
-        var elsewhere = Set(Self.tokens(in: known).map(\.folded))
+        for (index, title) in zip(order, titles) { for text in [title, names[index]!] { table.add(Pair(kind: .text, real: text, sign: sign("thing", text, sameAs: title))) } }
+        // Whatever stands elsewhere on the site too says nothing of them: "delivery". What's private has a label either way, and gets a new one.
+        var elsewhere = Set(Self.tokens(in: known).filter { !labels.hides($0) }.map(\.folded))
         for page in seen {
             let at = page.lines.indices.filter { lines.contains(page.lines[$0].words) }, list = at.isEmpty ? 0..<0 : at.min()!..<(at.max()! + 1)
             for index in page.lines.indices where !list.contains(index) && !titles.contains(where: page.lines[index].words.has) { elsewhere.formUnion(Self.tokens(in: page.lines[index].words).map(\.folded)) }
         }
+        // But what an earlier pick has hidden says something of these here, by its label.
+        elsewhere = elsewhere.filter { word in !earlier.contains { !$0.places(in: word).isEmpty } }
         let tokens = texts.map { Set(Self.tokens(in: $0.joined(separator: "\n")).map(\.folded)) }
         said = zip(order, titles).map { index, title in tokens[index].filter { word in !title.has(word) && !word.first!.isNumber && !tokens.allSatisfy { $0.contains(word) } } }
         for (index, title) in zip(order, titles) {
             for text in texts[index] {
-                // A line as a whole, or how many words it has would say whose it is.
-                if text.words.count > 1, text.contains(where: \.isLetter), !texts.allSatisfy({ $0.contains(text) }) { table.add(Pair(kind: .text, real: text, sign: labels.sign("text", text))) }
+                // A line as a whole and each of its sentences, or how many words it has would say whose it is.
+                for part in [text] + Self.sentence.matches(in: text).map({ String(text[$0.range]) }) where part.words.count > 1 && part.contains(where: \.isLetter) && !texts.allSatisfy({ $0.contains { $0.contains(part) } }) {
+                    table.add(Pair(kind: .text, real: part, sign: sign("text", part)))
+                }
                 days.formUnion(Day.found(in: text).map(\.day).filter { day in !texts.allSatisfy { $0.contains { Day.found(in: $0).contains { $0.day.isSame(as: day) } } } })
                 for token in Self.tokens(in: text) where !elsewhere.contains(token.folded) && !tokens.allSatisfy({ $0.contains(token.folded) }) {
-                    let isCount = token.first!.isNumber
-                    table.add(Pair(kind: isCount ? .exact : .fact, real: token, sign: isCount ? labels.sign("number", token) : title.has(token) ? labels.sign("thing", token, sameAs: title) : labels.sign("text", token)))
+                    guard !token.first!.isNumber else { table.add(Pair(kind: .exact, real: token, sign: sign("number", token))); continue }
+                    let its = title.has(token) ? sign("thing", token, sameAs: title) : sign("text", token)
+                    table.add(Pair(kind: .fact, real: token, sign: its))
+                    // "Contains cashews" on the page of the one with cashew cream.
+                    for form in [Facts.singular(token.folded), Facts.plural(token.folded)] where form != token.folded && !elsewhere.contains(form) && !tokens.contains(where: { $0.contains(form) }) {
+                        table.add(Pair(kind: .fact, real: form, sign: title.has(token) ? sign("thing", form, sameAs: title) : sign("text", form, sameAs: token)))
+                    }
                 }
             }
         }
         // What stood on a page about one of them and nowhere else.
         let read = Set(seen.flatMap { $0.lines.map(\.words) })
         for page in pages where isAboutOne(page) {
-            for line in page.lines where [.text, .heading, .picture].contains(line.kind) && !read.contains(line.words) && line.words.words.count > 2 { table.add(Pair(kind: .text, real: line.words, sign: labels.sign("text", line.words))) }
+            for line in page.lines where [.text, .heading, .picture].contains(line.kind) && !read.contains(line.words) && line.words.words.count > 2 { table.add(Pair(kind: .text, real: line.words, sign: sign("text", line.words))) }
         }
     }
 

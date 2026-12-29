@@ -40,6 +40,46 @@ struct OfferTests {
         #expect(open[0] == open[1] && open[1] == open[2], "\(open)")
     }
 
+    /// A dish that had a label on the menu, for what's in its name, has another one after the pick: the old one would say which it was.
+    @Test func aLabelFromTheListIsntKept() async throws {
+        let key = Key(Errand(ask: "Order me dinner, and no walnuts, I'm allergic to them", notes: [], site: "Lindmere Curry House", purpose: "Dinner brought to your door", today: .now), picker: Scripted(isPrivate: ["walnuts", "walnut"]))
+        let menu = page("Our menu", [(.heading, "Choose your dish"), (.link, "Walnut korma"), (.text, "Mild, with walnut cream. · $9.50"), (.link, "Walnuts"), (.text, "By the bag. · $4.00"), (.link, "Lamb bhuna"), (.text, "Hot, with ginger. · $12.00")])
+        _ = try await key.told()
+        let before = try await key.shown(menu).texts.flatMap { $0.matches(of: /\[private \d+/).map { String($0.0) } }
+        #expect(!before.isEmpty)
+        for picked in [1, 3] {
+            let key = Key(key.errand, picker: Scripted(isPrivate: ["walnuts", "walnut"])), blocks = [1, 3, 5].map { Array(menu.lines[$0...($0 + 1)]) }
+            _ = try await key.told(); _ = try await key.shown(menu)
+            await key.picked(blocks[picked / 2], among: blocks.indices.filter { $0 != picked / 2 }.map { blocks[$0] })
+            let name = menu.lines[picked].words, about = picked == 1 ? "Mild, with walnut cream." : "By the bag."
+            let shown = try await key.shown(page(name, [(.heading, name), (.text, about), (.text, "1 x \(name)"), (.button, "Order \(name)"), (.text, "Contains walnut")]))
+            #expect(!shown.texts.contains { text in before.contains { text.contains($0) } || text.has("korma") || text.has("bag") }, "\(shown.texts)")
+            #expect(shown.lines[1].words.wholeMatch(of: /\[text \d+\]\./) != nil && shown.lines[2].words == "1 x \(shown.title)", "\(shown.texts)")
+            #expect(try await key.real(shown.lines[4].words, for: nil).folded == "contains walnut")
+        }
+    }
+
+    /// "Contains cashews" on the page of the one with cashew cream; and a sentence of it that had its price beside it in the list.
+    @Test func anotherFormOfItsWordIsHiddenToo() async throws {
+        let key = key(), menu = page("Our menu", [(.heading, "Choose your dish"), (.link, "Vegetable korma"), (.text, "Mild, with cashew cream. By the bowl. · $9.50"), (.link, "Lamb bhuna"), (.text, "Hot, with ginger. By the plate. · $12.00")])
+        _ = try await key.told(); _ = try await key.shown(menu)
+        await key.picked(Array(menu.lines[1...2]), among: [Array(menu.lines[3...4])])
+        let shown = try await key.shown(page("Vegetable korma", [(.text, "Contains cashews"), (.text, "By the bowl."), (.text, "Comes with kormas of the day")])).lines.map(\.words)
+        #expect(shown[0].wholeMatch(of: /Contains \[text \d+[^\]]*\]/) != nil && shown[1].wholeMatch(of: /\[text \d+\]\./) != nil && !shown[2].contains("korma"), "\(shown)")
+        #expect(try await key.real(shown[0], for: nil) == "Contains cashews")
+    }
+
+    /// After a second pick nothing has the label it had in the second list, not even what the first pick had labelled.
+    @Test func aSecondPickHasNewLabels() async throws {
+        let key = key(), sides = page("Your side", [(.link, "Naan"), (.text, "With ginger"), (.link, "Rice"), (.text, "With cardamom")])
+        _ = try await key.told(); _ = try await key.shown(menu)
+        await after(0, key)
+        let before = try await key.shown(sides).texts.flatMap { $0.matches(of: /\[[a-z]+ \d+/).map { String($0.0) } }
+        await key.picked(Array(sides.lines[0...1]), among: [Array(sides.lines[2...3])])
+        let shown = try await key.shown(page("Your basket", [(.text, "Naan"), (.text, "Has ginger in it"), (.button, "Pay")])).texts
+        #expect(!before.isEmpty && !shown.contains { text in before.contains { text.contains($0) } || text.has("naan") || text.has("ginger") } && shown.last == "Pay", "\(before) \(shown)")
+    }
+
     /// "You may also like" the two others: labels for them too, or the one that's missing is the one.
     @Test func theOthersDontSayItEither() async throws {
         let key = key()

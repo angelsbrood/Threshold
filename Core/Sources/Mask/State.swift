@@ -371,10 +371,14 @@ struct State: Sendable {
     /// The person's own words (`isOwn`) have a name they gave in full: "Will has asthma" is somebody, wherever it stands.
     mutating func shown(_ text: String, isOwn: Bool = false) -> String {
         isAboutSomebody = table.places(in: text).contains { $0.pair.kind == .name }
-        let whole = texts.places(in: text).filter { !opened.contains($0.pair.real) }
+        let whole = texts.places(in: text).filter { !opened.contains($0.pair.real) }.map { place in
+            // The label it had in the list would say which one was picked.
+            let offer = isAfterPick ? offers.last { !$0.places(in: place.pair.real).isEmpty } : nil
+            return (range: place.range, sign: offer.map { labels.sign("text", place.pair.real, after: $0.pick) } ?? place.pair.sign)
+        }
         let pieces = Self.hidden(whole.map(\.range), in: text, from: 0xE800).split(separator: "\n", omittingEmptySubsequences: false)
         let shown = pieces.map { cutShort($0) ?? firstLetter($0, beside: pieces) ?? signed(String($0), isOwn: isOwn) }.joined(separator: "\n")
-        return read(Self.back(shown, whole.map(\.pair.sign), from: 0xE800))
+        return read(Self.back(shown, whole.map(\.sign), from: 0xE800))
     }
     /// The words of `line`. A list of all countries stands as the site has it: there a label would say which one is somebody's.
     mutating func words(of line: Line) -> String { isListed(line) ? line.words : shown(line.words, in: line) }
@@ -382,7 +386,7 @@ struct State: Sendable {
     // MARK: - After home has picked
 
     /// The first of `blocks` was picked, and from here on no page tells Claude so.
-    mutating func offer(_ blocks: [[Line]], seen pages: [Page], known: String) { if let offer = Offer(blocks, seen: pages, known: ([known] + said).joined(separator: "\n"), labels: &labels) { offers.append(offer) } }
+    mutating func offer(_ blocks: [[Line]], seen pages: [Page], known: String) { if let offer = Offer(blocks, seen: pages, known: ([known] + said).joined(separator: "\n"), after: offers, labels: &labels) { offers.append(offer) } }
 
     /// `page` as it may be shown after that. Its lines at `open` stand as they are.
     mutating func turned(to page: Page) -> (page: Page, open: Set<Int>) {
@@ -480,9 +484,9 @@ struct State: Sendable {
         // A day that's nobody's stays, whoever is called May.
         var places: [(Range<String.Index>, String)] = []
         func add(_ range: Range<String.Index>, _ sign: @autoclosure () -> String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, sign())) } }
-        let picked = isAfterPick ? offers.flatMap { $0.places(in: piece) } : []
+        let offers = isAfterPick ? Array(offers.reversed()) : [], picked = offers.flatMap { $0.places(in: piece) }
         for (range, pair) in picked where pair.kind == .text { add(range, pair.sign) }
-        if isAfterPick { for range in offers.flatMap({ $0.retold(in: piece) }) { add(range, labels.sign("text", String(piece[range]))) } }
+        for offer in offers { for range in offer.retold(in: piece) { add(range, labels.sign("text", String(piece[range]), after: offer.pick)) } }
         for one in Details.found(in: piece) { if isPrivate(one, in: piece) { add(one.range, sign(for: one, in: piece)) } else if one.day != nil { add(one.range, String(piece[one.range])) } }
         for (range, pair) in picked { add(range, pair.sign) }
         for range in sitesName(in: piece) { add(range, String(piece[range])) }
