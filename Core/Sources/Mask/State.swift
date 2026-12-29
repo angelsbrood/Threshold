@@ -227,7 +227,7 @@ struct State: Sendable {
             }
             // "Riverside is open on Sundays", where Riverside is a branch: whether it's that one here, too.
             _ = table.signed(line) { pair, words, at in
-                if pair.isOrdinary, pair.kind == .place, sureness(of: pair, words, at, in: line) == .unsure, !asks.contains(Self.standing(pair.real, line)), !unsure.contains(where: { $0.line == line && $0.name.words.folded == pair.real.folded }) { unsure.append((People.Name(words: String(line[words[at.lowerBound].range.lowerBound..<words[at.upperBound - 1].range.upperBound])), line)) }
+                if pair.isOrdinary, pair.kind == .place, stands(for: pair, words, at, in: line) == nil, !asks.contains(Self.standing(pair.real, line)), !unsure.contains(where: { $0.line == line && $0.name.words.folded == pair.real.folded }) { unsure.append((People.Name(words: String(line[words[at.lowerBound].range.lowerBound..<words[at.upperBound - 1].range.upperBound])), line)) }
                 return false
             }
         }
@@ -483,7 +483,7 @@ struct State: Sendable {
             // "Mobile, AL" has no Al in it.
             if at.count == 1, words[at.lowerBound].isUpper, letters.pair([words[at.lowerBound].folded]) != nil, Self.isCode(words, at.lowerBound, in: hidden) { return false }
             // What nobody is sure of is hidden: a label costs little.
-            return sureness(of: pair, words, at, in: hidden) != .no
+            return stands(for: pair, words, at, in: hidden) != false
         }
         let lettered = letters.signed(signed) { _, words, at in words[at.lowerBound].isUpper && Self.isCode(words, at.lowerBound, in: signed) }
         // Of two letters only one table's go.
@@ -610,34 +610,28 @@ struct State: Sendable {
         }))
     }
 
-    /// Whether an ordinary word stands for the person called by it here.
-    private func sureness(of pair: Pair, _ words: [Word], _ at: Range<Int>, in text: String) -> Table.Sureness {
+    /// Whether an ordinary word stands here for whoever, or for the town, that's called by it. Nil where only a model could say.
+    private func stands(for pair: Pair, _ words: [Word], _ at: Range<Int>, in text: String) -> Bool? {
         let first = words[at.lowerBound], last = words[at.upperBound - 1]
         let before = text[..<first.range.lowerBound].last, after = text[last.range.upperBound...].first
         let isWhole = at.count == words.count(where: \.isLetters)
         // "Miss Ford", "Mrs. Banks", and not "Don't miss it".
-        if pair.kind == .kin { return isWhole || first.isCapitalized && words.indices.contains(at.upperBound) && words[at.upperBound].isCapitalized && table.pair([words[at.upperBound].folded])?.kind == .name ? .yes : .no }
+        if pair.kind == .kin { return isWhole || first.isCapitalized && words.indices.contains(at.upperBound) && words[at.upperBound].isCapitalized && table.pair([words[at.upperBound].folded])?.kind == .name }
+        // A name has a label wherever it has a capital: that costs little.
+        if pair.kind == .name, first.isCapitalized { return true }
         func isName(_ pair: Pair?) -> Bool { pair.map { [.name, .place].contains($0.kind) } == true }
         let isAfter = at.lowerBound > 0 && isName(table.pair([words[at.lowerBound - 1].folded])) && Table.isJoined(words[(at.lowerBound - 1)...at.lowerBound], in: text)
         let isBefore = at.upperBound < words.count && isName(table.longestMatch(words, from: at.upperBound, in: text)?.0) && Table.isJoined(words[(at.upperBound - 1)...at.upperBound], in: text)
-        let isBeside = isAfter || isBefore
         // Joined by a dot, an underscore or an at sign, it's a handle: "will.banks", "@will".
         let isHandle = [before, after].contains { $0.map { "._@/".contains($0) } == true } && text[last.range.upperBound...].first { !".".contains($0) }?.isWhitespace != true
-        guard first.isCapitalized else { return isBeside || isHandle && before != "." ? .yes : .no }
-        // "Will's account", "Thank you, Grace!": only somebody has a thing or is spoken to.
-        let isSomebody = after.map { "'’".contains($0) } == true || before == " " && text[..<first.range.lowerBound].last { $0 != " " } == "," && text[last.range.upperBound...].allSatisfy(\.isPunctuation)
-        // What a model said of a place in this line, if it was asked. A name it isn't asked about: that has a label at the least doubt.
-        let its = Self.standing(pair.real, text), said: Table.Sureness = pair.kind == .name || !asks.contains(its) ? .unsure : isThere.contains(its) ? .yes : .no
-        // "Mobile" may be a town, and "Mobile: 555-0148" what a number is.
-        if pair.kind == .place, !isBeside, isWhole || at.lowerBound == 0 && after == ":" { return said }
-        if isBeside || isHandle || isWhole || isSomebody { return .yes }
-        if Lexicon.names(in: text).people.contains(first.folded) { return .yes }
-        let mark = text[..<first.range.lowerBound].last { !$0.isWhitespace }
-        // "Will, are you coming?", "Will: see you there".
-        if mark == nil || ".!?:".contains(mark!) { return after == "," || after == ":" ? .yes : said }
-        // In a line where every word has a capital, one more says nothing.
-        let others = words.indices.filter { !at.contains($0) && words[$0].isLetters && words[$0].text.count > 3 }
-        return !others.isEmpty && others.allSatisfy { words[$0].isCapitalized } ? said : .yes
+        guard first.isCapitalized else { return isAfter || isBefore || isHandle && before != "." }
+        if isAfter || isBefore || isHandle { return true }
+        // "Mobile" may be a town, and "Mobile: 555-0148" what a number is; "Mobile, AL" is one. In a line where every word has a capital,
+        // or at its start, one more says nothing.
+        let mark = text[..<first.range.lowerBound].last { !$0.isWhitespace }, others = words.indices.filter { !at.contains($0) && words[$0].isLetters && words[$0].text.count > 3 }
+        guard isWhole || (mark == nil || ".!?:".contains(mark!)) && after != "," || !others.isEmpty && others.allSatisfy({ words[$0].isCapitalized }) else { return true }
+        let its = Self.standing(pair.real, text)
+        return asks.contains(its) ? isThere.contains(its) : nil
     }
 
     // MARK: - Towards the site

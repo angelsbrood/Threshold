@@ -39,11 +39,11 @@ enum Order {
         return runs
     }
 
-    /// Rows of plain text that each begin with a label: a list of people. Any other text stays where it is, a
-    /// label over what it's the label of.
+    /// Rows that each begin with a label: a list of people, or a box for each of them. Any other line stays where it is, what's
+    /// written over a value too.
     private static func rows(of real: [Line], as shown: [Line]? = nil) -> [[Range<Int>]] {
         var rows: [[Range<Int>]] = []
-        for index in real.indices where real[index].kind == .text && (shown.map { $0[index].words.words.first?.text != real[index].words.words.first?.text } ?? true) {
+        for index in real.indices where shown.map({ $0[index].words.words.first?.text != real[index].words.words.first?.text }) ?? true {
             if let last = rows.last?.last, last.upperBound == index { rows[rows.count - 1].append(index..<(index + 1)) } else { rows.append([index..<(index + 1)]) }
         }
         return rows

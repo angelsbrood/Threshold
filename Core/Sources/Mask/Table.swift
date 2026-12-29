@@ -21,8 +21,6 @@ struct Pair: Sendable {
 
 /// The key's entries. A text is gone through once, the longest entry first.
 struct Table: Sendable {
-    enum Sureness { case yes, no, unsure }
-
     private(set) var pairs: [Pair] = []
     /// The entries by their first word, the longest first.
     private var byFirst: [String: [(words: [String], pair: Int)]] = [:]
