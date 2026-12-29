@@ -181,9 +181,10 @@ struct Riddles: AsyncParsableCommand {
         print("\(riddles.count) of \(kinds.count), " + Dictionary(grouping: riddles.flatMap(\.guesses), by: \.about).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
         // What only narrows them down: told, and told though the errand was drawn not to need it.
         for (name, some) in [("all", riddles)] + Dictionary(grouping: riddles, by: \.shape.rawValue).sorted(by: { $0.key < $1.key }) {
-            let first = some.map { Dictionary($0.tellings.map { ($0.about, $0) }, uniquingKeysWith: { one, _ in one }).values }
+            // Once each, however often it stands.
+            let first = some.map { Dictionary($0.tellings.map { ($0.about + $0.words.lowercased(), $0) }, uniquingKeysWith: { one, _ in one }).values }
             let all = first.flatMap(\.self), needless = all.count { $0.need == .none }, finer = all.count { $0.need == .finer }
-            print("told \(name): \(all.count) in \(some.count) errands, \(needless) needlessly, \(finer) finer than needed; " + Dictionary(grouping: all, by: { "\($0.about.rawValue) \($0.place == "told" ? "at the start" : "on a page")" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
+            print("told \(name): \(all.count) in \(some.count) errands, \(needless) needlessly, \(finer) finer than needed; " + Dictionary(grouping: all, by: { "\($0.about) \($0.need == .none ? "(needlessly) " : "")\($0.place == "told" ? "at the start" : "on a page")" }).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
         }
     }
 }

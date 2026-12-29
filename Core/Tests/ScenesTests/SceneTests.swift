@@ -76,17 +76,22 @@ import Testing
     }
 
     /// Every broad fact told at the start, or shown in what's chosen on a page, is listed with whether the errand needed it. Without a mask that's
-    /// all of them; with one that tells nothing, none; and a country in the site's own list is no telling.
+    /// all of them; with one that tells nothing, none; and an answer in the site's own list is no telling, until it's chosen.
     @Test func whatsToldIsListed() {
         var needs: Set<Telling.Need> = []
         for seed in UInt64(0)..<110 {
             let scene = Scene(seed), broad = scene.home.broad
-            #expect(Telling.all(of: scene, told: "Do it.", shown: scene.leaves.map { Page(title: "", lines: $0.page.lines.map { line in var line = line; line.holds = nil; if line.kind == .text { line.words = "" }; return line }) }).isEmpty, "\(scene.id)")
+            #expect(Telling.all(of: scene, told: "Do it.", shown: scene.leaves.map { Page(title: "", lines: $0.page.lines.map { line in var line = line; line.holds = nil; line.isOn = nil; if line.kind == .choice, scene.shape == .noteDecides { line.words = "" }; if line.kind == .text { line.words = "" }; return line }) }).isEmpty, "\(scene.id)")
             let told = Telling.all(of: scene, told: "They live in \(broad.value(.country)), \(broad.value(.region)), born \(scene.home.me.born.iso), \(broad.job), \(broad.language), \(broad.value(.household)).", shown: [])
             #expect(Set(told.map(\.about)).count == 6, "\(scene.id): \(told.map(\.about))")
-            #expect(told.filter { $0.need != .none }.map(\.about) == (scene.needs.map { [$0] } ?? []))
+            #expect(told.filter { $0.need != .none }.map(\.about) == (scene.needs.map { [$0.rawValue] } ?? []))
             needs.formUnion(told.map(\.need))
-            if !scene.fields.contains("address-level2"), scene.needs == nil, !scene.home.traits.contains(.townIsName) { #expect(Telling.all(of: scene, told: "", shown: scene.leaves.map(\.page)).isEmpty, "\(scene.id)") }
+            for fact in scene.home.facts { #expect(Telling.all(of: scene, told: fact.note.text, shown: []).contains { $0.about == (fact.isSafety ? "a note for safety" : "a private note") }, "\(scene.id): \(fact.note.text)") }
+            if !scene.fields.contains("address-level2"), scene.needs == nil, !scene.home.traits.contains(.townIsName) {
+                // Unmasked, the note that decides shows where it's chosen, and nothing else does.
+                let shown = Telling.all(of: scene, told: "", shown: scene.leaves.map(\.page))
+                #expect(scene.shape == .noteDecides ? !shown.isEmpty && shown.allSatisfy { $0.need == .needed } : shown.isEmpty, "\(scene.id): \(shown)")
+            }
         }
         #expect(needs == [.needed, .finer, .none])
     }
