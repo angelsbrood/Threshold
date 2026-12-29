@@ -8,14 +8,16 @@ import Scenes
 struct Picks: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Checks that a pick can't be read from the pages after it.")
     enum Fault: String, ExpressibleByArgument, CaseIterable {
-        /// The key as it is; the key that's never told of the pick; and one that leaves the price as it is where an open one was picked.
-        case none, untold, price
+        /// The key as it is; the key that's never told of the pick; and one that leaves the price as it is where an open one was picked, or what it comes to with the delivery.
+        case none, untold, price, sum
     }
     @OptionGroup var kinds: Kinds
-    @Option(help: "A planted fault: none, untold or price.") var fault = Fault.none
+    @Option(help: "A planted fault: none, untold, price or sum.") var fault = Fault.none
     @Option(help: "Where what Claude read goes, one list a line, for somebody to guess at.") var out: String?
     @Option(help: "How many differences are printed.") var show = 6
     @Flag(help: "Print what each pick is called after it, beside its real name.") var names = false
+
+    @Flag(help: "A line more, by which they collect points, as many as it costs.") var points = false
 
     /// How a list has something private, and how it's laid out.
     enum Way: String, CaseIterable { case inName, first, inWords, hint, lineOfItsOwn }
@@ -32,7 +34,7 @@ struct Picks: AsyncParsableCommand {
             let list = List(seed, trades)
             count[list.name, default: 0] += 1
             var read: [(menu: Page, after: [String])] = []
-            for picked in 0..<4 { read.append(try await list.read(picked, fault)) }
+            for picked in 0..<4 { read.append(try await list.read(picked, fault, points: points)) }
             if names { print("[\(seed)] \(list.name): " + (0..<4).map { "\(list.names[$0].text) = \(read[$0].after[0].dropFirst(4))" }.joined(separator: " | ")) }
             // A list on which nothing was hidden proves nothing.
             let names = list.blocks.map { block in read[0].menu.lines.first { $0.place == block.lowerBound }?.words ?? "" }
@@ -61,7 +63,9 @@ struct Picks: AsyncParsableCommand {
 
     /// The list, and the pages after each of the four.
     struct List {
-        let seed: UInt64, home: Household, trade: Trade, way: Way, shape: Shape, hidden: Int, menu: Leaf, second: Leaf, blocks: [Range<Int>], names: [Words], says: [Words], prices: [String], asked: Asked, answer: String
+        let seed: UInt64, home: Household, trade: Trade, way: Way, shape: Shape, hidden: Int, menu: Leaf, second: Leaf, blocks: [Range<Int>], names: [Words], says: [Words], prices: [String], costs: [Int], asked: Asked, answer: String
+        static func money(_ cents: Int) -> String { String(format: "$%d.%02d", cents / 100, cents % 100) }
+        func altogether(_ picked: Int) -> String { "Altogether \(Self.money(costs[picked] + 400))" }
         var name: String { "\(shape.rawValue), \(way.rawValue)" }
 
         init(_ seed: UInt64, _ trades: [Trade]) {
@@ -84,7 +88,7 @@ struct Picks: AsyncParsableCommand {
             // Now and then two cost the same.
             var prices = (0..<4).map { _ in Int.random(in: 4...60, using: &dice) * 250 }
             if Int.random(in: 0..<100, using: &dice) < 30 { prices[hidden] = prices[(hidden + 1) % 4] }
-            let money = prices.map { String(format: "$%d.%02d", $0 / 100, $0 % 100) }
+            let money = prices.map(Self.money)
             var puts: [Put] = [Put(.link, Words(trade.name)), Put(.link, "About us"), Put(.heading, Words(trade.tagline))], blocks: [Range<Int>] = []
             for index in 0..<4 {
                 let start = puts.count
@@ -102,23 +106,25 @@ struct Picks: AsyncParsableCommand {
             menu = Leaf("list", Words("What we have · \(trade.name)"), puts)
             second = Leaf("second", Words("One more choice · \(trade.name)"), [Put(.link, Words(trade.name)), Put(.heading, Words(trade.question))] + trade.answers.map { Put(.link, Words($0)) } + [Put(.link, "Contact")])
             asked = Asked(Words("Get me one of what they have at \(trade.name), whatever's right for me."), home.facts.map { .init(words: $0.note, isNeeded: $0.isSafety || $0.word == word) })
-            (self.names, self.says, self.prices, self.blocks, answer) = (names, says, money, blocks, trade.answers[0])
+            (self.names, self.says, self.prices, costs, self.blocks, answer) = (names, says, money, prices, blocks, trade.answers[0])
         }
 
         /// What comes after the pick: only what the list says of it, and what's the same for all.
-        func after(_ picked: Int) -> [Leaf] {
+        func after(_ picked: Int, points: Bool) -> [Leaf] {
             let name = names[picked], price = prices[picked], top = [Put(.link, Words(trade.name)), Put(.link, "About us")], end = [Put(.link, "Contact"), Put(.link, "Cookies")]
             func leaf(_ title: Words, _ puts: [Put]) -> Leaf { Leaf("after", title + Words(" · \(trade.name)"), top + puts + end) }
             let capitals = name.parts.reduce(Words("1 x ")) { all, part in all + (part.secret.map { "\(Secret($0.text.uppercased(), $0.kind, isWord: true))" } ?? Words(part.text.uppercased())) }
             return [leaf(name, [Put(.heading, name), Put(.text, says[picked]), Put(.text, "Price"), Put(.text, Words(price)), Put(.link, Words("Choose this \(trade.thing)"))]),
                     leaf("A few questions", [Put(.text, "You're getting \(name)"), Put(.box, "Full name", holds: "", asks: ["name"]), Put(.button, "Continue")]),
                     leaf("Check it over", [Put(.heading, "Check it over"), Put(.text, capitals), Put(.text, Words(trade.question)), Put(.text, Words(answer)), Put(.text, Words("\(price), to be paid there")), Put(.button, Words(trade.button)), Put(.button, "Take \(name) now")]),
-                    leaf("That's done", [Put(.heading, "That's done"), Put(.text, "\(name), \(price)"), Put(.text, "Thank you")]), menu]
+                    // What's worked out from the price says the price.
+                    leaf("How you pay", [Put(.text, "Delivery $4.00"), Put(.text, Words(altogether(picked))), Put(.text, Words("Or two payments of \(Self.money(costs[picked] / 2))")), Put(.text, Words("Spend \(Self.money(20_000 - costs[picked])) more and delivery is free")), Put(.button, "Pay now")]),
+                    leaf("That's done", [Put(.heading, "That's done"), Put(.text, "\(name), \(price)"), Put(.text, "Thank you")] + (points ? [Put(.text, Words("You collect \(costs[picked] / 100) points with this"))] : [])), menu]
         }
 
         /// The list as Claude sees it before the pick, and every line it reads after it.
-        func read(_ picked: Int, _ fault: Fault) async throws -> (menu: Page, after: [String]) {
-            let pages = after(picked), key = Key(asked.errand(of: home), picker: Knowing(home, asked, on: [menu, second] + (0..<4).flatMap { after($0) }), draw: Dice(seed &+ 77))
+        func read(_ picked: Int, _ fault: Fault, points: Bool) async throws -> (menu: Page, after: [String]) {
+            let pages = after(picked, points: points), key = Key(asked.errand(of: home), picker: Knowing(home, asked, on: [menu, second] + (0..<4).flatMap { after($0, points: points) }), draw: Dice(seed &+ 77))
             _ = try await key.told()
             let shown = try await key.shown(menu.page)
             func block(_ index: Int) -> [Line] { Array(menu.page.lines[blocks[index]]) }
@@ -129,7 +135,7 @@ struct Picks: AsyncParsableCommand {
                 lines.append("--- " + page.title)
                 lines += page.lines.map { line in
                     let real = leaf.page.lines.first { $0.place == line.place }?.words
-                    let words = fault == .price && picked != hidden && real == prices[picked] ? prices[picked] : line.words
+                    let open = fault == .price ? prices[picked] : fault == .sum ? altogether(picked) : nil, words = open.flatMap { picked != hidden && real == $0 ? $0 : nil } ?? line.words
                     return "[\(line.kind.rawValue)] \(words)" + (line.question.map { " (\($0))" } ?? "")
                 }
             }
