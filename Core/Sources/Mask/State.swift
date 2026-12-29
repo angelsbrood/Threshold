@@ -783,7 +783,7 @@ struct State: Sendable {
     func names(in text: String) -> [(range: Range<String.Index>, name: String, sample: String?)] {
         text.matches(of: /\[([^\[\]\n]{2,60})\]/).compactMap { match in
             let said = String(match.1).components(separatedBy: " as "), name = said[0].trimmingCharacters(in: .whitespaces).lowercased()
-            return labels?.names.contains(name) ?? (kept + parts).contains { $0.name == name } ? (match.range, name, said.count > 1 ? said[1...].joined(separator: " as ") : nil) : nil
+            return labels?.has(name) ?? (kept + parts).contains { $0.name == name } ? (match.range, name, said.count > 1 ? said[1...].joined(separator: " as ") : nil) : nil
         }
     }
 

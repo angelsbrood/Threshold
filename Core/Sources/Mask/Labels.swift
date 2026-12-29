@@ -110,6 +110,7 @@ struct Labels: Sendable {
 
     /// Every label Claude has been shown, and the person's own.
     var names: [String] { byName.keys.sorted() }
+    func has(_ name: String) -> Bool { byName[name] != nil }
 
     private static let kinds: Set<String> = Set(["name", "place", "person", "title", "private", "text", "number", "date", "initial", "initials", "other email", "other handle", "other phone", "other postcode", "other address"] + State.told.map(\.1))
     private static let bracket = Pattern(#"\[([^\[\]\n]{2,60})\]"#)

@@ -24,7 +24,7 @@ extension String {
 
     var words: [Word] {
         var words: [Word] = [], at = startIndex
-        func isSoft(_ character: Character) -> Bool { character.unicodeScalars.allSatisfy(\.properties.isDefaultIgnorableCodePoint) }
+        func isSoft(_ character: Character) -> Bool { character.unicodeScalars.allSatisfy { $0.value > 0x7F && $0.properties.isDefaultIgnorableCodePoint } }
         while at < endIndex {
             let isDigit = self[at].isNumber
             guard self[at].isLetter || isDigit else { at = index(after: at); continue }
