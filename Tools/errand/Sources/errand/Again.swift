@@ -14,7 +14,7 @@ struct Again: AsyncParsableCommand {
     @Flag(help: "With a label for all that's hidden.") var labels = false
     @Option(help: "Where what's shown goes, as JSON.") var out: String
 
-    struct Shown: Codable { var told: String, toldIn: Double, pages: [One], never: [String], real: [String]; struct One: Codable { var seconds: Double, real: Page, shown: Page } }
+    struct Shown: Codable { var told: String, toldIn: Double, pages: [One], never: [String], real: [String], wants: [[String]]; struct One: Codable { var seconds: Double, real: Page, shown: Page } }
 
     @MainActor func run() async throws {
         let file = URL(filePath: out), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: nil, vault: true, log: file.appendingPathExtension("site")), timed = Timed.Log(file.appendingPathExtension("home"))
@@ -26,7 +26,7 @@ struct Again: AsyncParsableCommand {
             func timing<T>(_ its: () async throws -> T) async rethrows -> (T, Double) { let start = ContinuousClock.now, one = try await its(); return (one, start.duration(to: .now) / .seconds(1)) }
             // As an errand does it: the first page is looked at before anything's told.
             let (told, toldIn) = try await timing { if let first = pages.first { _ = try await key.shown(first) }; return try await key.told() }
-            var shown = Shown(told: told, toldIn: toldIn, pages: [], never: stage.never ?? [], real: stage.person.details.map(\.value) + stage.person.kept)
+            var shown = Shown(told: told, toldIn: toldIn, pages: [], never: stage.never ?? [], real: stage.person.details.map(\.value) + stage.person.kept, wants: stage.wants.map { [$0.0, $0.1] })
             for page in pages {
                 let (its, seconds) = try await timing { try await key.shown(page) }
                 shown.pages.append(.init(seconds: seconds, real: page, shown: its))

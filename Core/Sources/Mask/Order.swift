@@ -4,10 +4,9 @@ import Foundation
 /// order would say which word isn't its own, and all of them out of order would say how the real ones begin.
 enum Order {
     /// `shown`, the lines of `real` one for one with their words swapped, in an order that tells nothing.
-    /// `hasLetters`: such a letter has a label, and stays where it is.
-    static func mended(_ shown: [Line], of real: [Line], hasLetters: Bool = false) -> [Line] {
+    static func mended(_ shown: [Line], of real: [Line]) -> [Line] {
         // "H" above the names that begin with it: in the made-up ones' order it can't stand there.
-        let kept = real.indices.filter { hasLetters || !isLetter(real, $0) }
+        let kept = real.indices.filter { !isLetter(real, $0) }
         let real = kept.map { real[$0] }, shown = kept.map { shown[$0] }
         var lines = shown, done = 0
         for blocks in (lists(in: real) + rows(of: real, as: shown)).sorted(by: { $0[0].lowerBound < $1[0].lowerBound }) where blocks[0].lowerBound >= done {

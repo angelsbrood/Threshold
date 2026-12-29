@@ -97,6 +97,24 @@ import Testing
         for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
     }
 
+    /// A letter over a name goes where the name goes, and its number says nothing of where they stood.
+    @Test func aLetterGoesWithItsName() async throws {
+        let key = key("Write to Kasia.", Knowing(names: ["kasia", "bea", "zofia"]))
+        _ = try await key.told()
+        let real = ["B", "Bea", "K", "Kasia", "Z", "Zofia"], its = try await key.shown(Page(title: "People", lines: real.enumerated().map { Line($0 % 2 == 0 ? .text : .link, $1, place: $0) })).lines
+        #expect(its.map(\.words) == ["[initial 1]", "[name 1]", "[initial 2]", "[name 2]", "[initial 3]", "[name 3]"] && its.map(\.place) == [2, 3, 0, 1, 4, 5])
+        for line in its { #expect(try await key.real(line.words, for: nil).folded == real[line.place].folded) }
+    }
+
+    /// "The US" is where somebody lives, "contact us" isn't, and "an" would say how the hidden word begins.
+    @Test func smallWordsAreReadForWhatTheyAre() async throws {
+        let key = key("Book me in about my elbow.", details: ["name": "Hettie Marlowe", "country-name": "United States"], Knowing(facts: ["elbow"]))
+        _ = try await key.told()
+        let real = ["An elbow class", "Ships to the US", "Contact us", "CONTACT US"], its = try await shown(key, real)
+        #expect(its == ["A [private 1] class", "Ships to the [country as form 2]", "Contact us", "CONTACT US"])
+        for (one, was) in zip(its, real) { #expect(try await key.real(one, for: nil) == was) }
+    }
+
     @Test func whoSomebodyIsStaysHome() async throws {
         let key = key("Add my sister to the account.", Knowing(names: ["kasia"], people: ["landlady"]))
         #expect(try await key.told().hasPrefix("Add my [person 1] to the account."))

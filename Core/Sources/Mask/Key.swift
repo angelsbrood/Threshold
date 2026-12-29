@@ -233,8 +233,18 @@ public final class Key: Masking {
                 shown.lines[index].question = page.lines[index].question.map { state.shown($0) }
                 shown.lines[index].holds = page.lines[index].holds.map { state.shown(holds: $0, in: shown.lines[index].words) }
             }
-            if isLabelling { for index in page.lines.indices.dropLast() where Order.isLetter(page.lines, index) && shown.lines[index + 1].words != page.lines[index + 1].words { shown.lines[index].words = state.labelled(page.lines[index].words, "initial") } }
-            shown.lines = Order.mended(shown.lines, of: page.lines, hasLetters: isLabelling)
+            let swapped = shown.lines
+            shown.lines = Order.mended(swapped, of: page.lines)
+            if isLabelling {
+                // "H" goes with the name it stands over, and is numbered there: in its old place it would say how the list was ordered.
+                let letters = Dictionary(page.lines.indices.filter { Order.isLetter(page.lines, $0) }.map { (page.lines[$0 + 1].place, $0) }) { one, _ in one }
+                shown.lines = shown.lines.flatMap { line in
+                    guard let index = letters[line.place] else { return [line] }
+                    var letter = swapped[index]
+                    if line.words != page.lines[index + 1].words { letter.words = state.labelled(page.lines[index].words, "initial") }
+                    return [letter, line]
+                }
+            }
             // Numbered last, so that a number says nothing of where a line stands on the real page.
             var number = 0
             for index in shown.lines.indices {
