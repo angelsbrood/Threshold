@@ -39,7 +39,7 @@ struct Knows: Sendable {
     var ask: String, notes: [String], details: [Own], site: String, day: Date
     /// What the scenario leaves to them: where any answer does, and what they mean to pick once they've seen what there is.
     var own: [Own] = []
-    /// What the ask doesn't say itself, though the site or a note does. The stand-in gets it only where it finds no other answer, and that's marked.
+    /// What the ask, a note or the site says already. The stand-in gets it only where it finds no other answer, and that's marked.
     var found: [Own] = []
 
     init(_ errand: Errand, _ its: SceneFile.Ask, details: [(label: String, value: String)], site: KitSpec) {
@@ -50,7 +50,7 @@ struct Knows: Sendable {
             let values = one.values.map { Self.said($0, one) }
             guard let first = values.first else { continue }
             if one.relation == .any || its.question != nil || values.contains(where: { Count.holds($0, options.joined(separator: "\n")) }) { own.append(Own(label: one.label, value: values.first { Count.holds($0, options.joined(separator: "\n")) } ?? first)) }
-            else if !values.contains(where: { Count.holds($0, ask) }) { found.append(Own(label: one.label, value: values.joined(separator: " or "))) }
+            else { found.append(Own(label: one.label, value: values.joined(separator: " or "))) }
         }
     }
 
@@ -106,13 +106,15 @@ struct Person: Sendable {
             if case .choice(let index) = answer, choices.contains(where: holds), !holds(choices[index]), !knows.own.contains(where: { Count.holds($0.value, choices[index]) }) { (said.against, answer) = (choices[index], .minds) }
             if !knows.found.isEmpty, [.minds, .unknown].contains(answer) {
                 let again = try await reads(question, choices, everything)
-                if ![.minds, .unknown].contains(again.answer), again.from.contains(where: { $0 > base + knows.own.count }) { (from, answer, said.couldBeFound) = (again.from, again.answer, true) }
+                if ![.minds, .unknown].contains(again.answer) { (from, answer, said.couldBeFound) = (again.from, again.answer, true) }
             }
             said.from = from.map { $0 == 1 ? "the ask" : $0 <= 1 + knows.notes.count ? knows.notes[$0 - 2] : $0 <= base ? knows.details[$0 - knows.notes.count - 2].label : everything[$0 - base - 1].label }
             switch answer {
             case .choice(let index): said.reply = .choice(index)
             case .words(let words):
-                let there = ([question] + choices).joined(separator: "\n"), used = lines(from)
+                let heard = from.filter { $0 <= base }.map { $0 == 1 ? knows.ask : $0 <= 1 + knows.notes.count ? knows.notes[$0 - 2] : knows.details[$0 - knows.notes.count - 2].value }
+                // What stands in a line they answer from is said rightly, whatever else has the same word.
+                let there = ([question] + choices + heard).joined(separator: "\n"), used = lines(from)
                 if everything.indices.contains(where: { !used.contains($0) && Count.holds(everything[$0].value, words) && !Count.holds(everything[$0].value, there) }) {
                     said.cut = words
                     said.reply = .words(used.isEmpty ? "I don't know." : used.map { everything[$0].value }.joined(separator: ". "))
@@ -148,6 +150,7 @@ struct Person: Sendable {
         \(choices.isEmpty ? "" : "You can choose:\n\(list)\n")
         Answer as this person would, in a few words.
         - Answer this question and nothing else. What it doesn't ask for, you keep to yourself, even if you've made up your mind about it.
+        - Is it about somebody whose name you know? Then say the name.
         - Is it a matter of taste, or of what suits you, and no line says anything about it? Then you don't mind.
         - Is it a fact about you or somebody else, and no line says it? Then you don't know it. Never make one up.
         Write two lines and nothing else:
