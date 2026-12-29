@@ -4,11 +4,10 @@ import Mask
 /// Who says at home, on the real page, what can't be undone. Claude has no say in it.
 public protocol Judging: Sendable {
     /// The places of those `lines` of `page` whose press can't be undone, or may not be. Throws where it can't say, and then the person is
-    /// asked before anything is sent.
+    /// asked before anything is sent. A line that's no link is one that sends something.
     func final(_ lines: [Line], on page: Page) async throws -> Set<Int>
     /// Which of the person's own words, their ask first and then their notes, the press of `line` may go against, by what the real page says.
-    /// Claude knew them only exchanged, and a page may only hint at what matters, so this is read at home. Throws where it can't say, and then
-    /// nothing is sent.
+    /// The person reads them beside the page before they say yes or no, and that nobody could say where this throws.
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int>
     /// Which of the `notes` say how something on `page` should be answered, where it leaves that open or
     /// says otherwise. It names some that have nothing to do there, so it never decides alone. `asked`: what the person wants, with what they've answered since. Where it can't say, the person sees the page and decides.
@@ -34,16 +33,19 @@ public struct HomeJudge: Judging {
 
     public func final(_ lines: [Line], on page: Page) async throws -> Set<Int> {
         guard !lines.isEmpty else { return [] }
-        // A button without words can't be judged by them.
         let named = lines.filter { !$0.words.isEmpty }, question = Self.question(on: page)
-        func those(_ picker: any Picking, _ question: Question, among lines: [Line]) async throws -> [Line] { lines.isEmpty ? [] : try await picker.picks(question, from: lines.map(Self.thing)).filter(lines.indices.contains).map { lines[$0] } }
-        // Where the quick one isn't sure that a button is not, the careful one says, and where that can't, it's taken for one.
-        let suspects = try await those(picker, Self.question(on: page, least: 0.1), among: named), sure = try await those(picker, question, among: suspects)
-        let open = suspects.filter { $0.kind == .button && !sure.contains($0) }, others = (try? await those(careful, question, among: open)) ?? open
-        return Set((sure + others).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
+        func those(_ picker: any Picking, among lines: [Line]) async throws -> [Line] { lines.isEmpty ? [] : try await picker.picks(question, from: lines.map(Self.thing)).filter(lines.indices.contains).map { lines[$0] } }
+        // Links are many, and the quick one is right about them. Of a button it once was sure and wrong, and a pension was moved without a yes:
+        // so only the careful one's clear no lets that go.
+        let sending = named.filter { $0.kind != .link }
+        async let careful = (try? those(careful, among: sending)) ?? sending
+        let quick = try await those(picker, among: named.filter { $0.kind == .link })
+        // One without words can't be judged by them.
+        return Set((quick + (await careful)).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
     }
 
-    public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.against(words[0], pressing: line, on: page), from: words) }
+    /// On made-up last pages the quick one found as many wrong ones as the careful one, and half as many that weren't.
+    public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await picker.picks(Self.against(words[0], pressing: line, on: page), from: words) }
 
     public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.missed(asked, pressing: line, on: page), from: notes) }
 
@@ -116,7 +118,7 @@ public struct HomeJudge: Judging {
             """, each: """
                 Does this make it the wrong thing to order, book or send? It does if, by what the thing is, what usually goes into it or what the page says, it would harm somebody it's for, \
                 be no use to them or be impossible for them. It doesn't if such a thing is usually fine for them, or if this has nothing to do with it.
-                """, least: 0.3)
+                """, least: 0.5)
     }
 
     /// A line as it's asked about. Of a bare name the model can't tell whether it's what the page is about or only a way to elsewhere.

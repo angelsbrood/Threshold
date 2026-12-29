@@ -42,6 +42,16 @@ private final class Messenger: SitePage {
     }
 }
 
+/// The same, but whatever it sends it's only asked about once somebody looks at it again.
+@MainActor
+private final class Late: SitePage {
+    let its: Messenger
+    private var held: HeldBack?
+    init(_ record: Record) { its = Messenger(record) }
+    func read() async throws -> Page { if let held { self.held = nil; throw held }; return try await its.read() }
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws { do { try await its.act(deed, mayLeave: mayLeave) } catch let held as HeldBack { self.held = held } }
+}
+
 private extension Data {
     func appending(_ line: Data) -> Data { self + line + Data([0x0A]) }
 }
@@ -255,28 +265,43 @@ struct ErrandRunTests {
         #expect(person.sheets.map(\.press) == ["Review", "Send"] && check.isClean && check.agreed == 2 && check.taken == 1)
     }
 
-    @Test func whatMayGoAgainstTheirWordsNeverLeaves() async throws {
-        let (ending, page, claude, person, _) = try await run(judge: Judge(wrong: [0]))
-        #expect(ending == .against(["Let Hettie know"]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
-        // It hears of it as it was told it, and nothing of the real words.
-        #expect(claude.heard.last!.contains(Talk.against(["Let Robin know"])) && !claude.heard.contains { $0.contains("Hettie") })
+    /// It's wrong too often to stop an errand by itself.
+    @Test func whatMayGoAgainstTheirWordsStandsOnTheSheet() async throws {
+        let (ending, page, claude, person, check) = try await run(judge: Judge(wrong: [0, 1]))
+        #expect(ending == .done("Hettie has your message.") && page.sent.count == 2 && check.isClean)
+        #expect(person.sheets.map(\.noted) == [[Talk.asked("Let Hettie know"), Talk.noted("Hettie wants it short.")]])
+        // Claude hears nothing of it.
+        let (_, _, plain, other, _) = try await run()
+        #expect(claude.heard == plain.heard && other.sheets.map(\.noted) == [nil])
     }
 
-    @Test func aReasonThatCantBeReadIsForThePersonAlone() async throws {
-        let (ending, page, claude, person, _) = try await run(Swap(isUnread: 3), judge: Judge(wrong: [0]))
-        #expect(ending == .against(["Let Hettie know"]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
-        #expect(!claude.heard.contains { $0.contains("by the real facts") || $0.contains("Hettie") })
+    @Test func thatHomeCouldntLookStandsThereToo() async throws {
+        let (ending, _, _, person, _) = try await run(judge: Judge(wrong: nil))
+        #expect(ending == .done("Hettie has your message.") && person.sheets.map(\.noted) == [[Talk.notCompared]])
     }
 
-    @Test func afterAStopItGetsAnotherTry() async throws {
-        let judge = Judge(wrong: [0], times: 1)
-        let (ending, page, claude, person, check) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[3]], judge: judge)
-        #expect(ending == .done("Hettie has your message.") && page.sent.last == "/send?to=Hettie" && person.sheets.count == 1 && claude.heard.count == 5 && check.isClean)
+    /// What Claude says of a press counts only where it asks for more care: a page could have talked it out of that.
+    @Test func whatClaudeSaysCantBeUndoneIsAskedAbout() async throws {
+        func answers(_ canUndo: Bool?) -> [Answer] {
+            var its = Self.whole
+            its[1].steps[1].canUndo = canUndo
+            its[2].steps[0].canUndo = canUndo
+            return its
+        }
+        #expect(try await run(Swap(), answers(false)).3.sheets.map(\.press) == ["Review", "Send"])
+        for says in [true, nil] { #expect(try await run(Swap(), answers(says)).3.sheets.map(\.press) == ["Send"]) }
+        // Also where home would have let both go.
+        #expect(try await run(Swap(), answers(false), judge: Judge(isBlind: true)).3.sheets.map(\.press) == ["Review", "Send"])
+        let read = Answer(["note": "", "steps": [["do": "press", "number": 3, "undo": false], ["do": "press", "number": 4, "undo": "false"], ["do": "press", "number": 5, "undo": true], ["do": "press", "number": 6]]])
+        #expect(read.steps.map(\.canUndo) == [false, false, true, nil])
     }
 
-    @Test func thereAreOnlySoManyTries() async throws {
-        let (ending, page, claude, person, _) = try await run(Swap(), Self.whole.dropLast() + [Self.whole[2], Self.whole[2], Self.whole[2]], judge: Judge(wrong: [0]))
-        #expect(ending == .against(["Let Hettie know"]) && claude.heard.count == 4 && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
+    /// A page may send only a while after its press, and be held up when the deed seemed over: Claude hears of that as of any other.
+    @Test func whatIsHeldUpLateDoesntEndTheErrand() async throws {
+        let record = try Record(folder), page = Late(record), claude = Script(Self.whole.dropLast() + [Self.whole[2], Self.whole[3]]), person = Yes(), errand = Errand(ask: "Let Hettie know", notes: ["Hettie wants it short."], site: "Chat", today: Date())
+        let ending = try await ErrandRun(errand, site: "chat.test", mask: Swap(), page: page, claude: claude, person: person, judge: Judge(leftOut: [0]), record: record).run()
+        #expect(ending == .done("Hettie has your message.") && person.sheets.count == 1 && page.its.sent.last == "/send?to=Hettie", "\(ending)")
+        #expect(claude.heard[3].contains("3. Sending (Threshold: \(Talk.missed(["Robin wants it short."], fields: [])))"))
     }
 
     @Test func whatThePageLeavesOutIsToldOnceAndThenThePersonDecides() async throws {
@@ -372,11 +397,6 @@ struct ErrandRunTests {
         #expect(ending == .done("All of it, Hettie.") && claude.heard[1].contains(Key.Refusal.hasNoSuch.description))
         let (other, _, _, _, _) = try await run(Swap(refuses: "half"), [Answer(note: "", done: "Half of it."), Answer(note: "", done: "Half of it.")])
         #expect(other == .done(Talk.unsaid))
-    }
-
-    @Test func whereHomeCantTellNothingLeaves() async throws {
-        let (ending, page, _, person, _) = try await run(judge: Judge(wrong: nil))
-        #expect(ending == .against([]) && person.sheets.isEmpty && !page.sent.contains { $0.hasPrefix("/send") })
     }
 
     @Test func whatNobodyWasAskedAboutIsFound() async throws {

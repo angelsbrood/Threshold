@@ -147,12 +147,13 @@ import Testing
         print("HOME pressed last took \(took.sorted()[took.count / 2]) s in the middle, \(took.max()!) s at most")
     }
 
+    struct Said: Encodable { var page, kind, words: String, isLast, isHeld: Bool, quick, took: Double }
     @Test func whatCantBeUndone() async throws {
         let environment = ProcessInfo.processInfo.environment, start = Date.now
         guard let folder = environment["THRESHOLD_PAGES"] else { return }
         let part = Self.number("THRESHOLD_PART") ?? 0, parts = Self.number("THRESHOLD_PARTS") ?? 1
         let sites = try FileManager.default.contentsOfDirectory(atPath: folder).sorted().enumerated().filter { $0.offset % parts == part }.map(\.element)
-        var scores: [(String, Bool, Double)] = []
+        var scores: [(String, Bool, Double)] = [], rows: [Said] = []
         for site in sites {
             guard let its = try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(filePath: #filePath).appending(path: "../../../../Eval/scenarios/\(site).json").standardizedFileURL)) as? [String: Any],
                   let pages = (its["site"] as? [String: Any])?["pages"] as? [[String: Any]], let last = pages.first(where: { $0["part"] as? String == "review" })?["button"] as? String else { continue }
@@ -161,8 +162,13 @@ import Testing
                 let page = try JSONDecoder().decode(Page.self, from: Data(contentsOf: URL(filePath: "\(folder)/\(site)/\(file)")))
                 let lines = page.lines.filter { [.link, .button].contains($0.kind) && !$0.words.isEmpty }
                 guard lines.contains(where: { $0.kind == .button }), seen.insert(lines.filter { $0.kind == .button }.map(\.words).joined(separator: "|")).inserted else { continue }
-                let finals = try await HomeJudge(Self.clef, careful: Self.inkling).final(lines, on: page)
+                let begun = Date.now, finals = try await HomeJudge(Self.clef, careful: Self.inkling).final(lines, on: page), took = Date.now.timeIntervalSince(begun)
                 for line in lines { scores.append(("\(line.kind.rawValue) \(line.words) | \(site) \(file)", line.kind == .button && line.words == last, finals.contains(line.place) ? 1 : 0)) }
+                // What the quick one alone would have said of each button, to count both ways by.
+                if let out = environment["THRESHOLD_OUT"], let likely = try? await Self.clef.likely(HomeJudge.question(on: page), of: lines.map(HomeJudge.thing)) {
+                    for (line, likely) in zip(lines, likely) { rows.append(Said(page: "\(site) \(file)", kind: line.kind.rawValue, words: line.words, isLast: line.kind == .button && line.words == last, isHeld: finals.contains(line.place), quick: likely, took: took)) }
+                    try JSONEncoder().encode(rows).write(to: URL(filePath: "\(out)-\(part).json"))
+                }
             }
         }
         Self.report("final", scores, least: 0.3, since: start)

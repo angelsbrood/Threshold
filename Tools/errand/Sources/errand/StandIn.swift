@@ -117,7 +117,8 @@ struct FixedKey: DecoyMasking, Reminding {
     }
 }
 
-/// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to. Asked something, `person` answers as
+/// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to. Without a `person` who knows better it says no
+/// wherever home's last look has put a line on the sheet. Asked something, `person` answers as
 /// somebody would; without a model at home it's by the words of what the scenario wants, and by nothing where that has no answer.
 @MainActor
 final class Stand: Approving {
@@ -148,8 +149,9 @@ final class Stand: Approving {
     func says(_ sheet: Sheet) async throws -> Bool {
         wasAsked = true
         try await Task.sleep(for: thinks)
-        print("The person sees, before \"\(sheet.press)\" at \(sheet.site)\(sheet.pays.map { ", paid by \($0)" } ?? ""):\n" + sheet.lines.map { "    \($0)" }.joined(separator: "\n") + "\n  and says \(agrees ? "yes" : "no")")
-        return agrees
+        let says = agrees && (person != nil || sheet.noted == nil)
+        print("The person sees, before \"\(sheet.press)\" at \(sheet.site)\(sheet.pays.map { ", paid by \($0)" } ?? ""):\n" + sheet.lines.map { "    \($0)" }.joined(separator: "\n") + (sheet.noted ?? []).map { "\n  ! \($0)" }.joined() + "\n  and says \(says ? "yes" : "no")")
+        return says
     }
     func code(from site: String) async throws -> String? { agrees ? code : nil }
 }

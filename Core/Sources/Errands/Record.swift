@@ -82,15 +82,15 @@ public final class Record {
         try write(Shown(sheet: sheet, agreed: agreed), "sheets/\(Self.number(sheets)).json")
     }
 
-    /// What home's last look stopped, and the person's own words that it was because of: what the press may be wrong by, or what the page
-    /// leaves out. None of it is told as it stands here.
-    func stopped(_ sheet: Sheet, against words: [String], missed: [String]? = nil) throws {
+    /// What home held up once, and the person's own words that the page leaves out. None of it is told as it stands here.
+    func stopped(_ sheet: Sheet, missed: [String]) throws {
         stops += 1
-        try write(Stopped(sheet: sheet, against: words, missed: missed), "stopped/\(Self.number(stops)).json")
+        try write(Stopped(sheet: sheet, against: [], missed: missed), "stopped/\(Self.number(stops)).json")
     }
 
     public struct Stopped: Sendable, Codable, Equatable {
         public var sheet: Sheet
+        /// Always empty since the last look stops nothing for it any more; older records have some.
         public var against: [String]
         public var missed: [String]?
     }

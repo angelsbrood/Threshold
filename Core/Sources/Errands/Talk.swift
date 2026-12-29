@@ -14,7 +14,7 @@ enum Talk {
         Everything you can act on has a number. Always answer with the tool "act". Give several steps at once wherever you're sure of them, such as every box of a form and the button after it. Threshold does them in order. If the page changes before the last one it stops there, and shows you the page as it is then.
 
         The steps are:
-        - press: a link or a button, by its number. Where a press can't be undone, because it sends, books, orders, pays or cancels something, Threshold asks the person first. So press it like any other once the page says what the errand wants.
+        - press: a link or a button, by its number. Say with it in "undo" whether it can be taken back afterwards. Where a press can't be undone, because it sends, books, orders, pays or cancels something, Threshold asks the person first. So press it like any other once the page says what the errand wants.
         - write: words into a box, in place of what it holds.
         - choose: an answer or a tick box.
         - back: the page before this one. What's on it has numbers of its own, so it's the last step you give.
@@ -50,6 +50,7 @@ enum Talk {
                     "do": ["type": "string", "enum": ["press", "write", "choose", "pick", "back", "look"]],
                     "number": ["type": "integer", "description": "The number of what it's done to. Not for back or pick."],
                     "words": ["type": "string", "description": "For write: what the box shall hold."],
+                    "undo": ["type": "boolean", "description": "For press: whether it can be taken back afterwards. False where it sends, books, orders, pays, cancels or changes something for good, or where you aren't sure."],
                     "order": ["type": "array", "description": "For pick: every thing that does what the errand says, the one you'd take first at the top.", "items": [
                         "type": "object",
                         "properties": [
@@ -127,11 +128,6 @@ enum Talk {
     static let unsaid = "The errand is over, but how it went can't be said in words that are safe to show."
     static let leftOver = "the page changed, so the rest wasn't done"
 
-    /// `words` are the person's own, as the mask shows them: Claude learns which they are, and nothing of the real ones.
-    static func against(_ words: [String]) -> String {
-        "nothing was sent, since by the real facts that may be wrong for somebody, because of what the person said: \(quoted(words)). Find something else that fits, or end the errand and say that nothing does"
-    }
-
     /// Said once of each note the page leaves out: `words` are those the key tells, as Claude may hear them. Of the others it hears only what on
     /// the page to look at again, `fields`, in the page's words as it was shown them.
     static func missed(_ words: [String], fields: [String]) -> String {
@@ -168,6 +164,10 @@ enum Talk {
     static func whichSuits(_ notes: [String], to question: String?) -> String { said(question) + "Which of these is right for you?" + (notes.isEmpty ? "" : " It hangs on what you noted: \(quoted(notes))") }
     static func noneSuits(_ notes: [String], to question: String?) -> String { said(question) + "By what you noted, none of these is right for you: \(quoted(notes)). Take one all the same?" }
     private static func said(_ question: String?) -> String { question.map { "The site says \"\($0)\" there. " } ?? "" }
+    /// Beside the page on the sheet, where home finds that it may go against their own words, or can't say. It may be wrong, so it only asks them to look.
+    static func asked(_ words: String) -> String { "You asked: \(quoted([words])) Look whether this is right." }
+    static func noted(_ words: String) -> String { "You noted: \(quoted([words])) Look whether this goes with it." }
+    static let notCompared = "This couldn't be compared at home with what you asked for and noted."
     /// Beside what was picked, on the sheet.
     static func pickedFor(_ passed: [(thing: String, notes: [String])]) -> String {
         "Picked for you" + passed.map { ", not \($0.thing), because you noted \(quoted($0.notes))" }.joined() + ":"
@@ -192,12 +192,15 @@ public struct Answer: Sendable, Codable, Equatable {
         public var words: String?
         /// For a pick: the things in the order Claude would take them.
         public var order: [Thing]?
+        /// For a press: whether Claude says that it can be taken back. Its no has the person asked, and its yes has no say in it, since a page could have talked it into that.
+        public var canUndo: Bool?
 
-        public init(_ kind: Kind, _ number: Int? = nil, words: String? = nil, order: [Thing]? = nil) {
+        public init(_ kind: Kind, _ number: Int? = nil, words: String? = nil, order: [Thing]? = nil, canUndo: Bool? = nil) {
             self.kind = kind
             self.number = number
             self.words = words
             self.order = order
+            self.canUndo = canUndo
         }
     }
 
@@ -240,7 +243,7 @@ public struct Answer: Sendable, Codable, Equatable {
         steps = []
         for step in arguments["steps"]?.arrayValue ?? [] {
             guard let step = step.objectValue, let kind = step["do"]?.stringValue.flatMap(Step.Kind.init) else { break }
-            steps.append(Step(kind, Self.number(step["number"]), words: step["words"]?.stringValue, order: Self.list(step["order"]).map { $0.compactMap(Thing.init) }))
+            steps.append(Step(kind, Self.number(step["number"]), words: step["words"]?.stringValue, order: Self.list(step["order"]).map { $0.compactMap(Thing.init) }, canUndo: step["undo"].flatMap { $0.boolValue ?? $0.stringValue.map { $0 != "false" } }))
         }
     }
 }

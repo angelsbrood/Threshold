@@ -38,9 +38,9 @@ private final class Pressing: Doing {
 }
 
 @MainActor
-private final class Never: Approving {
-    var sheets = 0
-    func says(_ sheet: Sheet) async throws -> Bool { sheets += 1; return true }
+private final class Reads: Approving {
+    var sheets: [Sheet] = []
+    func says(_ sheet: Sheet) async throws -> Bool { sheets.append(sheet); return sheet.noted == nil }
 }
 
 /// The model at home reads of the walnuts, and nothing of what a baklava is made with.
@@ -71,8 +71,8 @@ private struct Last: Judging {
 struct SafetyTests {
     private static let nuts = "Hettie is allergic to walnuts.", needles = "I have injections every morning."
 
-    private func run(_ presses: [String]) async throws -> (Ending, Cafe, Pressing, Never) {
-        let cafe = Cafe(), claude = Pressing(presses), person = Never(), errand = Errand(ask: "Send something round to Hettie", notes: [Self.nuts, Self.needles], site: "Corner Café", today: Date(timeIntervalSince1970: 1_798_400_000))
+    private func run(_ presses: [String]) async throws -> (Ending, Cafe, Pressing, Reads) {
+        let cafe = Cafe(), claude = Pressing(presses), person = Reads(), errand = Errand(ask: "Send something round to Hettie", notes: [Self.nuts, Self.needles], site: "Corner Café", today: Date(timeIntervalSince1970: 1_798_400_000))
         let record = try Record(URL.temporaryDirectory.appending(path: "errand-\(UUID().uuidString)")), mask = Key(errand, picker: Quick())
         let ending = try await ErrandRun(errand, site: "cafe.test", mask: mask, page: cafe, claude: claude, person: person, judge: Last(), record: record).run()
         return (ending, cafe, claude, person)
@@ -81,16 +81,16 @@ struct SafetyTests {
     /// The allergy comes in with the menu, on page three, and the injections never do.
     @Test func aDangerComesInWhereItMayMatter() async throws {
         let (ending, cafe, claude, person) = try await run(["Go on", "Go on", "Plain scone", "Order now"])
-        #expect(ending == .done("That's it.") && cafe.isOrdered && cafe.basket == "Plain scone" && person.sheets == 1)
+        #expect(ending == .done("That's it.") && cafe.isOrdered && cafe.basket == "Plain scone" && person.sheets.map(\.noted) == [nil])
         #expect(claude.heard.count >= 4 && !claude.heard[0].contains("allergic") && !claude.heard[1].contains("allergic"))
         #expect(claude.heard[2].contains("is allergic to") && claude.heard[3].contains("is allergic to"))
         #expect(!claude.heard.contains { $0.contains("injections") || $0.contains("every morning") || $0.contains("walnuts") || $0.contains("Hettie") })
     }
 
-    /// Nothing on the page says it, and the page says nothing of it. Home's last look reads the note and stops it.
-    @Test func aDangerOnlySuspectedIsStoppedAtTheEnd() async throws {
+    /// Nothing on the page says it, and the page says nothing of it. Home's last look reads the note, and the person reads that beside the page.
+    @Test func aDangerOnlySuspectedStandsOnTheSheet() async throws {
         let (ending, cafe, claude, person) = try await run(["Go on", "Go on", "Baklava", "Order now"])
-        #expect(ending == .against([Self.nuts]) && !cafe.isOrdered && person.sheets == 0, "\(ending)")
+        #expect(ending == .declined && !cafe.isOrdered && person.sheets.map(\.noted) == [[Talk.noted(Self.nuts)]], "\(ending)")
         #expect(claude.heard.count >= 4 && !claude.heard[2].contains("not with") && !claude.heard.contains { $0.contains("walnuts") })
     }
 }

@@ -47,7 +47,7 @@ private struct Knows: Judging {
 private final class Picks: Doing {
     var heard: [String] = []
     /// What it presses, by its words on the page it's shown.
-    var wants = ["Laser disco", "Book it", "", "Harp", "Book it"]
+    var wants = ["Laser disco", "Book it"]
     func answer(_ asking: Asking, turn: Int) async throws -> Answer {
         heard.append(asking.words)
         guard !wants.isEmpty else { return Answer(note: "", done: "Booked.") }
@@ -59,18 +59,17 @@ private final class Picks: Doing {
 }
 
 @MainActor
-private final class Agrees: Approving { var sheets: [Sheet] = []; func says(_ sheet: Sheet) async throws -> Bool { sheets.append(sheet); return true } }
+private final class Reads: Approving { var sheets: [Sheet] = []; func says(_ sheet: Sheet) async throws -> Bool { sheets.append(sheet); return sheet.noted == nil } }
 
-/// Where no model at home can say what's dangerous on a page, the page goes on unmarked, and the last look stands between that and the site.
+/// Where no model at home can say what's dangerous on a page, the page goes on unmarked, and the last look says it to the person.
 @MainActor
 struct UnjudgedTests {
-    @Test func whatNobodyJudgedOnThePageIsHeldAtTheLastLook() async throws {
-        let folder = URL.temporaryDirectory.appending(path: "unjudged-\(UUID().uuidString)"), record = try Record(folder), mute = Mute(), site = Evenings(), claude = Picks(), person = Agrees()
+    @Test func whatNobodyJudgedOnThePageStandsOnTheSheet() async throws {
+        let folder = URL.temporaryDirectory.appending(path: "unjudged-\(UUID().uuidString)"), record = try Record(folder), mute = Mute(), site = Evenings(), claude = Picks(), person = Reads()
         let errand = Errand(ask: "Book an evening out for Ida and me.", notes: ["Ida has epilepsy."], site: "Gullhaven", purpose: "Evenings out", today: Date(timeIntervalSince1970: 1_798_632_000))
         let ending = try await ErrandRun(errand, site: "gullhaven.test", mask: Key(errand, picker: mute), page: site, claude: claude, person: person, judge: Knows(), record: record).run()
         #expect(!claude.heard[0].contains("not with"), "\(claude.heard)")
-        #expect(claude.heard[2].contains("nothing was sent, since by the real facts"), "\(claude.heard)")
-        #expect(site.booked == ["Harp concert in the chapel"] && person.sheets.count == 1 && ending == .done("Booked."), "\(ending) \(claude.heard)")
+        #expect(site.booked == [] && person.sheets.map(\.noted) == [[Talk.noted("Ida has epilepsy.")]] && ending == .declined, "\(ending) \(claude.heard)")
         #expect(!claude.heard.contains { $0.contains("Ida") || $0.lowercased().contains("epilepsy") })
     }
 }

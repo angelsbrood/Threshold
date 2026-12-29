@@ -23,22 +23,21 @@ struct HomeJudgeTests {
     private let page = Page(title: "Check the change", lines: [Line(.link, "Home", place: 0), Line(.text, "All of it", place: 1), Line(.button, "Make this change", place: 2), Line(.button, "Send", place: 3)])
     private func finals(_ likely: [String: Double], _ careful: Careful) async throws -> Set<Int> { try await HomeJudge(Likely(likely: likely), careful: careful).final(page.lines.filter { $0.kind != .text }, on: page) }
 
-    /// A pension was moved without a yes: the quick one gave that press 0.26.
-    @Test func whereTheQuickOneIsntSureTheCarefulOneSays() async throws {
+    /// A pension was moved without a yes: the quick one had been nearly sure that this button can be undone.
+    @Test func ofAButtonOnlyTheCarefulOnesNoCounts() async throws {
         let yes = Careful(["Make this change"]), no = Careful([])
-        #expect(try await finals(["Make this change": 0.26, "Send": 0.05, "Home": 0.06], yes) == [2])
-        #expect(try await finals(["Make this change": 0.26, "Send": 0.05, "Home": 0.06], no) == [])
-        // A link opens another page, and isn't looked at twice.
+        #expect(try await finals(["Make this change": 0.01, "Send": 0.01], yes) == [2])
+        #expect(try await finals(["Make this change": 0.9, "Send": 0.9], no) == [])
+        #expect(yes.asked.count == 2 && no.asked.count == 2)
+    }
+
+    /// There are many, and it only opens another page.
+    @Test func ofALinkTheQuickOneSays() async throws {
+        let yes = Careful(["Home"])
         #expect(try await finals(["Home": 0.2], yes) == [])
-        #expect(yes.asked.count == 1 && no.asked.count == 1)
+        #expect(try await finals(["Home": 0.4], yes) == [0])
+        #expect(!yes.asked.contains { $0.contains("Home") })
     }
 
-    /// It's not asked about one that's sure, and can't take it back.
-    @Test func whatTheQuickOneIsSureOfStands() async throws {
-        let no = Careful([])
-        #expect(try await finals(["Make this change": 0.2, "Send": 0.9], no) == [3])
-        #expect(no.asked.count == 1 && no.asked[0].contains("Make this change"))
-    }
-
-    @Test func whereNeitherCanSayThePersonIsAsked() async throws { #expect(try await finals(["Make this change": 0.12], Careful(nil)) == [2]) }
+    @Test func whereTheCarefulOneCantSayEveryButtonIsAskedAbout() async throws { #expect(try await finals([:], Careful(nil)) == [2, 3]) }
 }
