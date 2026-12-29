@@ -104,10 +104,13 @@ enum Lexicon {
     /// Whether this Mac spells a word and knows no meaning of it: "li", "bo" and "dev".
     static func isMeaningless(_ word: String) -> Bool { isOrdinary(word) && !isDay(word) && !titles.contains(word) && NLEmbedding.wordEmbedding(for: .english)?.contains(word) == false }
 
-    static func isVerb(_ word: Word, in text: String) -> Bool {
+    static func isVerb(_ word: Word, in text: String) -> Bool { kind(of: word, in: text) == .verb }
+    /// "You", "this", "and": what stands for or between others, and is nobody's name.
+    static func isBetween(_ word: Word, in text: String) -> Bool { [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection].contains(kind(of: word, in: text)) }
+    private static func kind(of word: Word, in text: String) -> NLTag? {
         let tagger = NLTagger(tagSchemes: [.lexicalClass])
         tagger.string = text
-        return tagger.tag(at: word.range.lowerBound, unit: .word, scheme: .lexicalClass).0 == .verb
+        return tagger.tag(at: word.range.lowerBound, unit: .word, scheme: .lexicalClass).0
     }
 
     /// The words of `text` that the tagger takes for a person's name, and those for a place's or a firm's,

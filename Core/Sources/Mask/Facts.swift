@@ -11,6 +11,8 @@ enum Kin {
         ["sister", "aunt", "niece"], ["brother", "uncle", "nephew"], ["cousin", "sibling", "godparent"], ["son", "grandson", "stepson"], ["daughter", "granddaughter", "stepdaughter"],
         ["wife", "girlfriend", "fiancée"], ["husband", "boyfriend", "fiancé"], ["ex-wife", "ex-girlfriend"], ["ex-husband", "ex-boyfriend"],
     ]
+    /// What stands for whoever else somebody is to them.
+    static let others = ["neighbour", "friend", "colleague", "lodger", "tutor", "partner", "carer", "classmate"]
 }
 
 /// Other facts, and what's exchanged for each.
@@ -50,6 +52,15 @@ enum Facts {
         if ["i", "i'd", "we", "we'd"].contains(first.folded), let next = own.dropFirst().first, ["need", "want", "like", "love"].contains(next.folded) { return true }
         if ["can", "could", "would", "will", "when", "where", "what", "which", "who", "how", "is", "are", "do", "does", "did", "should"].contains(first.folded) { return true }
         return isVerb(first, in: part)
+    }
+
+    /// Which of an ask's `parts` are. One that goes on with "and" does so with what's before it: "I've got diabetes and inject before
+    /// meals" asks for nothing.
+    static func requests(among parts: [String]) -> [Bool] {
+        parts.enumerated().reduce(into: []) { all, one in
+            let goesOn = ["and", "or", "but"].contains(one.element.words.first?.folded) && one.offset > 0 && parts[one.offset - 1].last { !$0.isWhitespace }.map { !".;:!?".contains($0) } == true
+            all.append(isRequest(one.element) && (!goesOn || all[one.offset - 1]))
+        }
     }
 
     /// Whether `word` begins a part of an ask as what to do, though it's a name too: "Bill Marlowe Books £600".
@@ -108,6 +119,13 @@ enum Facts {
         }
     }
 
+    /// Whether a word says how something is, before an allergy.
+    private static func isAdjective(_ word: String) -> Bool {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass]), text = "It's a \(word) allergy"
+        tagger.string = text
+        return tagger.tag(at: text.index(text.startIndex, offsetBy: 7), unit: .word, scheme: .lexicalClass).0 == .adjective
+    }
+
     /// `facts`, of the `words` that could be, as a note about somebody's safety has them: in "allergic to walnuts" what
     /// a thing does to them stays, or nobody would know any longer that it's a danger, and the thing is the fact.
     /// What they can't do or need to do stays too: "can't stand for long".
@@ -118,7 +136,8 @@ enum Facts {
             for at in own.indices.dropFirst() where effects.contains(own[at]) {
                 guard let thing = words.first(where: { $0.folded == own[at - 1] }) else { continue }
                 facts.removeAll { $0.folded == own[at] }
-                if !facts.contains(thing) { facts.append(thing) }
+                // "A walnut allergy", and not "a bad allergy".
+                if !facts.contains(thing), !isAdjective(own[at - 1]) { facts.append(thing) }
             }
             for at in own.indices where at + 1 < own.count && own[at + 1] == "to" && facts.contains(where: { $0.folded == own[at] }) {
                 guard let thing = own[(at + 2)...].prefix(3).compactMap({ next in words.first { $0.folded == next } }).last else { continue }

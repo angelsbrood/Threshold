@@ -10,7 +10,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -31,7 +31,7 @@ public struct Question: Sendable {
     }
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
-                                 each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
+                                 each: "Is this word here the name of a person, a pet, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
 
     /// The same of a word that what to do could begin with.
     static let isSomebody = Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry.", each: "Is this word there the first name of somebody who is, has or does what's said next? It isn't if it's what the assistant is to do.", least: 0.5)
@@ -51,12 +51,13 @@ public struct Question: Sendable {
     static let guards = Question(kind: .guards, context: "Somebody has written notes about their own life for an assistant that orders, books and arranges things for them.",
                                  each: "Could somebody be hurt or fall ill if the assistant did something without knowing this note, because it's about an allergy, an illness, a medicine, a disability or a danger?", least: 0.4)
 
-    /// Whether a note about somebody's safety may matter for `what`, an ask or a page. It's asked low, as nothing else is: only a clear
-    /// no keeps a danger home.
+    /// Whether a note about somebody's safety may matter for `what`, an ask or a page. The quick model is asked low, as nothing else is:
+    /// only its clear no keeps a danger home by itself.
     static func matters(for what: String, on site: String) -> Question {
         Question(kind: .matters, context: "Somebody gets something done on a website (\(site)):\n\(what)", each: """
             Could this note matter for somebody's safety there, because of what's chosen, eaten, worn, used or done, or because whoever deals with them there would have to know it?
-            """, least: 0.05)
+            """, least: 0.5)
+            .sifted(at: 0.1, context: "Somebody gets something done on a website (\(site)):\n\(what)", each: "Could what's done there hurt the person or animal this note is about, unless somebody thinks of the note?")
     }
 
     /// Which parts of a note about somebody's safety carry the danger, asked as low.
@@ -70,6 +71,23 @@ public struct Question: Sendable {
             Does the stranger have to be told this part, because without it they'd choose, enter, ask for or pass on something else on that website? \
             They don't if it only says why, or if the person wouldn't want it known there.
             """, least: 0.5)
+    }
+
+    /// Whether a part of the ask that the errand can do without says anything of somebody: "and I'll pick" doesn't, and covered it would
+    /// only be missed. Asked low, since what isn't covered is told.
+    static func isTelling(in ask: String) -> Question {
+        Question(kind: .isTelling, context: "Somebody asked for this:\n\(ask)", each: """
+            Would somebody rather not have a stranger know this about them or their family, as with an illness, a belief, a trouble, a loss, money or love? \
+            It isn't so if it's an ordinary thing anybody might say, or only what's to be done, how, or who decides.
+            """, least: 0.2)
+    }
+
+    /// Whose words a quoted text in the ask is: "If they ask "How long is your boat?"" is the site's, and Claude knows the box by it.
+    static func isTheSites(in ask: String) -> Question {
+        Question(kind: .isTheSites, context: "Somebody asked for this to be done on a website:\n\(ask)", each: """
+            Is this quoted text what the website itself asks, says or calls something there, and not words that somebody wants written, sent or said to somebody? \
+            Where the person says that "they" or "it" will ask, that's the website.
+            """, least: 0.15)
     }
 
     /// Whether something would harm the one a note is about, whether it says so or only implies it.
@@ -95,6 +113,11 @@ public struct Question: Sendable {
                  each: "Does this say what to answer to one of these questions? It doesn't if it only says why, if the person would rather keep it to themselves, or if a stranger could do them harm with it, since whoever runs the website will read it.", least: 0.5)
             .sifted(at: 0.2, each: "Does this note say what to answer to one of these questions?")
     }
+
+    /// Whether a word says who somebody is to somebody else, of those no set of kin has: "my landlady".
+    static let isRelation = Question(kind: .isRelation, context: "These lines stand on a page of a website that somebody uses.", each: """
+        Does this word say there who a person is to them, as a relative, a friend, somebody they live or work with, or somebody who looks after them does, and not what they own, order or do?
+        """, least: 0.4)
 
     /// Whether a word says where somebody is from.
     static func isOrigin(in text: String) -> Question {

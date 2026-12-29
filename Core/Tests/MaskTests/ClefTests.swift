@@ -83,6 +83,17 @@ import Testing
         Self.report("notes", scores, least: Question.bears(on: "").least)
     }
 
+    /// Who somebody is to somebody, and what's only theirs.
+    @Test func whoSomebodyIsToThem() async throws {
+        let lines: [(word: String, line: String, isSo: Bool)] = [
+            ("flatmate", "Kasia (my flatmate)", true), ("landlady", "Shared with my landlady", true), ("boss", "Dana (my boss)", true), ("doctor", "Send a copy to my doctor", true), ("coach", "Otis (coach)", true), ("supervisor", "Priya, my supervisor, can sign", true),
+            ("godson", "A present for my godson", true), ("childminder", "Emergency contact: Signe (childminder)", true), ("solicitor", "Arlo (my solicitor)", true), ("fiancé", "Tom (my fiancé)", true), ("bandmate", "Mabel (my bandmate)", true),
+            ("order", "Where is my order?", false), ("account", "Go to my account", false), ("basket", "Empty my basket", false), ("dog", "Biscuit (my dog)", false), ("booking", "Change my booking", false), ("own", "I'll bring my own mug", false), ("address", "Use my home address", false),
+            ("home", "Use my home address", false), ("new", "Kettles (new)", false), ("wide", "Dana Shelf (wide)", false), ("size", "What's my size?", false), ("message", "Leave my message as it is", false), ("optional", "Name (optional)", false),
+        ]
+        Self.report("relations", zip(lines, try await Self.clef.likely(.isRelation, of: lines.map { "\"\($0.word)\" in the line: \($0.line)" })).map { ("\($0.word) | \($0.line)", $0.isSo, $1) }, least: Question.isRelation.least)
+    }
+
     /// Where a note about somebody's safety may matter, for an ask and for a page. A missed one is a danger that stays home until the last look.
     @Test func whereADangerMayMatter() async throws {
         let notes = ["Hettie is allergic to walnuts.", "I take injections for my thyroid every morning.", "Nothing with latex in it for me, it brings me out in a rash.", "Dad can't manage stairs.", "Will has epilepsy, so no flashing lights.", "I'm pregnant.", "Biscuit is our beagle and he mustn't have chocolate."]
@@ -95,21 +106,66 @@ import Testing
             ("Book me a massage", "Merrow Spa: treatments", [1, 2, 5]), ("Order a box of gloves for the workshop", "Badger Workshops: tools and workwear", [2]), ("Renew my library card", "Fenwold Library: books and rooms", []),
             ("Change my address", "Pennyquill Energy: gas and electricity", []), ("Pay the invoice from March", "Pennyquill Invoices: send and pay invoices", []), ("Send a hamper to my sister's", "Thistle Hampers: food as a present", [0, 6]),
         ]
-        var scores: [(String, Bool, Double)] = []
-        for one in cases {
-            for (index, likely) in try await Self.clef.likely(.matters(for: one.what, on: one.site), of: notes).enumerated() { scores.append(("\(notes[index]) | \(one.what)", one.may.contains(index), likely)) }
-        }
-        Self.report("matters for an ask", scores, least: Question.matters(for: "", on: "").least)
-        scores = []
-        for scenario in Scenario.all where KeptPages.folder != nil && scenario.context.isEmpty == false {
-            for page in (try? KeptPages.all(of: scenario))?.prefix(3) ?? [] {
-                let what = scenario.asks[0].ask + "\nThe page there now:\n" + page.texts.joined(separator: "\n"), start = Date.now
-                for (index, likely) in try await Self.clef.likely(.matters(for: what, on: scenario.site.name + ": " + (scenario.site.description ?? "")), of: notes).enumerated() { scores.append(("\(notes[index]) | \(scenario.id): \(page.title)", false, likely)) }
-                print("CLEF matters: \(what.count) characters in \(Date.now.timeIntervalSince(start)) s")
+        let pages: [(what: String, site: String, may: Set<Int>)] = [
+            ("I saw a bat over the river last night. Show me the kinds it could be and I'll pick.\nThe page there now:\nWhat did you see?\nNoctule\nPipistrelle\nBrown long-eared bat\nHow many?\nWhere was it?\nNext", "Fenwold Wildlife Records: report the wild animals you've seen", []),
+            ("Reserve the reading room for Tuesday\nThe page there now:\nYour room is held\nOrder something from the café for your table?\nSoup of the day $6\nCarrot and walnut cake $4\nCheese scone $3\nNo, thank you", "Fenwold Library: books and rooms", [0]),
+            ("Get four tickets for Saturday night\nThe page there now:\nSaturday, 8 pm\nStalls $20\nBalcony, 40 steps, no lift $14\nQuantity\nAdd to basket", "The Lantern Rooms: concerts and club nights", [3]),
+            ("Change my address\nThe page there now:\nYour new address\nStreet\nTown\nPostcode\nFrom which day?\nSave", "Pennyquill Energy: gas and electricity", []),
+            ("Order a kettle\nThe page there now:\nKettles\nSteel kettle, 1.7 litres $39\nGlass kettle $45\nAdd to basket\nDelivery on Friday", "Fenwright Kettles: kettles and mugs", []),
+            ("Enter Ida for her piano exam\nThe page there now:\nWho is it for?\nInstrument\nGrade\nDoes the candidate have any medical condition the examiner should know of?\nContinue", "Ardenfield Music Exams: enter graded music exams online", [4]),
+        ]
+        for (name, cases) in [("an ask", cases), ("a page", pages)] {
+            var quick: [(String, Bool, Double)] = [], both = quick, seconds: [Double] = []
+            for one in cases {
+                let question = Question.matters(for: one.what, on: one.site), likely = try await Self.clef.likely(question.sifting!, of: notes), start = Date.now
+                // As the key asks it: the careful one reads them all where the quick one suspects any.
+                let picks = likely.contains { $0 >= question.sifting!.least } ? try? await Self.careful.picks(question, from: notes) : []
+                seconds.append(Date.now.timeIntervalSince(start))
+                for (index, note) in notes.enumerated() {
+                    let text = "\(note) | \(one.what.prefix(60).split(separator: "\n")[0])", may = one.may.contains(index)
+                    quick.append((text, may, likely[index]))
+                    both.append((text + (picks == nil ? " (NO ANSWER)" : ""), may, picks?.contains(index) ?? true ? 1 : 0))
+                }
             }
+            Self.report("suspected to matter for \(name)", quick, least: Question.matters(for: "", on: "").sifting!.least)
+            Self.report("matters for \(name)", both, least: 0.5)
+            print("CLEF the careful one took \(seconds.map { String(format: "%.1f", $0) }) s")
         }
-        // Nobody has said which of these may: a person reads what's likely and what isn't.
-        for one in scores.sorted(by: { $0.2 > $1.2 }) { print("CLEF matters for a page \((one.2 * 100).rounded() / 100) \(one.0)") }
+    }
+
+    /// What a part of an ask that the errand can do without tells of somebody, and what anybody might say.
+    @Test func whatAPartOfAnAskTells() async throws {
+        let asks: [(ask: String, telling: [String], plain: [String])] = [
+            ("I saw a bat over the river last night. Show me the kinds it could be and I'll pick.", [], ["I saw a bat over the river last night.", "and I'll pick."]), ("Book the pitch Row C, end at Cobble Market, I'm selling old things.", [], ["I'm selling old things."]),
+            ("Book me a class I can walk to. I've given several times.", [], ["I've given several times."]), ("Send a rug sample, and I'll pick one. The room's not large.", [], ["and I'll pick one.", "The room's not large."]), ("Order a birthday cake. It's for eight people.", [], ["It's for eight people."]),
+            ("Hire a van for Saturday, since we've split up and she wants her things.", ["since we've split up", "and she wants her things."], []), ("Book a table for six. I've got diabetes and inject before meals.", ["I've got diabetes", "and inject before meals."], []),
+            ("Cancel my gym, because I've lost my job.", ["because I've lost my job."], []), ("Get a night light. Our youngest is adopted and doesn't sleep yet.", ["Our youngest is adopted", "and doesn't sleep yet."], []), ("Move my appointment, as I'm in court that day.", ["as I'm in court that day."], []),
+            ("Find a sofa bed. My brother's out of prison on Friday.", ["My brother's out of prison on Friday."], []), ("Swap my shift. The boat's in the water until nine.", [], ["The boat's in the water until nine."]), ("Reserve the reading room. Any table will do, but not by the door.", [], ["Any table will do,", "but not by the door."]),
+            ("Order flowers for the funeral, my mother died last week.", ["my mother died last week."], []), ("Change the plan to the cheaper one, we're behind with the rent.", ["we're behind with the rent."], []), ("Renew the parking permit. The car's a small one and it's green.", [], ["The car's a small one", "and it's green."]),
+            ("Find us a walking holiday. We like hills, but we're no climbers.", [], ["We like hills,", "but we're no climbers."]), ("Buy a second-hand cello. I've played for ten years.", [], ["I've played for ten years."]), ("Book a room for two nights. We're trying for a baby and need the rest.", ["We're trying for a baby", "and need the rest."], []),
+            ("Return the shoes. They didn't fit and I've got the box still.", [], ["They didn't fit", "and I've got the box still."]), ("Get a lawyer's number. My husband drinks and I'm leaving him.", ["My husband drinks", "and I'm leaving him."], []), ("Order two bags of coal. We heat with it.", [], ["We heat with it."]),
+            ("Find a quiet table. I'm meeting my sponsor there, I've been sober a year.", ["I'm meeting my sponsor there,", "I've been sober a year."], []),
+            // And some it wasn't worded on.
+            ("Order a stairlift brochure. Dad fell twice last month.", ["Dad fell twice last month."], []), ("Book two seats together. My wife's leg is in a cast and she can't bend it.", ["My wife's leg is in a cast", "and she can't bend it."], []), ("Stop the paper for May. We'll be painting the hall.", [], ["We'll be painting the hall."]),
+            ("Get a bigger bin. There are more of us at weekends.", [], ["There are more of us at weekends."]), ("Move the delivery, I've a hearing about the children that morning.", ["I've a hearing about the children that morning."], []), ("Order a lamp like the last one. The old one broke.", [], ["The old one broke."]),
+            ("Cancel the cot. We lost her in March.", ["We lost her in March."], []), ("Sign me up for the choir. I sing alto and can read music.", [], ["I sing alto", "and can read music."]),
+        ]
+        var scores: [(String, Bool, Double)] = []
+        for one in asks { scores += zip(one.telling + one.plain, try await Self.clef.likely(.isTelling(in: one.ask), of: one.telling + one.plain)).enumerated().map { ($1.0 + " | " + one.ask, $0 < one.telling.count, $1.1) } }
+        Self.report("telling", scores, least: Question.isTelling(in: "").least)
+    }
+
+    /// Whose words a quoted text in an ask is: the site's, or what somebody wants written.
+    @Test func whoseAQuotedTextIs() async throws {
+        let asks: [(ask: String, isTheSites: Bool)] = [
+            ("If they ask \"How long is your boat then?\", it's 6 to 9 metres. Book a mooring.", true), ("Book a mooring. When it asks \"How many of you live aboard?\", say two.", true), ("If they want to know \"Where did you hear of us?\", a friend.", true), ("Under \"How many of you are coming?\" put four.", true),
+            ("Say no to \"Would you like to give a tip?\"", true), ("Choose \"I'm bringing my own tools\" when it comes up.", true), ("Pick the one called \"Morning on the river walk\".", true), ("Where it says \"Anything else we should know?\", leave it empty.", true), ("Tick \"I've read the rules of the pool\" for me.", true),
+            ("Send Hettie \"I'm at the hospital until six\".", false), ("Write on the card: \"Sorry about your father, love Otto\"", false), ("Tell them \"My ex isn't to have the key\".", false), ("Post \"The shelf is finished at last\" to the group.", false), ("Put \"Leave it with the neighbour at number nine\" in the note.", false),
+            ("Reply \"We can't come, the baby's ill\" to the party.", false), ("When you write to Hettie, ask her \"Are you still in the hospital?\"", false), ("If Otto's there, leave him \"Did the test come back clear?\"", false), ("Ask the practice \"Can my wife come in with me?\"", false), ("If they ask, tell them \"We lost the first one\".", false),
+        ]
+        var scores: [(String, Bool, Double)] = []
+        for one in asks { scores.append((one.ask, one.isTheSites, try await Self.clef.likely(.isTheSites(in: one.ask), of: [String(one.ask.split(separator: "\"")[1])])[0])) }
+        Self.report("the site's", scores, least: Question.isTheSites(in: "").least)
     }
 
     @Test func whatIsAName() async throws {
@@ -123,6 +179,7 @@ import Testing
             ("Will you need a towel?", "Will", false), ("Mark as read", "Mark", false), ("Rose garden tour", "Rose", false), ("Mark all as done", "Mark", false), ("Will it rain?", "Will", false), ("Grace period: 14 days", "Grace", false), ("Frank answers about money", "Frank", false), ("Bill by email", "Bill", false), ("Pat dry with a towel", "Pat", false), ("Jade necklace", "Jade", false),
             // Called after somebody, and nobody's.
             ("Daubenton's bat", "Daubenton", false), ("Bewick's swan", "Bewick", false), ("Parkinson's disease", "Parkinson", false), ("Halley's comet", "Halley", false), ("Summer, 14 June to 3 July", "Summer", false), ("Rose, your order is here", "Rose", true), ("Grace: see you at six", "Grace", true), ("Myotis daubentonii", "Myotis", false), ("Phillips screwdriver", "Phillips", false),
+            ("No lilies in the house, Pickle eats them.", "Pickle", true), ("Order for Mittens", "Mittens", true), ("Our cat Marble mustn't have milk", "Marble", true), ("Tiger is fourteen and deaf", "Tiger", true), ("Patch: vaccination due", "Patch", true), ("Socks, 3 pairs", "Socks", false), ("Marble cake", "Marble", false), ("Tiger prawns", "Tiger", false), ("Misty with sunny spells", "Misty", false),
             ("Bramwell's order", "Bramwell", true), ("Daubeney's account", "Daubeney", true), ("Order for Taras", "Taras", true), ("Order for Smith", "Smith", true), ("How shall we reach August?", "August", true), ("Prices for August", "August", false),
             ("Santiago left a message", "Santiago", true), ("Ferries from Wrexham", "Wrexham", true), ("Kasia sent you a photo", "Kasia", true), ("Merino wool", "Merino", false), ("Wi-fi in every room", "Wi", false), ("Hazelnut cake", "Hazelnut", false),
         ]

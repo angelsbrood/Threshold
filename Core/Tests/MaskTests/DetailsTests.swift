@@ -183,13 +183,16 @@ struct Person {
         for (index, field) in fields.enumerated() where details[field]!.count > 2 {
             let name = "[\(names[field]!)]"
             #expect(told.contains(name) && !told.contains(details[field]!), "\(told)")
-            #expect(shown[2 * index].words == "It's \(field == "address-level1" && details[field] == details["address-level2"] ? shown[2 * index].words.dropFirst(5) : "\(name).")", "\(field): \(shown[2 * index].words)")
+            // Of two lines each has its name.
+            let its = details[field]!.contains("\n") ? "[address line 1], [address line 2]" : name
+            #expect(shown[2 * index].words == "It's \(field == "address-level1" && details[field] == details["address-level2"] ? shown[2 * index].words.dropFirst(5) : "\(its).")", "\(field): \(shown[2 * index].words)")
             #expect(try await key.real(name, for: nil) == details[field]!.replacing("\n", with: ", "))
         }
         #expect(!shown.contains { line in fields.contains { details[$0]!.count > 2 && (line.words + (line.holds ?? "")).contains(details[$0]!) } }, "\(shown.map(\.words))")
         if let code = details["country"], code.count == 2 { #expect(try await key.real("[country]", for: nil) == Regions.country(code)![0]) }
         for part in details["street-address"]?.split(whereSeparator: { ",\n".contains($0) }).map({ $0.trimmingCharacters(in: .whitespaces) }) ?? [] where part.words.count > 1 {
-            #expect(try await key.shown(Page(title: part, lines: [])).title.replacing("[street address]", with: "").words.isEmpty, "\(part)")
+            let title = try await key.shown(Page(title: part, lines: [])).title
+            #expect(title.replacing(/\[[^\]]*\]/, with: "").words.isEmpty, "\(part): \(title)")
         }
     }
 
@@ -201,7 +204,7 @@ struct Person {
         #expect(try await key.real("[birthday as 31]", for: line) == "08")
         line.holds = "08"
         let shown = try await key.shown(Page(title: "Hi Ana", lines: [line, Line(.box, "How many", holds: "08", place: 1), Line(.text, "Ana de la Cruz", place: 2), Line(.text, "Cruz, Ana", place: 3)]))
-        #expect(shown.lines.map(\.holds) == ["[birthday as 31]", "08", nil, nil] && shown.title == "Hi [given name]" && shown.lines[3].words == "[family name], [given name]", "\(shown)")
+        #expect(shown.lines.map(\.holds) == ["[birthday as 31]", "08", nil, nil] && shown.title == "Hi [given name]" && shown.lines[3].words == "[part 3 of family name], [given name]", "\(shown)")
         #expect(try await key.real("[Family name], [as a guest]", for: nil) == "de la Cruz, [as a guest]")
         for unknown in ["[phone number]", "Call me on [phone]"] { await #expect(throws: Key.Refusal.hasNoSuch) { try await key.real(unknown, for: nil) } }
         #expect(key.madeUp(in: "note=Born+%5Bbirthday+as+31%2F12%2F1999%5D") == ["[birthday]"] && key.madeUp(in: "user[birthday]=1948-01-08&user%5Bfull%20name%5D=Ana").isEmpty)
@@ -258,9 +261,37 @@ struct Person {
     }
 
     /// What stands for a card's last digits is never a year, nor a number that's on the page.
+    /// A name in brackets stands for just one text: a part of a detail has one of its own, and a birthday written another way says how.
+    @Test(arguments: [
+        (["given-name": "Priya", "family-name": "ap Rhys"], ["Priya ap Rhys", "Priya Rhys", "Dear Ms Rhys", "RHYS, PRIYA"]),
+        (["name": "Kim Seo-yeon", "given-name": "Seo-yeon", "family-name": "Kim"], ["Kim Seo-yeon", "Hi Seo-yeon!", "Park Min-yeon and Kim Seo-yeon", "Seo Hartwell"]),
+        (["given-name": "Dana", "family-name": "Ben-Ami"], ["Dana Ben-Ami", "Ben Cohen", "Mr Ben-Ami"]),
+        (["street-address": "Calle del Olmo 32, 3º B"], ["Calle del Olmo 32, 3º B", "Send it to Calle del Olmo 32", "Calle Mayor 14, 3º B"]),
+        (["street-address": "The Old Forge\nMill Lane"], ["The Old Forge, Mill Lane", "Pick it up in Mill Lane", "The Old Forge"]),
+        (["bday": "1993-06-01"], ["Summer opening from 1 June", "Born 1 June 1993", "Born 01/06/1993", "Born 6/1/1993", "Born 1/6/1993", "Born 1993-06-01", "Every 1st June", "Born June 1, 1993", "Born 01-Jun-1993"]),
+    ], 0..<4) func aNameInBracketsStandsForOneText(its: ([String: String], [String]), seed: Int) async throws {
+        let key = Key(Errand(ask: "Order a kettle", details: its.0, site: "Fenwright", today: Date(timeIntervalSince1970: 1_798_000_000)), picker: Scripted(), draw: Seeded(seed))
+        let shown = try await key.shown(Page(title: "", lines: its.1.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        for (shown, line) in zip(shown, its.1) {
+            let back = try await key.real(shown, for: nil)
+            #expect(shown.contains("[") || shown != line, "\(line)")
+            #expect(back == line || back.folded == line.folded, "\(line) -> \(shown) -> \(back)")
+            #expect(!["Rhys", "Priya", "Seo", "yeon", "Ami", "Olmo", "Forge", "June", "1993"].contains { shown.has($0) }, "\(line) -> \(shown)")
+        }
+    }
+
+    /// "Mobile" is a town, and what a number is.
+    @Test func aTownThatIsAWordIsAskedAbout() async throws {
+        let key = Key(Errand(ask: "Order a kettle", details: ["address-level2": "Mobile", "address-level1": "AL"], site: "Fenwright", today: .now), picker: Labels(), draw: Seeded(1))
+        let lines = ["Mobile", "Mobile: 555-0148", "Delivery to Mobile, AL"], shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(shown[0] == "Mobile" && shown[1].hasPrefix("Mobile: ") && shown[2] == "Delivery to [town], [state or region]", "\(shown)")
+    }
+    /// It takes "Mobile" and "AL" for names in the one line.
+    private struct Labels: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isName ? Set(things.indices.filter { things[$0].contains("Delivery to") && !things[$0].hasPrefix("\"Delivery") }) : [] } }
+
     @Test func aCardsEndingIsNoYear() async throws {
         let numbers = (0..<900).map { 3000 + $0 * 7 }, lines = numbers.map { Line(.text, "Card ending in \($0)", place: $0) } + [Line(.text, "© 2026 Fenwright Kettles", place: 1), Line(.text, "Room 9402", place: 2)]
-        let key = Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), draw: Seeded(3)), shown = try await key.shown(Page(title: "", lines: lines)).lines
+        let key = Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), picker: Scripted(plain: ["Card", "Room"]), draw: Seeded(3)), shown = try await key.shown(Page(title: "", lines: lines)).lines
         for line in shown {
             #expect(!line.words.contains(/ending in (19|20)|ending in 9402/), "\(line.words)")
             #expect(try await key.real(line.words, for: line) == lines.first { $0.place == line.place }!.words)

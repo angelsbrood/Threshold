@@ -219,13 +219,23 @@ struct Day: Hashable, Sendable {
 
     /// The day written as `sample` writes the last one of 1999: "12/31/1999", "31.12.99", "Dec 31, 1999", "DD-MM-YYYY", or only a part of it, "December".
     func written(as sample: String) -> String? {
-        if let its = Self.found(in: sample).first, its.range == sample.startIndex..<sample.endIndex, its.day.year != nil, its.day.day > 12 || its.form.month != nil { return written(its.form) }
+        if let its = Self.found(in: sample).first, its.range == sample.startIndex..<sample.endIndex, its.day.day > 12 || its.form.month != nil { return written(its.form) }
         func two(_ number: Int) -> String { number < 10 ? "0\(number)" : "\(number)" }
         let hasName = sample.lowercased().contains("dec"), name = Self.long[month - 1], year = "\(year ?? 0)"
         let parts = ["31": hasName ? "\(day)" : two(day), "dd": two(day), "d": "\(day)", "12": two(month), "mm": two(month), "m": "\(month)", "december": name, "dec": String(name.prefix(3)), "1999": year, "yyyy": year, "99": String(year.suffix(2)), "yy": String(year.suffix(2))]
         let words = sample.matches(of: /\d+|\p{L}+/).map { String($0.0).lowercased() }
         guard !words.isEmpty, words.allSatisfy({ parts[$0] != nil }) else { return nil }
         return sample.replacing(/\d+|\p{L}+/) { parts[String($0.0).lowercased()]! }
+    }
+
+    /// How the last day of 1999 is written like this one in `text`, where its form is `form` or that with the month and the day the other way round.
+    func sample(of text: String, _ form: Form) -> String? {
+        var turned = form
+        turned.parts = form.parts.map { ["d": "m", "m": "d"][$0] ?? $0 }
+        return [form, turned].flatMap { form in
+            // "7/4/1991" has no noughts, and neither has "d/m/yyyy".
+            [Day(year: 1999, month: 12, day: 31).written(form), zip(form.parts, form.between + [""]).map { ($0 == "y" ? "yyyy" : "\($0)") + $1 }.joined()]
+        }.first { written(as: $0) == text }
     }
 
     init(year: Int?, month: Int, day: Int) { (self.year, self.month, self.day) = (year, month, day) }

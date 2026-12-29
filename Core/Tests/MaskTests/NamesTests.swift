@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 @testable import Mask
 import Testing
 
@@ -406,6 +407,59 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(Array(shown[4...]) == shown[4...].sorted { $0.folded < $1.folded } && shown[0] == "Name" && shown[2...3] == ["Total", "$12.00"] && !shown.contains { names.contains($0) }, "\(shown)")
     }
 
+    /// No list has all names, so each word with a capital is asked about, and once: "Mere" is a word like any other. After a small word it's
+    /// asked about in that line, whatever it was elsewhere.
+    @Test func everyWordWithACapitalIsAskedAboutOnce() async throws {
+        final class Asking: Picking {
+            let asked = Mutex<[String]>([])
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+                if question.kind == .isName { asked.withLock { $0 += things } }
+                return try await Scripted(plain: ["Small", "Blue", "Kettle", "Add", "Terms", "Use", "Mere\" in the line: Mere!"]).picks(question, from: things)
+            }
+        }
+        let model = Asking(), lines = ["Mere!", "Order for Mere", "Mere sent you a photo", "Small Blue Kettle", "Add to basket", "Terms of Use", "Smith", "Baxter Household"], page = Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })
+        let key = Key(errand("Order a kettle"), picker: model, draw: Seeded(1)), shown = try await key.shown(page).lines.map(\.words), asked = model.asked.withLock { $0 }
+        #expect(!shown.contains { $0.has("Mere") || $0.has("Smith") || $0.has("Baxter") } && Array(shown[3...5]) == Array(lines[3...5]), "\(shown)")
+        #expect(asked.count == Set(asked).count && ["Smith", "Baxter", "Kettle", "Add"].allSatisfy { word in asked.count { $0.hasPrefix("\"\(word)\"") } == 1 }, "\(asked)")
+        // Where there is no model, a word that may have a capital anywhere stays.
+        #expect(try await Key(errand("Order a kettle"), draw: Seeded(1)).shown(page).lines[4].words == "Add to basket")
+        // Asked once, whatever page it's on.
+        _ = try await key.shown(page)
+        #expect(model.asked.withLock { $0.count } == asked.count)
+    }
+
+    /// "MN" is Minnesota and Mark Ng, "AL" a letter pair of Al's; and the site's own day stays, whoever is called May. With a model and without.
+    @Test(arguments: [true, false], 0..<4) func lettersOverANameAreTheirs(isAsked: Bool, seed: Int) async throws {
+        let details = ["address-level1": "MN", "address-level2": "Tulsa", "given-name": "Al", "family-name": "Lindqvist"]
+        let key = Key(Errand(ask: "Tell May and Mark I'm late", details: details, site: "Fenwright", today: .now), picker: isAsked ? Scripted() : nil, draw: Seeded(seed))
+        let lines = ["MN\nMark Ng\nSee you", "Tulsa, MN 55401", "AL\nAl Lindqvist\nSee you", "Friday 8 May, with Winslow Price", "MN"], shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        let avatar = shown[0].split(separator: "\n").map(String.init)
+        #expect(avatar[0] == avatar[1].split(separator: " ").map { $0.prefix(1) }.joined() && avatar[0] != "MN" && shown[1].contains("[state or region]") && !shown[2].hasPrefix("AL") && !shown[2].hasPrefix("[") && shown[4] == "[state or region]", "\(shown)")
+        #expect(shown[3].hasPrefix("Friday 8 May, with ") && !shown[3].has("Winslow") && !shown[3].has("Price"), "\(shown)")
+        for (at, line) in lines.enumerated().dropLast() where !shown[at].contains(covered) { #expect(try await key.real(shown[at], for: nil) == line, "\(shown[at])") }
+    }
+
+    /// Who somebody is to somebody, though no set of kin has it: both ways, and what's only theirs stays.
+    @Test(arguments: 0..<8) func whoSomebodyIsToSomebodyIsSwapped(seed: Int) async throws {
+        let lines = ["Kasia (my flatmate)", "Priya (landlady)", "Is it my order or my flatmate's?", "Go to my account (new)"], page = Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })
+        let key = Key(errand("Order a kettle"), picker: Scripted(plain: ["Is", "Go"], relations: ["flatmate", "landlady"]), draw: Seeded(seed)), shown = try await key.shown(page).lines.map(\.words)
+        #expect(!shown.contains { $0.contains("flatmate") || $0.contains("landlady") } && shown[2].hasPrefix("Is it my order or my ") && shown[3] == lines[3], "\(shown)")
+        #expect(try await key.real(shown[2], for: nil) == lines[2])
+        let silent = try await Key(errand("Order a kettle"), picker: Scripted(silentOn: .isRelation), draw: Seeded(seed)).shown(page).lines.map(\.words)
+        #expect(!silent.contains { $0.contains("flatmate") || $0.contains("landlady") }, "\(silent)")
+    }
+
+    /// "Late" and "foster" say more than "husband" and "daughter" do.
+    @Test(arguments: 0..<6) func whatStandsBeforeAFamilyWordIsLeftOut(seed: Int) async throws {
+        let lines = ["Arlo (my late husband)", "Signe (foster daughter)", "Kasia, my old flatmate", "For my wife and daughter", "My left shoe"], page = Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })
+        for relations in [["flatmate"], []] {
+            let picker = Scripted(plain: ["For", "My"], relations: relations, silentOn: relations.isEmpty ? .isRelation : nil), shown = try await Key(errand("Order a kettle"), picker: picker, draw: Seeded(seed)).shown(page).lines.map(\.words)
+            #expect(!shown.contains { line in ["late", "husband", "foster", "old", "flatmate", "wife", "daughter"].contains(where: line.words.map(\.folded).contains) }, "\(shown)")
+            #expect(shown[0].contains("(my ") && shown[0].words.count == 3 && shown[3].hasPrefix("For my ") && shown[3].contains(" and "), "\(shown)")
+            if !relations.isEmpty { #expect(shown[4] == lines[4], "\(shown)") }
+        }
+    }
+
     /// "Summer" is somebody, or when an exam is.
     @Test func aSeasonIsNobody() async throws {
         let lines = ["Spring, 1 March to 20 March", "Summer, 14 June to 3 July", "Rose, your order is here"], page = Page(title: "", lines: lines.enumerated().map { Line(.choice, $1, place: $0) })
@@ -439,16 +493,23 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
 
     /// Both halves of a name, one in small letters, and what somebody's birthday is without the word.
     @Test func halvesSmallLettersAndTheirDays() async throws {
-        let lines = ["Kim Seo-yeon", "Omar al-Masri", "Is it Rosa's turn?", "hi rosa, all ok?", "Leo, 25 Mar 2014", "Posted by Leo, 14 May 2026", "Ravi (my foster daughter)", "Open since 14 May 2014"]
-        let key = Key(Errand(ask: "Order a kettle", site: "Fenn", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Scripted(plain: ["Is", "Open", "Posted"]), draw: Seeded(1)), shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
-        for (index, words) in [["Seo", "yeon"], ["Masri"], ["Rosa"], ["rosa"], ["Leo", "25 Mar"], ["Leo"], ["Ravi", "foster daughter"]].enumerated() { for word in words { #expect(!shown[index].contains(word), "\(shown[index])") } }
-        #expect(shown[5].hasSuffix(", 14 May 2026") && shown[7] == lines[7], "\(shown)")
-        for (one, was) in zip(shown, lines) { #expect(try await key.real(one, for: nil) == was) }
+        let lines = ["Kim Seo-yeon", "Omar al-Masri", "Is it Rosa's turn?", "hi rosa, all ok?", "Leo, 25 Mar 2014", "Posted by Leo, 14 May 2026", "Ravi (my foster daughter)", "Open since 14 May 2014", "Relationship: late husband", "Contact: your husband"]
+        let key = Key(Errand(ask: "Order a kettle", site: "Fenn", today: Date(timeIntervalSince1970: 1_798_400_000)), picker: Scripted(plain: ["Is", "Open", "Posted", "Relationship", "Contact"]), draw: Seeded(1)), shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        for (index, words) in [["Seo", "yeon"], ["Masri"], ["Rosa"], ["rosa"], ["Leo", "25 Mar"], ["Leo"], ["Ravi", "foster"], [], ["late", "husband"]].enumerated() { for word in words { #expect(!shown[index].contains(word), "\(shown[index])") } }
+        #expect(shown[5].hasSuffix(", 14 May 2026") && shown[7] == lines[7] && shown[9].hasPrefix("Contact: your "), "\(shown)")
+        // "Foster" is left out, and can't come back.
+        for (one, was) in zip(shown, lines) { #expect(try await key.real(one, for: nil) == was.replacing("foster ", with: "").replacing("late ", with: "")) }
     }
 
     /// What the person says the site will ask stays as the site says it, and what they want sent doesn't.
     @Test func aQuestionOfTheSitesStays() async throws {
-        let told = try await Key(errand("Book a berth. If they ask \"How long is your boat then?\", it's 6 metres. Then write \"I'm at the hospital until eight\" to Hettie"), picker: Scripted(plain: ["Book", "Then"]), draw: Seeded(1)).told()
-        #expect(told.contains("If they ask \"How long is your boat then?\"") && !told.contains("hospital"), "\(told)")
+        for ask in ["Book a berth. If they ask \"How long is your boat then?\", it's 6 metres.", "Book a berth. 6 metres is the answer to \"How long is your boat then?\""] {
+            let ask = ask + " Then write \"I'm at the hospital until eight\" to Hettie", names = ["Book", "Then"]
+            let told = try await Key(errand(ask), picker: Scripted(plain: names, sites: ["boat"]), draw: Seeded(1)).told()
+            #expect(told.contains("\"How long is your boat then?\"") && !told.contains("hospital"), "\(told)")
+            // Where nobody can say, each may be the person's own.
+            let silent = try await Key(errand(ask), picker: Scripted(plain: names, sites: ["boat"], silentOn: .isTheSites), draw: Seeded(1)).told()
+            #expect(!silent.contains("How long") && !silent.contains("hospital"), "\(silent)")
+        }
     }
 }

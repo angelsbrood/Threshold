@@ -82,6 +82,10 @@ enum People {
         var isPlace: Bool? = false
         /// "H Marlowe", "Hettie M": a letter of it is all that stands of a name.
         var isInitials = false
+        /// It's asked about in this line, whatever it was elsewhere: "Order for Mere".
+        var isHere = false
+        /// It stands where any word may have a capital. Without any model at home it's none.
+        var isBare = false
     }
 
     private static let particles: Set<String> = ["van", "von", "der", "den", "de", "da", "di", "del", "della", "la", "le", "bin", "bint", "ibn", "al", "el", "ter", "ten", "dos", "du", "of"]
@@ -110,6 +114,7 @@ enum People {
                     isKnown(word.folded) || found.contains { !$0.isUnsure && $0.words == word.text } || isLast && (tagged.people.contains(word.folded) || Lexicon.given.contains(word.folded) || !Lexicon.isOrdinary(word.folded) || run.count == words.count)
                 })
             }
+            for word in open(words, piece, but: Set(names.flatMap { $0.words.words.map(\.folded) }), isKnown, isOwn, isPlain) { names.insert(Name(words: word.word.text, isUnsure: true, isPlace: tagged.others.contains(word.word.folded) || tagged.hidden.contains(word.word.folded) ? true : nil, isHere: word.isHere, isBare: !word.isHere && !Lexicon.isMeaningless(word.word.folded))) }
             guard isAsk else { continue }
             for word in words where word.isLetters && !word.isCapitalized && !Lexicon.isOrdinary(word.folded) && !particles.contains(word.folded) {
                 let lifted = piece.replacingCharacters(in: word.range, with: word.text.capitalized)
@@ -117,6 +122,23 @@ enum People {
             }
         }
         return names
+    }
+
+    /// Every other word with a capital: no list has all names, so each is asked about, once. After a small word, "Order for Mere", and
+    /// before what somebody does, "Mere sent", it's asked about in that line too, whatever it was elsewhere.
+    private static func open(_ words: [Word], _ text: String, but found: Set<String>, _ isKnown: (String) -> Bool, _ isOwn: (String) -> Bool, _ isPlain: (String) -> Bool) -> [(word: Word, isHere: Bool)] {
+        func isBeside(_ index: Int, _ next: Int) -> Bool { words.indices.contains(index) && words.indices.contains(next) && text[words[index].range.upperBound..<words[next].range.lowerBound] == " " }
+        return words.indices.compactMap { index in
+            let word = words[index]
+            guard word.isLetters, !word.text.contains(where: { "'’".contains($0) }), word.isCapitalized, word.text.count > 1 || !Lexicon.isOrdinary(word.folded), !Regions.isWide(word.folded), !found.contains(word.folded), !isKnown(word.folded), !isOwn(word.folded), !Lexicon.titles.contains(word.folded), !Lexicon.isWeekday(word.folded) else { return nil }
+            let begins = index == 0 || text[words[index - 1].range.upperBound..<word.range.lowerBound].contains(where: ".!?:".contains), isActing = begins && isBeside(index, index + 1) && !words[index + 1].isCapitalized && Lexicon.isVerb(words[index + 1], in: text) && !Lexicon.isBetween(word, in: text)
+            let isAfterSmall = isBeside(index - 1, index) && words[index - 1].isLetters && !words[index - 1].isCapitalized && !word.isUpper
+            // "How shall we reach August?" is about somebody, or not; "3 August" and "August 2027" aren't.
+            if Lexicon.isDay(word.folded) { return isAfterSmall && word.text.count > 2 && !(isBeside(index, index + 1) && !words[index + 1].isLetters) || isActing ? (word, true) : nil }
+            // And so it is after a name: "Winslow Price".
+            if isAfterSmall || isActing || isBeside(index - 1, index) && (found.contains(words[index - 1].folded) || isKnown(words[index - 1].folded)) { return (word, true) }
+            return isPlain(word.folded) || word.isUpper && word.text.count < 4 ? nil : (word, false)
+        }
     }
 
     /// Words with a capital that stand side by side, and the "van der" between two of them.
@@ -166,16 +188,6 @@ enum People {
         func isStrange(_ word: Word) -> Bool { (word.text.count > 1 || !word.text.first!.isUppercase) && (!Lexicon.isOrdinary(word.folded) || isMarked(word)) && !isPlain(word.folded) && !isShort(word) }
         /// "Müller", which without its marks is a word: "muller".
         func isMarked(_ word: Word) -> Bool { word.text.lowercased() != word.folded && word.text.count > 1 && Lexicon.isOrdinary(word.folded) && !Lexicon.isSpelled(word.text.lowercased()) }
-        /// "Li", "Taras" and "Smith" are ordinary words to this Mac, and people's names. The tagger takes "Walnut loaf" for somebody
-        /// too, so where a line begins it's believed only before a verb: "Smith sent".
-        func isMaybe(_ word: Word) -> Bool {
-            guard word.text.count > 1, word.text.allSatisfy(\.isLetter), !word.isUpper, !isPlain(word.folded), !Lexicon.isDay(word.folded) else { return false }
-            return Lexicon.isMeaningless(word.folded) || isTagged(word) && (word.range.lowerBound > words[0].range.lowerBound || words.count > 1 && text[word.range.upperBound..<words[1].range.lowerBound] == " " && Lexicon.isVerb(words[1], in: text))
-        }
-        /// "How shall we reach August?" is about somebody, or not; "3 August" and "August 2027" aren't.
-        func isMonth(_ word: Word) -> Bool {
-            Lexicon.isDay(word.folded) && !Lexicon.isWeekday(word.folded) && word.text.count > 2 && words.count > 1 && !isPlain(word.folded) && !words.contains { !$0.isLetters && (text[$0.range.upperBound..<max($0.range.upperBound, word.range.lowerBound)] == " " || text[word.range.upperBound..<max(word.range.upperBound, $0.range.lowerBound)] == " ") }
-        }
         /// "Bath", where the places around the person are private.
         func isPlace(_ word: Word) -> Bool { tagged.hidden.contains(word.folded) && !isSmall(word.folded) && !isPlain(word.folded) }
         func isGiven(_ word: Word) -> Bool { Lexicon.given.contains(word.folded) }
@@ -198,7 +210,7 @@ enum People {
             return Set(run[(title + 1)...].filter { words[$0].text.count > 1 && words[$0].isCapitalized }.enumerated().map { Name(words: words[$1].text, isFamily: $0 > 0 || title + 2 == run.upperBound) })
         }
         // "Message Hettie", "New Message From Hettie": what comes before a name.
-        while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), !(run.count == 1 && (isMaybe(words[first]) || isMonth(words[first]))), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
+        while let first = run.first, !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
         guard let first = run.first else { return [] }
         let isWhole = run.lowerBound == 0 && run.upperBound == words.count
         let begins = run.lowerBound == 0 || ".!?:".contains(text[..<words[run.lowerBound].range.lowerBound].last { !$0.isWhitespace } ?? ".")
@@ -208,11 +220,11 @@ enum People {
             let word = words[first], isSpelled = Lexicon.isSpelled(word.text)
             // Whether it's a name, or nil where it may be.
             let isName: Bool? = if isKnown(word.folded) { true }
-                else if Lexicon.isDay(word.folded) && !isTagged(word) { isMonth(word) ? nil : false }
+                else if Lexicon.isDay(word.folded) && !isTagged(word) { false }
                 // "Will you come?", "Will sent you a photo", "Mark as read", "Summer, 14 June": at the start it may be either.
                 else if isGiven(word) && Lexicon.isOrdinary(word.folded) { isWhole ? (isTagged(word) ? true : nil) : !begins || isAsk && ",:!".contains(after.first ?? " ") ? true : nil }
                 else if isPlace(word) && !isStrange(word) { isWhole || !begins ? nil : false }
-                else if !isStrange(word) { isMaybe(word) ? nil : false }
+                else if !isStrange(word) { false }
                 else if isGiven(word) || isAsk && isTagged(word) { true }
                 // "Daubenton's bat" is called after somebody, and is nobody's.
                 else if !isAsk, String(after.prefix(3)).folded == "'s ", after.dropFirst(3).first?.isLowercase == true { nil }

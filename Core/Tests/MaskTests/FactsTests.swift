@@ -18,7 +18,7 @@ struct Scripted: Picking {
     /// Words of parts of a note the errand can do without.
     var needless: [String] = []
     /// Capitalized words that are nobody's name, or whole lines whose word isn't.
-    var plain: [String] = ["French", "Christmas", "Olive"]
+    var plain: [String] = ["French", "Christmas", "Olive", "Bamboo", "Merino"]
     /// The words that are the danger itself in a note about it, or nil where all may be.
     var dangers: [String]?
     /// Words of notes, or parts of them, that say what to answer.
@@ -28,19 +28,34 @@ struct Scripted: Picking {
     var kinds: [String] = []
     /// A word of a note about somebody's safety, and one of the ask or the page it may matter for; nil where each may anywhere.
     var matters: [String: String]?
+    /// Words that say who somebody is to somebody.
+    var relations: [String] = []
     /// Parts of such a note without the danger in them.
     var harmless: [String] = []
+    /// Words of parts of an ask that say nothing of anybody, and of quoted texts that are the site's own.
+    var plainParts: [String] = [], sites: [String] = []
     var isSilent = false
     var silentOn: Question.Kind?
+    /// Everyday words that are somebody's name.
+    var somebody = ["Mere", "Smith", "Baxter", "Riverside", "Price", "August"]
+
+    /// Of `thing`, a word in quotes and its line, whether the word is one that only a test's own list makes a name.
+    private func isEveryday(_ thing: String) -> Bool {
+        let word = String(thing.split(separator: "\"").first ?? ""), line = thing.components(separatedBy: "in the line: ").dropFirst().joined()
+        return Lexicon.isOrdinary(word.folded) && !Lexicon.given.contains(word.folded) && !Lexicon.isMeaningless(word.folded) && word.lowercased() == word.folded && !Lexicon.names(in: line).others.contains(word.folded) && !somebody.contains(word)
+    }
 
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         guard !isSilent, question.kind != silentOn else { throw Silent() }
         return Set(things.indices.filter { index in
             switch question.kind {
-            case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") || things[index].hasSuffix(": \($0)") }
+            case .isName: !plain.contains { things[index].hasPrefix("\"\($0)\"") || things[index].hasSuffix(": \($0)") } && !isEveryday(things[index])
             case .isPrivate: isPrivate.contains(things[index].folded)
             case .bears: bears.contains { things[index].contains($0) }
             case .guards: question.context == Question.guards.context ? guards.contains { things[index].contains($0) } : !harmless.contains { things[index].contains($0) }
+            case .isTelling: !plainParts.contains { things[index].contains($0) }
+            case .isTheSites: sites.contains { things[index].contains($0) }
+            case .isRelation: relations.contains { things[index].hasPrefix("\"\($0)\"") }
             case .matters: matters?.contains { things[index].contains($0.key) && question.context.contains($0.value) } ?? true
             case .harms: harms.contains { things[index].contains($0) }
             // A part of the body is always another one's like, and "None of these" is nobody's.
@@ -271,12 +286,28 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         // One about safety is told whole, whatever the model says of its parts.
         #expect(try await told("Swap my Friday late", ["I can't lift, since chemo started."], Scripted(guards: ["chemo"], needless: ["lift", "chemo"])).contains("I can't lift, since chemo started."))
         #expect(try await told("Swap my late, I can't stand since chemo", [], Scripted(guards: ["chemo"], needless: ["chemo"])).first == "Swap my late, I can't stand since chemo")
+        // What says nothing of anybody is told, needed or not.
+        #expect(try await told("Show me the late shifts, my ex has the others, and I'll pick", [], Scripted(needless: ["others", "pick"], plainParts: ["pick"])).first == "Show me the late shifts, \(covered), and I'll pick")
         // Where no model can say, nothing's told at all.
         await #expect(throws: Key.Refusal.cantReadNotes) { try await told("Swap my Friday late", [note], Scripted(bears: ["evening"], silentOn: .isNeeded)) }
         await #expect(throws: Key.Refusal.cantReadNotes) { try await told("Swap my Friday late, I've an interview", [], Scripted(silentOn: .isNeeded)) }
         // Nor later on, when home's last look stopped something for it.
         let key = Key(Errand(ask: "Swap my Friday late", notes: [note], site: "Fenwright Kettles", today: .now), picker: secret, draw: Seeded(1))
         #expect(try await key.told(note) == "I need Friday evening free \(covered).")
+    }
+
+    /// What was covered of the ask comes with the page that asks for it.
+    @Test func whatStaysHomeOfTheAskComesWithItsPage() async throws {
+        let key = Key(Errand(ask: "Apply for the bookkeeper's job. I'm on a month's notice where I am.", site: "Fenwright Jobs", today: .now), picker: Scripted(needless: ["notice"], answers: ["notice"]), draw: Seeded(1))
+        #expect(try await key.told().hasPrefix("Apply for the bookkeeper's job. \(covered)"))
+        let first = try await key.shown(Page(title: "Jobs", lines: [Line(.link, "Bookkeeper", place: 0)])), next = try await key.shown(Page(title: "About you", lines: [Line(.box, "How much notice do you have to give?", place: 0)]))
+        #expect(!first.lines.contains { $0.words.contains("notice") } && next.lines.last?.words.contains("I'm on a month's notice where I am.") == true, "\(next.lines)")
+    }
+
+    /// "It's a bad allergy": nobody is allergic to bad.
+    @Test func howBadAnAllergyIsStays() async throws {
+        let told = try await clinic("Order lunch", notes: ["Bea can't have walnuts, it's a bad allergy.", "Will has a walnut allergy."], Scripted(isPrivate: ["walnuts", "walnut"], guards: ["allergy"])).told()
+        #expect(told.contains(", it's a bad allergy.") && !told.has("walnut"), "\(told)")
     }
 
     @Test(arguments: [
@@ -288,6 +319,11 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
     @Test(arguments: [("Can you get her on the insurance?", true), ("and get two mugs", true), ("Book a table", true), ("I need a taxi at 6", true), ("I'd like a warm coat", true), ("When's the last train", true), ("Please swap my shift", true), ("Order the kettle", true),
                       ("I've got an interview somewhere else", false), ("because I'm moving out on him", false), ("my wife doesn't know yet", false), ("he tells everybody he's 35", false), ("it's Dad's last birthday", false), ("for a job interview", false)])
     func whatIsAskedFor(part: String, isRequest: Bool) { #expect(Facts.isRequest(part) == isRequest) }
+
+    /// "And inject before meals" is what somebody does, and "and order flowers" what they ask for.
+    @Test(arguments: [("Book a table. I've got diabetes and inject before meals.", [true, false, false]), ("Book a table and order flowers.", [true, true]), ("Our youngest is adopted and doesn't know yet, so please don't call the house.", [false, false, true]),
+                      ("I'm away on Friday. And cancel the milk.", [false, true]), ("Find a kettle, or buy the blue one.", [true, true])])
+    func whatGoesOnWithAReasonIsNoErrand(ask: String, its: [Bool]) { #expect(Facts.requests(among: Facts.parts(of: ask).map { String(ask[$0]) }) == its, "\(Facts.parts(of: ask).map { ask[$0] })") }
 
     /// A term is one thing where its first word has no other of its kind; and a danger stays one, however it's said.
     @Test func aTermIsOneThing() async throws {
@@ -596,7 +632,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
 
     /// It takes "walnuts" for private only in what's said later.
     private struct Later: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        try await Scripted(isPrivate: question.context.contains("trouble") ? ["walnuts"] : [], guards: ["walnuts"], harms: ["Baklava"]).picks(question, from: things)
+        try await Scripted(isPrivate: question.context.contains("trouble") ? ["walnuts"] : [], guards: ["walnuts"], harms: ["Baklava"], plain: ["Baklava"]).picks(question, from: things)
     } }
 
     @Test func onlyANoteThatBearsOnItIsTold() async throws {
