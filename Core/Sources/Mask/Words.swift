@@ -8,8 +8,8 @@ struct Word: Sendable {
     let text: String
     let folded: String
     let range: Range<String.Index>
-    /// "d’Isère" is too.
-    var isCapitalized: Bool { text.first?.isUppercase == true || text.dropFirst().first.map("'’".contains) == true && text.dropFirst(2).first?.isUppercase == true }
+    /// "d’Isère" is too, and "秀英", whose letters are neither.
+    var isCapitalized: Bool { text.first.map { $0.isUppercase || $0.isLetter && !$0.isLowercase } == true || text.dropFirst().first.map("'’".contains) == true && text.dropFirst(2).first?.isUppercase == true }
     var isUpper: Bool { text.count > 1 && text == text.uppercased() && text != text.lowercased() }
     var isLetters: Bool { text.first?.isLetter == true }
 }
@@ -82,6 +82,8 @@ enum Lexicon {
     /// Whether a word in small letters is one any page may hold. A word the person has taught this Mac
     /// may be a friend's name, so it doesn't count.
     static func isOrdinary(_ word: String) -> Bool {
+        // What's in other letters isn't ordinary here: "Оксана".
+        if word.unicodeScalars.contains(where: { $0.properties.isAlphabetic && $0.value > 0x24F && !(0x1E00...0x1EFF ~= $0.value) }) { return false }
         if word.count < 2 || isDay(word) || titles.contains(word) || word.contains(where: \.isNumber) { return true }
         return known.withLock { known in
             if let held = known[word] { return held }
@@ -98,6 +100,9 @@ enum Lexicon {
             NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: $0, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
         }
     }
+
+    /// Whether this Mac spells a word and knows no meaning of it: "li", "bo" and "dev".
+    static func isMeaningless(_ word: String) -> Bool { isOrdinary(word) && !isDay(word) && !titles.contains(word) && NLEmbedding.wordEmbedding(for: .english)?.contains(word) == false }
 
     /// The words of `text` that the tagger takes for a person's name, and those for a place's or a firm's,
     /// as it stands and in the middle of a sentence. It reads a short line badly, so either will do.

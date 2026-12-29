@@ -49,7 +49,17 @@ enum Facts {
         guard let first = own.first else { return true }
         if ["i", "i'd", "we", "we'd"].contains(first.folded), let next = own.dropFirst().first, ["need", "want", "like", "love"].contains(next.folded) { return true }
         if ["can", "could", "would", "will", "when", "where", "what", "which", "who", "how", "is", "are", "do", "does", "did", "should"].contains(first.folded) { return true }
-        // The tagger knows a verb by where it stands: "Book" by itself may be a book.
+        return isVerb(first, in: part)
+    }
+
+    /// Whether `word` begins a part of an ask as what to do, though it's a name too: "Bill Marlowe Books £600".
+    static func isOrdered(_ ask: String, at word: Word) -> Bool {
+        guard Lexicon.given.contains(word.folded), Lexicon.isOrdinary(word.folded), let part = parts(of: ask).first(where: { $0.contains(word.range.lowerBound) }), String(ask[part]).words.first?.text == word.text else { return false }
+        return isVerb(String(ask[part]).words[0], in: String(ask[part]))
+    }
+
+    /// The tagger knows a verb by where it stands: "Book" by itself may be a book.
+    private static func isVerb(_ first: Word, in part: String) -> Bool {
         let tagger = NLTagger(tagSchemes: [.lexicalClass]), lead = "I'd like you to ", text = lead + first.folded + part[first.range.upperBound...]
         tagger.string = text
         return tagger.tag(at: text.index(text.startIndex, offsetBy: lead.count), unit: .word, scheme: .lexicalClass).0 == .verb
@@ -118,6 +128,23 @@ enum Facts {
         }
         return facts
     }
+
+    /// Ordinary words for what's private in anybody's life, by its kind. One of them stands for a word that has no like near it,
+    /// so that what Claude reads still makes sense, "I get migraines", and doesn't show where something is hidden.
+    static let ordinary: [(kind: String, words: [String])] = [
+        ("a part of somebody's body", "knee shoulder elbow ankle wrist hip neck thumb jaw heel spine toe"),
+        ("an illness or a condition somebody has", "asthma eczema arthritis glaucoma epilepsy gout anaemia psoriasis bronchitis pneumonia tinnitus insomnia"),
+        ("something that comes over somebody or shows on them", "headache cramp cough rash fever dizziness nausea swelling itch blister nosebleed tremor"),
+        ("a medicine or a treatment", "tablet injection inhaler ointment antibiotic painkiller vitamin physiotherapy acupuncture dialysis radiotherapy counselling"),
+        ("something that helps somebody to walk, hear, see or sit", "crutch splint wheelchair brace walker cane sling bandage cushion magnifier"),
+        ("something to eat or drink, or a meal", "breakfast lunch dinner egg milk celery mustard sesame walnut shrimp strawberry wheat"),
+        ("a stuff that things are made of or have in them", "wool latex nickel bleach perfume dye lanolin resin feather silicone rubber solvent"),
+        ("somebody of a certain age or closeness to them", "baby toddler teenager pensioner neighbour friend lodger colleague partner twin"),
+        ("something that happens in a family or between two people", "wedding divorce engagement separation adoption pregnancy christening reunion funeral honeymoon"),
+        ("a trouble with money, work or the law", "debt redundancy eviction bankruptcy lawsuit overdraft burglary dismissal probation strike"),
+        ("what somebody believes, or how they've chosen to live", "vegan vegetarian pacifist atheist agnostic humanist teetotaller feminist"),
+        ("something somebody does or leaves out", "skip miss drop forget delay shorten"),
+    ].map { ($0, $1.split(separator: " ").map(String.init)) }
 
     /// Words of the same kind, as far as this Mac knows: the nearest in meaning that don't have the word in them.
     static func near(_ word: String) -> [String] {

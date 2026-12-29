@@ -31,11 +31,13 @@ struct Details: Sendable {
 
     private static let email = Pattern(#"[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+"#)
     private static let handle = Pattern(#"@[\p{L}\p{N}_][\p{L}\p{N}._]+"#)
-    private static let ending = Pattern(#"(?i)(?:[•*·x]{2,}[\s\-]*|\bend(?:ing|s)(?:\s(?:in|with))?\s)(\d{4})(?!\d)"#)
+    private static let ending = Pattern(#"(?i)(?:[•*·x]{2,}[\s\-]*(?=\d{2,4}(?!\d))|\bend(?:ing|s)(?:\s(?:in|with))?\s(?=\d{4}(?!\d)))(\d{2,4})"#)
     private static let streets = "road rd street st lane ln avenue ave drive dr close crescent cres court ct place pl way terrace square sq hill grove gardens row mews walk boulevard blvd parkway pkwy highway hwy circle cir".replacing(" ", with: "|")
     private static let street = Pattern(#"(?i)(?<![\w.,£$€])\d{1,5}[a-z]?(?:-\d+)?,?\s(?-i:\p{Lu}[\p{L}'’.\-]*\s){1,4}("# + streets + #")\b\.?"#)
-    /// "LS6 2AB", and Canada's "K7L 3N6".
-    private static let postcode = Pattern(#"(?i)(?<!\w)(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d)(?!\w)"#)
+    /// "PO Box 179".
+    private static let box = Pattern(#"(?i)(?<!\w)P\.?\s?O\.?\s?Box\s\d{1,6}(?!\w)"#)
+    /// "LS6 2AB", and Canada's "K7L 3N6"; before a town "8021 KB" and "352 22", and "NY 11023".
+    private static let postcode = Pattern(#"(?i)(?<!\w)(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d|(?-i:(?:\d{4}\s[A-Z]{2}|\d{3}\s\d{2}|(?<=[A-Z]{2}\s)\d{5})(?=\s\p{Lu}|\s*$)))(?!\w)"#)
     /// Digits in groups or in one: "+44 7700 900123", "(202) 555-0147", "4000 1234 5678 9010".
     private static let digits = Pattern(#"(?<![\w.,£$€\-/:])(?:\+|\()?\d(?:[ .()\-]{0,2}\d){6,18}(?![\w:%]|[.,\-/]\d)"#)
     /// Letters and digits, or digits alone: "FW-2024-01934", "GB29 NWBK 6016", "#40213".
@@ -55,6 +57,7 @@ struct Details: Sendable {
         for (range, day, form) in Day.found(in: text) { take(range, [Detail(kind: .day, key: day.key)], day: (day, form)) }
         for match in ending.matches(in: text) { take(match.ranges[1]!, [Detail(kind: .ending, key: match[1]!)]) }
         for match in street.matches(in: text) { take(match.range, [Detail(kind: .street, key: street(match[0]!))]) }
+        for match in box.matches(in: text) { take(match.range, [Detail(kind: .street, key: letters(match[0]!))]) }
         for match in postcode.matches(in: text) { take(match.range, [Detail(kind: .postcode, key: letters(match[0]!))]) }
         for match in digits.matches(in: text) {
             let digits = match[0]!.filter(\.isNumber), isPhone = 9...15 ~= digits.count
@@ -112,18 +115,22 @@ struct Details: Sendable {
             switch detail.kind {
             case .email: let local = (names.given + names.family).lowercased() + digits(more); (made, marks) = (local + "@example." + ["com", "org", "net"].randomElement(using: &draw)!, [local])
             case .handle: let word = (names.given + names.family).lowercased() + digits(more); (made, marks) = ("@" + word, [word])
-            case .phone: made = home.phone(after: more, by: &draw); marks = [made]
+            case .phone, .postcode: made = home.isInvented ? Home.unlike(real, keeping: more > 100 ? 1 : 0, by: &draw) : detail.kind == .phone ? home.phone(after: more, by: &draw) : home.postcode(after: more, by: &draw); marks = [made]
             case .number: made = digits(8); marks = [made]
             case .ending: made = digits(4); marks = [made]
-            case .postcode: made = home.postcode(after: more, by: &draw); marks = [made]
-            case .street: let word = names.family; (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(word) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [word])
+            case .street: let word = home.isInvented ? Home.place(by: &draw) : names.family; (made, marks) = ("\(Int.random(in: 2...189, using: &draw)) \(word) \(["Road", "Street", "Lane", "Avenue"].randomElement(using: &draw)!)", [word])
             case .day:
+                // A child's stays a child's of about its age.
+                let its = Day(key: real), year = its?.year.flatMap { $0 > 2004 ? $0 - Int.random(in: 0...1, using: &draw) : nil }
+                let months = (7...10).map { (month + $0) % 12 + 1 }.filter { $0 != its?.month }
                 // A day past the twelfth reads one way only, however it's written.
-                let day = Day(year: Int.random(in: 1952...2004, using: &draw), month: (month + Int.random(in: 7...10, using: &draw)) % 12 + 1, day: Int.random(in: 13...28, using: &draw))
+                let day = Day(year: year ?? Int.random(in: 1952...2004, using: &draw), month: months.randomElement(using: &draw)!, day: Int.random(in: 13...28, using: &draw))
                 made = day.key; marks = []
             }
             let itself = Self.found(in: detail.kind == .ending ? "ending " + made : made).flatMap(\.could)
-            guard itself.allSatisfy({ byMade[$0] == nil && byReal[$0] == nil }) else { continue }
+            // As it's written, it has to be known again. Where no first digit but the real one will do, that says which country, and no more.
+            guard !home.isInvented || !itself.isEmpty || more > 900 else { continue }
+            guard itself.allSatisfy({ byMade[$0] == nil && byReal[$0] == nil && !found.could.contains($0) }) else { continue }
             // "© 2026" is the year, whatever a card ends in.
             if detail.kind == .ending && ["19", "20"].contains(made.prefix(2)) || [.ending, .number].contains(detail.kind) && isSeen(made) { continue }
             entries.append(Entry(real: real, made: made, marks: marks))
@@ -166,6 +173,8 @@ struct Day: Hashable, Sendable {
     private static let yearFirst = Pattern(#"(?<![\w\-/])(\d{4})([\-/])(\d{1,2})[\-/](\d{1,2})(?![\w\-/])"#)
     private static let yearLast = Pattern(#"(?<![\w\-/.])(\d{1,2})([\-/. ])(\d{1,2})[\-/. ](\d{4})(?![\w\-/])"#)
     private static let dayFirst = Pattern(#"(?i)(?<!\w)(\d{1,2})(st|nd|rd|th)? "# + names + #"\b(?:(,? )(\d{4}))?(?!\d)"#)
+    /// "25-Oct-2001".
+    private static let dashed = Pattern(#"(?i)(?<![\w\-/])(\d{1,2})([\-/.])"# + names + #"[\-/.](\d{4})(?![\w\-/])"#)
     private static let monthFirst = Pattern(#"(?i)(?<!\w)"# + names + #"\.? (\d{1,2})(st|nd|rd|th)?(?:(,? )(\d{4}))?(?![\d:])"#)
 
     static func found(in text: String) -> [(range: Range<String.Index>, day: Day, form: Form)] {
@@ -181,6 +190,10 @@ struct Day: Hashable, Sendable {
             take(match, Int(match[4]!), isDayFirst ? two : one, isDayFirst ? one : two,
                  Form(parts: isDayFirst ? ["d", "m", "y"] : ["m", "d", "y"], between: [match[2]!, match[2]!], isPadded: match[1]!.count == 2 && match[3]!.count == 2))
         }
+        for match in dashed.matches(in: text) {
+            let name = match[3]!, month = long.firstIndex { $0.lowercased().hasPrefix(name.prefix(3).lowercased()) }! + 1
+            take(match, Int(match[4]!), month, Int(match[1]!)!, Form(parts: ["d", "m", "y"], between: [match[2]!, match[2]!], isPadded: match[1]!.count == 2, month: name.count == 3 ? 3 : 99))
+        }
         for (pattern, isDayFirst) in [(dayFirst, true), (monthFirst, false)] {
             for match in pattern.matches(in: text) {
                 let name = match[isDayFirst ? 3 : 1]!, month = long.firstIndex { $0.lowercased().hasPrefix(name.prefix(3).lowercased()) }! + 1, parts: [Character] = isDayFirst ? ["d", "m"] : ["m", "d"]
@@ -190,6 +203,9 @@ struct Day: Hashable, Sendable {
         }
         return found
     }
+
+    /// Whether a line says it's somebody's birthday, "Tom, born 25 October 2014".
+    static func isBirthday(in line: String) -> Bool { line.words.contains { ["birthday", "birthdays", "born", "birth", "dob"].contains($0.folded) } }
 
     func written(_ form: Form) -> String {
         func two(_ number: Int) -> String { form.isPadded && number < 10 ? "0\(number)" : "\(number)" }

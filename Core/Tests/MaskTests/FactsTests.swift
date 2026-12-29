@@ -19,6 +19,13 @@ struct Scripted: Picking {
     var needless: [String] = []
     /// Capitalized words that are nobody's name, or whole lines whose word isn't.
     var plain: [String] = ["French", "Christmas", "Olive"]
+    /// The words that are the danger itself in a note about it, or nil where all may be.
+    var dangers: [String]?
+    /// Words of notes, or parts of them, that say what to answer.
+    var answers: [String] = []
+    var peoples: [String] = []
+    /// What kind of thing a private word is.
+    var kinds: [String] = []
     var isSilent = false
     var silentOn: Question.Kind?
 
@@ -34,6 +41,10 @@ struct Scripted: Picking {
             case .isLike: isLike
             case .givesAway: clues.contains { things[index].contains($0) }
             case .isNeeded: !needless.contains { things[index].contains($0) }
+            case .isDanger: dangers?.contains { things[index].has($0) } ?? true
+            case .answers: answers.contains { things[index].contains($0) }
+            case .isOrigin: peoples.contains(things[index])
+            case .isKind: kinds.contains { things[index].contains($0) }
             case .isFinal, .isAgainst, .isMissed, .fits, .signsIn: false
             }
         })
@@ -107,11 +118,11 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
 
     @Test func whereNotesCantBeReadNothingStarts() async throws {
         await #expect(throws: Key.Refusal.cantReadNotes) { try await clinic("Order lunch", notes: ["Hettie is allergic to nuts"], Scripted(isSilent: true)).told() }
-        struct NoDangers: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if question.kind == .harms { throw Scripted.Silent() }; return Set(things.indices) } }
+        struct NoDangers: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if question.kind == .harms { throw Scripted.Silent() }; return [.isName, .givesAway].contains(question.kind) ? [] : Set(things.indices) } }
         let key = Key(Errand(ask: "Order lunch", notes: ["Hettie is allergic to nuts"], site: "", today: .now), picker: NoDangers(), draw: Seeded(1))
         _ = try await key.told()
         await #expect(throws: Key.Refusal.cantReadNotes) { try await clinic("Order lunch", notes: ["Hettie is allergic to nuts"], Scripted(guards: ["allergic"], silentOn: .isPrivate)).told() }
-        await #expect(throws: Key.Refusal.cantReadNotes) { try await key.shown(Page(title: "", lines: [Line(.link, "Praline tart", place: 0)])) }
+        #expect(try await key.shown(Page(title: "", lines: [Line(.link, "Praline tart", place: 0)])).lines[0].words == "Praline tart", "home looks at it again before anything goes")
         let told = try await Key(Errand(ask: "Order lunch", notes: ["Hettie is allergic to nuts"], site: "", today: .now), draw: Seeded(1)).told()
         #expect(told.contains("noted something that can't be told") && !told.contains("nuts"))
     }
@@ -270,6 +281,70 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(try await clinic("Book a blood test", Scripted(isPrivate: ["blood"], isLike: false)).told().components(separatedBy: "\n")[0].hasSuffix(" test"))
         let bea = try await clinic("Order a cake", notes: ["Bea has an acrylate allergy."], Scripted(isPrivate: ["acrylate", "allergy"], guards: ["allergy"], isLike: false)).told()
         #expect(bea.contains(" allergy.") && !bea.has("acrylate"), "\(bea)")
+    }
+
+    private func shop(_ lines: [String], _ notes: [String], _ picker: Scripted, ask: String = "Send Mum four balls of yarn") async throws -> (told: String, shown: [String]) {
+        let key = Key(Errand(ask: ask, notes: notes, site: "Thistle Yarns", purpose: "Yarn and patterns", today: .now), picker: picker, draw: Seeded(1)), told = try await key.told()
+        return (told, try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words))
+    }
+
+    /// Where Claude can read what to keep away from, it judges by itself, and nothing of the page is marked or covered.
+    @Test func aDangerClaudeCanReadIsNotJudgedAtHome() async throws {
+        let yarns = ["Merino wool\n£5.00", "Bamboo needles\n£4.00"], wool = "Nothing with wool in it for the baby. It brings her out in a rash."
+        let read = try await shop(yarns, [wool, "No lilies in the house, they're poisonous."], Scripted(isPrivate: ["baby", "rash"], guards: ["wool", "lilies"], harms: ["wool"], dangers: ["wool"]))
+        #expect(read.told.contains("Nothing with wool in it for the ") && !read.told.has("baby") && read.shown == yarns, "\(read)")
+        let swapped = try await shop(yarns, [wool], Scripted(isPrivate: ["wool"], guards: ["wool"], harms: ["wool"], dangers: ["wool"]))
+        #expect(!swapped.told.has("wool") && swapped.shown[0].contains("(not with ") && !swapped.shown[0].has("wool") && swapped.shown[1] == yarns[1], "\(swapped)")
+        // Where no model says which word it is, it may be any.
+        let silent = try await shop(yarns, [wool], Scripted(isPrivate: ["baby"], guards: ["wool"], harms: ["wool"], silentOn: .isDanger))
+        #expect(silent.shown[0].contains("(not with "), "\(silent)")
+    }
+
+    /// A page nobody could judge goes on as it is: home's last look is behind it, and reads the real one.
+    @Test func aPageNobodyCanJudgeGoesOn() async throws {
+        let cakes = ["Baklava\n£5.00", "Plain scone\n£4.00"], told = try await shop(cakes, ["Bea is allergic to walnuts."], Scripted(isPrivate: ["walnuts"], guards: ["walnuts"], harms: ["Baklava"], plain: ["Baklava", "Plain"], silentOn: .harms), ask: "Order a cake")
+        #expect(told.shown == cakes && told.told.contains("allergic to ") && !told.told.has("walnuts"), "\(told)")
+    }
+
+    /// What decides whether a note is needed is what a page asks: then the part that answers it is told with that page, and no more.
+    @Test func aNoteIsToldWhenAPageAsksForIt() async throws {
+        let notes = ["We're paying by bank transfer, because Jonas lost his job.", "Paperless whenever there's a choice."], key = Key(Errand(ask: "Reserve the grey estate", notes: notes, details: ["country": "GB"], site: "Hollin Cars", today: .now), picker: Scripted(answers: ["bank transfer"]), draw: Seeded(1))
+        func pay(_ question: String, asks: [String] = []) -> Page { Page(title: "", lines: ["Not decided yet", "Card", "Bank transfer"].enumerated().map { var line = Line(.choice, $1, place: $0); line.question = question; line.asks = asks; return line }) }
+        #expect(try await !key.told().contains("bank transfer"))
+        let plain = Page(title: "", lines: [Line(.link, "Grey estate\n£8250.00", place: 0)])
+        #expect(try await key.shown(plain).lines.count == 1)
+        #expect(try await key.shown(pay("Country", asks: ["country"])).lines.count == 3)
+        for _ in 0..<2 {
+            let shown = try await key.shown(pay("Paying by")).lines
+            #expect(shown.count == 4 && shown[3].kind == .text && shown[3].number == nil && shown[3].words.contains("We're paying by bank transfer") && !shown[3].words.has("Jonas") && !shown[3].words.contains("job") && !shown[3].words.contains("Paperless"), "\(shown.map(\.words))")
+        }
+        #expect(try await key.shown(plain).lines.count == 1)
+        #expect(Key.questions(on: pay("Paying by")) == ["Paying by: Not decided yet, Card, Bank transfer"] && Key.questions(on: pay("Country", asks: ["country"])).isEmpty)
+    }
+
+    /// A word with no like near it gets an ordinary one of its kind, so nothing Claude reads shows where something is hidden; only
+    /// where nobody can say its kind is it one that nobody has.
+    @Test func aWordWithoutALikeGetsAnOrdinaryOneOfItsKind() async throws {
+        func told(_ picker: some Picking) async throws -> String { try await Key(Errand(ask: "Order a cake. Hettie takes warfarin", site: "", today: .now), picker: picker, draw: Seeded(1)).told() }
+        struct OfItsKind: Picking {
+            let its = Scripted(isPrivate: ["warfarin"], kinds: ["a medicine"]), medicines = Facts.ordinary.first { $0.kind.contains("medicine") }!.words
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isLike ? Set(things.indices.filter { medicines.contains(things[$0]) }) : try await its.picks(question, from: things) }
+        }
+        let ordinary = try await told(OfItsKind()), odd = try await told(Scripted(isPrivate: ["warfarin"], isLike: false))
+        #expect(!ordinary.has("warfarin") && OfItsKind().medicines.contains { ordinary.hasSuffix("takes " + $0) }, "\(ordinary)")
+        #expect(!odd.has("warfarin") && !Facts.ordinary.contains { $0.words.contains { odd.has($0) } }, "\(odd)")
+        #expect(Facts.ordinary.flatMap(\.words).allSatisfy { Lexicon.isOrdinary($0) && !Facts.isPlural($0) && $0 == $0.lowercased() })
+    }
+
+    /// Where somebody is from is another people's name, both ways, and what's only called so stays.
+    @Test(arguments: 0..<6) func whereSomebodyIsFromIsSwapped(seed: Int) async throws {
+        func key(_ ask: String, _ peoples: [String], silentOn: Question.Kind? = nil) -> Key { Key(Errand(ask: ask, site: "Visa Help", today: .now), picker: Scripted(plain: ["Polish", "Danish"], peoples: peoples, silentOn: silentOn), draw: Seeded(seed)) }
+        let ask = "Which visa do I need with a Polish passport? And nail polish", mine = key(ask, ["Polish"]), told = try await mine.told()
+        #expect(!told.contains("Polish") && told.hasSuffix("nail polish") && Regions.peoples.contains { told.contains("a \($0) passport") || told.contains("an \($0) passport") }, "\(told)")
+        #expect(try await mine.real(told, for: nil) == ask)
+        #expect(try await !mine.shown(Page(title: "", lines: [Line(.choice, "Polish", place: 0), Line(.choice, "Danish", place: 1)])).lines.contains { $0.words == "Polish" })
+        #expect(try await key("Find a Danish pastry", []).told() == "Find a Danish pastry")
+        #expect(try await !key("Find a Danish pastry", [], silentOn: .isOrigin).told().contains("Danish"))
     }
 
     /// The quick model says what's suspicious, the careful one judges that alone; and where that one can't say, it's all covered.

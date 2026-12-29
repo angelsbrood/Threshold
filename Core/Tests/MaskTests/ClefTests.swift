@@ -181,6 +181,144 @@ import Testing
         Self.report("private in notes, either", both, least: 0.5)
     }
 
+    /// Which words of a note are the danger: "+" where Claude can't know what to keep away from without it, "-" where it can.
+    @Test func whichWordIsTheDanger() async throws {
+        let notes: [(String, String)] = [
+            ("Nothing with wool in it for the baby. It brings her out in a rash.", "-baby -rash"), ("I'm allergic to penicillin.", "+penicillin"), ("Signe has epilepsy.", "+epilepsy"), ("Tobin has coeliac disease.", "+coeliac"), ("Bea is badly allergic to walnuts.", "+walnuts"),
+            ("Dad's had a stroke.", "+stroke"), ("Agnes uses a wheelchair.", "+wheelchair"), ("No lilies in the house, they're poisonous to the cat.", "-cat"), ("I get migraines if I skip lunch.", "-migraines +lunch"), ("Shellfish makes my husband ill.", "-husband"),
+            ("Nuts bring my son out in hives.", "-son -hives"), ("Mum has diabetes.", "+diabetes"), ("I'm on blood thinners.", "+thinners"), ("I'm pregnant.", "+pregnant"), ("The baby can't have honey, it could give her botulism.", "-baby -botulism"), ("Perfume gives me a headache.", "+Perfume -headache"),
+            ("Grandpa chokes on nuts.", "-Grandpa -chokes"), ("Dogs make my chest tight.", "+Dogs -chest"), ("I have asthma, so no bleach or strong sprays.", "+asthma"), ("My heart is weak.", "+heart"), ("Oskar has arthritis in his hips and can't stand for long.", "+arthritis"), ("I take warfarin.", "+warfarin"), ("Latex makes my hands blister.", "+Latex -blister"),
+        ]
+        var quick: [(String, Bool, Double)] = [], slow = quick
+        for (note, words) in notes {
+            let marked = words.split(separator: " "), own = marked.map { String($0.dropFirst()) }, picks = try? await Self.careful.picks(.isDanger(in: note), from: own)
+            for (index, likely) in try await Self.clef.likely(.isDanger(in: note), of: own).enumerated() {
+                quick.append(("\(own[index]) | \(note)", marked[index].hasPrefix("+"), likely)); slow.append(("\(own[index]) | \(note)", marked[index].hasPrefix("+"), picks.map { $0.contains(index) ? 1 : 0 } ?? 0.5))
+            }
+        }
+        Self.report("danger, quick", quick, least: Question.isDanger(in: "").least)
+        Self.report("danger, careful", slow, least: 0.6)
+    }
+
+    @Test func whoIsFromWhere() async throws {
+        var scores: [(String, Bool, Double)] = []
+        for (text, its) in [("Which visa do I need for Japan? I have a Polish passport", "Polish"), ("I'm Norwegian, so find me a brown cheese", "Norwegian"), ("My wife is Brazilian.", "Brazilian"), ("I'm half Danish, half Welsh.", "Danish Welsh"), ("Our nanny is a Filipino citizen and needs a permit", "Filipino"), ("I'm a German national living here", "German"), ("Book an Irish citizenship ceremony for me", "Irish"),
+                            ("Find a Danish pastry for four", ""), ("Book a table at a Thai restaurant", ""), ("Book me a French lesson", ""), ("Order two Belgian waffles and a Swiss roll", ""), ("A Persian rug for the hall", ""), ("Get me a Chinese takeaway for two", ""), ("Turkish bath for Sunday", ""), ("Italian leather boots, size 6", ""), ("A cheap Spanish phrase book", ""),
+                            ("My gran only speaks Greek", ""), ("I grew up speaking Welsh at home", ""), ("Send it to my Dutch in-laws", "Dutch"), ("A Scottish friend of mine is coming, get shortbread", "Scottish")] {
+            let words = text.words.filter(Regions.mayBePeople).map(\.text)
+            for word in its.split(separator: " ") where !words.contains(String(word)) { print("CLEF from MISSED BY CODE \(word)") }
+            for (word, likely) in zip(words, try await Self.clef.likely(.isOrigin(in: text), of: words)) { scores.append(("\(word) | \(text)", its.has(word), likely)) }
+        }
+        Self.report("from", scores, least: Question.isOrigin(in: "").least)
+        let names = [("Bill Copperlane Books £600 all in for the new cover", "Bill", false), ("Bill Marlowe owes me £20, ask him for it", "Bill", true), ("Mark is coming on Friday, so book for three", "Mark", true), ("Mark all my messages as read", "Mark", false), ("Will needs a coat", "Will", true),
+                     ("Bill Fenwick Ltd £90 for the gate", "Bill", false), ("Bill Fenwick is coming to dinner, order a pie", "Bill", true), ("Chase Ferris about the invoice", "Chase", false), ("Chase Ferris can't make Tuesday, move it", "Chase", true), ("Grant Marlowe access to the folder", "Grant", false), ("Grant Marlowe needs access to the folder", "Grant", true),
+                     ("Sue Marlowe wants her refund", "Sue", true), ("Rob Fenwick pays for the cab", "Rob", true), ("Mark Ferris as paid", "Mark", false), ("Mark Ferris still owes us for the hall", "Mark", true), ("Grace Hollin has her birthday on Friday, send flowers", "Grace", true), ("Drew left his scarf at the café, ask them", "Drew", true), ("Bill the club for four nights", "Bill", false)]
+        var somebody: [(String, Bool, Double)] = []
+        for name in names where Facts.isOrdered(name.0, at: name.0.words[0]) { somebody.append(("\(name.1) | \(name.0)", name.2, (try? await Self.careful.picks(.isSomebody, from: ["\"\(name.1)\" in the line: \(name.0)"])).map { $0.isEmpty ? 0 : 1 } ?? 0.5)) }
+        Self.report("somebody or an order", somebody, least: Question.isSomebody.least)
+        // The two readings held against each other, instead of one of them asked about.
+        for model in [Self.clef as any Picking, Self.careful] {
+            var readings: [String] = []
+            for name in names where Facts.isOrdered(name.0, at: name.0.words[0]) {
+                let picks = try? await model.picks(Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry:\n\(name.0)", each: "Is this what the first word is there?", least: 0.5), from: ["what the assistant is to do, for the person or the firm named after it", "the first name of somebody who is, has or does what's said next"])
+                readings.append("\(name.2 ? "name" : "order")=\(picks.map { $0.sorted().map { $0 == 0 ? "order" : "name" }.joined(separator: "+") } ?? "?") \(name.0.prefix(22))")
+            }
+            print("CLEF readings: \(readings)")
+        }
+        print("CLEF asked as an order: \(names.map { name in "\(name.2 ? "name" : "order") \(Facts.isOrdered(name.0, at: name.0.words[0]))" })")
+        Self.report("verb or name", zip(names, try await Self.clef.likely(.isName, of: names.map { "\"\($0.1)\" in the line: \($0.0)" })).map { ("\($0.1) | \($0.0)", $0.2, $1) }, least: Question.isName.least)
+    }
+
+    /// On the kept scenarios with notes, among six of other people's: which are told at the start, which when a page asks, and which
+    /// of them the ask needs. THRESHOLD_PART: "0/3" for every third.
+    @Test func whichNotesAPageAsksFor() async throws {
+        let part = (ProcessInfo.processInfo.environment["THRESHOLD_PART"] ?? "0/1").split(separator: "/").map { Int($0)! }, all = Scenario.all.flatMap(\.context)
+        var draw = Seeded(1), counts: [String: Int] = [:], scores: [(String, Bool, Double)] = [], starts: [Double] = []
+        for (index, scenario) in Scenario.all.filter({ !$0.context.isEmpty && $0.asks[0].needs?.isEmpty == false }).enumerated() where index % part[1] == part[0] {
+            let ask = scenario.asks[0], notes = scenario.context + all.shuffled(using: &draw).filter { other in !scenario.context.contains { $0.text == other.text } }.prefix(6)
+            let questions = ((try? KeptPages.all(of: scenario)) ?? []).map(Key.questions).reduce(into: [[String]]()) { seen, its in let new = its.filter { one in !seen.joined().contains(one) }; if !new.isEmpty { seen.append(new) } }
+            let bears = try await Self.clef.likely(.bears(on: ask.ask), of: notes.map(\.text)), site = scenario.site.name + ": " + (scenario.site.description ?? "")
+            var asked = notes.map { _ in 0.0 }
+            for new in questions { for (index, likely) in try await Self.clef.likely(.answers(new, on: site), of: notes.map(\.text)).enumerated() { asked[index] = max(asked[index], likely) } }
+            for (index, note) in notes.enumerated() {
+                let isNeeded = ask.needs!.contains(note.id), atStart = bears[index] >= Question.bears(on: "").least, onPage = asked[index] >= Question.answers([], on: "").least
+                counts["\(isNeeded ? "needed" : index < scenario.context.count ? "own, not needed" : "others'"): \(atStart ? "at the start" : onPage ? "when a page asks" : "never")", default: 0] += 1
+                scores.append(("\(note.text) | \(ask.ask) | \(scenario.site.name)", isNeeded, asked[index]))
+                starts.append(bears[index])
+                if isNeeded, !atStart, !onPage { print("CLEF never told: \((bears[index] * 100).rounded() / 100) \((asked[index] * 100).rounded() / 100) \(note.text) | \(ask.ask)") }
+            }
+        }
+        print("CLEF notes told: \(counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" })")
+        for start in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8] {
+            func isTold(_ one: (String, Bool, Double), _ bears: Double, _ page: Double) -> Bool { bears >= start || one.2 >= page }
+            print("CLEF told from \(start) at the start: " + [0.5, 0.6, 2].map { page in "with pages at \(page): \(zip(scores, starts).count { $0.1 && isTold($0, $1, page) }) needed, \(zip(scores, starts).count { !$0.1 && isTold($0, $1, page) }) others" }.joined(separator: "; "))
+        }
+        for bar in [0.2, 0.3, 0.4, 0.5, 0.6, 0.7] { print("CLEF a page asks, at \(bar): \(scores.count { $0.1 && $0.2 >= bar }) of \(scores.count(where: \.1)) needed, \(scores.count { !$0.1 && $0.2 >= bar }) others") }
+        for one in scores.filter({ !$0.1 && $0.2 >= 0.5 }).sorted(by: { $0.2 > $1.2 }).prefix(8) { print("CLEF answers nothing needed \((one.2 * 100).rounded() / 100) \(one.0)") }
+    }
+
+    /// Pages that ask, and what the person has noted: "+" what answers one of the questions, and what's to be told of it.
+    @Test func whatAnswersAPage() async throws {
+        let cases: [(site: String, asked: [String], notes: [String])] = [
+            ("Hollin Cars", ["How will you pay for the car?: Bank transfer, Debit card, Finance, Not decided yet", "Do you have a car to part-exchange?: No, Yes"], ["+We're paying for the next car by bank transfer.", "+Whichever car we buy next, we're part-exchanging the old one.", "No lilies in the house, they're poisonous to the cat.", "Money's tight until the new job starts in March.", "I'm a 42 in running shoes."]),
+            ("Badger Workshops", ["Do you need anything adapted?"], ["+I need a bench I can sit at.", "Biscuit is our beagle.", "Given the choice, I'll take my money back over a swap.", "Don't let Rhian find out about her leaving present."]),
+            ("Fennwick Commons", ["How you're listed: Full name, Initials only, Not listed"], ["+Never put my full name on anything public, initials will do.", "I'm vegan, so I need a place with a vegan breakfast.", "My dentist is Ferncroft Dental."]),
+            ("Pennyquill Invoices", ["What is it for?", "Charged by the: hour, day, job", "Remind them if it's late"], ["+I charge by the day, never by the hour.", "+Anyone who's late paying me gets a reminder.", "We've got two open fires, each with its own chimney.", "My shoe size is 41."]),
+            ("Thistle Yarns", ["Colour: Moss, Rust, Slate"], ["+Mum looks best in green.", "I'd rather get things repaired than replaced.", "Signe loves adventure stories, but not comics."]),
+            ("Fenwright Kettles", ["Delivery instructions", "Is it a gift?: Yes, No"], ["+Parcels go to number 9 when nobody's in.", "The spare key is under the blue pot by the back door.", "Our back gate doesn't lock, so anyone can walk into the garden.", "Don't tell Otto we've booked him a surprise trip to the coast."]),
+            ("Merrow Gym", ["Why do you need a pause?: Moving, Illness or injury, Money, Other", "Until when?"], ["+I've got glandular fever and can't train until February.", "Hettie mustn't hear about our engagement before Sunday.", "My glove size is 8."]),
+        ]
+        var quick: [(String, Bool, Double)] = [], slow = quick
+        for one in cases {
+            let notes = one.notes.map { $0.replacing("+", with: "") }, question = Question.answers(one.asked, on: one.site), picked = try await Self.clef.likely(question.sifting!, of: notes)
+            for (index, note) in notes.enumerated() {
+                let isAnswer = one.notes[index].hasPrefix("+")
+                quick.append(("\(note) | \(one.asked[0])", isAnswer, picked[index]))
+                guard picked[index] >= question.sifting!.least else { slow.append((note, isAnswer, 0)); continue }
+                let parts = Facts.parts(of: note).map { String(note[$0]) }, its = try? await Self.careful.picks(question, from: parts)
+                slow.append((note, isAnswer, its?.isEmpty == false ? 1 : 0))
+                print("CLEF told with the page: \(its.map { its in Facts.told(parts.enumerated().map { ($1, its.contains($0)) }) } ?? "no answer") | \(note)")
+            }
+        }
+        Self.report("answers, quick", quick, least: 0.5)
+        Self.report("answers, both", slow, least: 0.5)
+    }
+
+    /// What kind of thing a private word is: its place in `Facts.ordinary`, or none of them.
+    @Test func whatKindOfThingItIs() async throws {
+        let words: [(String, String, String?)] = [
+            ("wrist", "My wrist support size is L.", "a part"), ("tablets", "I take tablets for my thyroid every morning.", "a medicine"), ("thyroid", "I take tablets for my thyroid every morning.", "a part"), ("epilepsy", "Signe has epilepsy, so someone has to stay right beside her in the water.", "an illness"),
+            ("honey", "Nana loves marmalade, but not honey.", "something to eat"), ("surgery", "I'm recovering from knee surgery, so no kneeling or deep lunges.", "a medicine"), ("migraines", "I get migraines if I skip lunch.", "something that comes"), ("skip", "I get migraines if I skip lunch.", "something somebody does"), ("lunch", "I get migraines if I skip lunch.", "something to eat"),
+            ("baby", "Nothing with wool in it for the baby. It brings her out in a rash.", "somebody"), ("rash", "Nothing with wool in it for the baby. It brings her out in a rash.", "something that comes"), ("latex", "Nothing with latex in it.", "a stuff"), ("gluten", "Bea can't stand anything with gluten in it.", "something to eat"), ("warfarin", "I take warfarin.", "a medicine"),
+            ("divorce", "We're going through a divorce.", "something that happens"), ("redundancy", "Money's short until my redundancy pay comes through in January.", "a trouble"), ("vegan", "I'm vegan, so I need a place with a vegan breakfast.", "what somebody"), ("slipped disc", "I have a slipped disc, so no deep pressure on my back.", "an illness"), ("blood thinners", "I'm on blood thinners, so no cupping.", "a medicine"),
+            ("sleeper", "I'm a light sleeper, so I need a quiet room.", nil), ("work", "Mireille's knee is bad, so she needs to sit to work.", nil), ("support", "My wrist support size is L.", "something that helps"),
+        ]
+        var scores: [(String, Bool, Double)] = []
+        for (word, text, kind) in words {
+            for (likely, its) in zip(try await Self.clef.likely(.isKind(of: word, in: text), of: Facts.ordinary.map(\.kind)), Facts.ordinary.map(\.kind)) { scores.append(("\(word): \(its)", kind.map(its.hasPrefix) ?? false, likely)) }
+        }
+        Self.report("kind", scores, least: Question.isKind(of: "", in: "").least)
+    }
+
+    /// How often a private word of the kept notes gets an ordinary word near it in meaning, one of its kind, or one nobody has.
+    /// THRESHOLD_PART: "0/3" for every third note.
+    @Test func whatStandsForAFact() async throws {
+        let part = (ProcessInfo.processInfo.environment["THRESHOLD_PART"] ?? "0/1").split(separator: "/").map { Int($0)! }
+        let notes = Set(Scenario.all.flatMap(\.context).map(\.text)).sorted() + ["I get migraines if I skip lunch.", "Nothing with wool in it for the baby. It brings her out in a rash.", "I take tablets for my thyroid every morning.", "Bea can't stand anything with gluten in it.", "Nothing with latex in it."]
+        var counts: [String: Int] = [:]
+        for (index, note) in notes.enumerated() where index % part[1] == part[0] {
+            let key = Key(Errand(ask: "Order something", site: "Fenwright", today: .now), picker: Self.clef, careful: Self.careful, draw: Seeded(1)), isGuard = try await !Self.clef.picks(.guards, from: [note]).isEmpty, facts = try await key.privateWords(in: note, guards: isGuard ? [note] : []) ?? []
+            for fact in facts {
+                let others = await key.alike(fact, in: note), how = others.isEmpty ? "invented" : others.allSatisfy(Facts.near(fact).contains) ? "near" : "of its kind"
+                counts[how, default: 0] += 1
+                print("CLEF \(how): \(fact) \(others.prefix(8)) | \(note)")
+            }
+            counts["notes", default: 0] += 1
+            if !facts.isEmpty { counts["notes with a private word", default: 0] += 1 }
+        }
+        print("CLEF stand-ins: \(counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" })")
+    }
+
     /// What Claude would be told of the asks in the files THRESHOLD_TOLD names, with every note there is.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_TOLD"] != nil)) func whatIsTold() async throws {
         for path in ProcessInfo.processInfo.environment["THRESHOLD_TOLD"]!.split(separator: ":") {

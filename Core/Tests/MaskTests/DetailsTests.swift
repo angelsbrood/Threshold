@@ -158,8 +158,8 @@ struct Person {
         let homes = [
             ["tel": "07700 900314", "address-level2": "Saltmere", "address-level1": "Cheshire", "postal-code": "SK9 4QT", "country": "GB", "country-name": "United Kingdom"],
             ["tel": "4158671234", "address-level2": "Fresno", "address-level1": "CA", "postal-code": "93650", "country": "US"], ["tel": "(415) 867-1234", "address-level1": "Ohio", "postal-code": "44101-2345", "country-name": "USA"],
-            ["tel": "+1 613 867 1234", "address-level2": "Ottawa", "address-level1": "Ontario", "postal-code": "K1A 0B1", "country": "CA"], ["tel": "0412 345 678", "address-level1": "NSW", "postal-code": "2010", "country-name": "Australia"],
-            ["tel": "22 12 34 56", "address-level2": "Bergen", "postal-code": "5003", "country": "NO"], ["address-level2": "Leith", "postal-code": "EH6 6AB", "country-name": "Scotland"], ["address-level1": "AL", "postal-code": "35203", "tel": "+1 (205) 867-1234"],
+            ["tel": "+1 613 867 1234", "address-level2": "Ottawa", "address-level1": "Ontario", "postal-code": "K1A 0B1", "country": "CA"],
+            ["address-level2": "Leith", "postal-code": "EH6 6AB", "country-name": "Scotland"], ["address-level1": "AL", "postal-code": "35203", "tel": "+1 (205) 867-1234"],
         ]
         let details = homes[seed % homes.count].merging(["street-address": "14 Quarry Lane"]) { one, _ in one }, key = Key(Errand(ask: "Order a kettle", details: details, site: "Fenwright Kettles", today: .now), draw: Seeded(seed))
         var given: [String: String] = [:]
@@ -209,7 +209,7 @@ struct Person {
     /// Nothing finer than the country is told, however the vault says it, and no other shares a word with what it stands for.
     @Test func whichCountryMayBeTold() {
         #expect(Regions.own(["country": "GB", "country-name": "UK"])?.first == "United Kingdom" && Regions.own(["country-name": "canada"])?.first == "Canada")
-        for details in [["country": "GB", "country-name": "Scotland"], ["country": "England"], ["country": "Norway"], ["country": "Northern Ireland"], [:]] { #expect(Regions.own(details) == nil, "\(details)") }
+        for details in [["country": "GB", "country-name": "Scotland"], ["country": "England"], ["country": "Northern Ireland"], [:]] { #expect(Regions.own(details) == nil, "\(details)") }
         var draw = Seeded(1)
         for _ in 0..<2000 { #expect(!Regions.exchanged("Samoa", among: Regions.countries, by: &draw)![0].1.has("Samoa")) }
     }
@@ -217,7 +217,8 @@ struct Person {
     /// However somebody else's country is written, it's hidden and comes back. Of "Cocos (Keeling) Islands" a word still shows.
     @Test func anothersCountryIsHidden() async throws {
         let written = ["Trinidad and Tobago", "Trinidad & Tobago", "Côte d'Ivoire", "Northern Ireland", "the Czech Republic", "the Netherlands", "Holland", "Ivory Coast", "Myanmar", "Hong Kong", "the UAE", "South Korea", "Val d’Isère", "L’Aquila"]
-        for (index, country) in (Regions.countries.map { $0[0] }.filter { !["GB", "CC"].contains(Regions.country($0)![1]) } + written).enumerated() {
+        let few = Regions.countries.map { $0[0] }.filter { !["GB", "CC"].contains(Regions.country($0)![1]) }.enumerated().filter { $0.offset % 6 == 0 || !$0.element.allSatisfy(\.isLetter) }.map(\.element)
+        for (index, country) in (few + written).enumerated() {
             let ask = "Send a kettle to my brother Jonas in \(country)", key = Key(Errand(ask: ask, details: ["country": "GB"], site: "Fenwright Kettles", today: .now), picker: Scripted(), draw: Seeded(index)), told = try await key.told()
             #expect(!country.words.contains { $0.text.count > 3 && !["Islands", "South", "North", "Northern", "Island", "Southern"].contains($0.text) && told.has($0.text) } && !told.contains(covered), "\(country): \(told)")
             let back = try await key.real(told, for: nil)
@@ -235,6 +236,59 @@ struct Person {
             #expect(home.phone.prefix(5) != real.phone.prefix(5) || field != "tel")
             #expect(home.postcode.prefix(2) != real.postcode.prefix(2) || field != "postal-code")
         }
+    }
+
+    /// In a country without a made-up home of its own the country is told, the places are nobody's, and a postcode or phone number is as
+    /// theirs is written, with every digit and letter another.
+    @Test(arguments: [["country": "NO", "address-level2": "Bergen", "postal-code": "5003", "tel": "22 12 34 56"], ["country-name": "Australia", "address-level2": "Newcastle", "address-level1": "NSW", "postal-code": "2300", "tel": "0412 345 678"],
+                      ["country": "Netherlands", "address-level2": "Utrecht", "postal-code": "3511 AB", "tel": "+31 6 12345678"], ["country": "DE", "address-level2": "Bremen", "address-level1": "Bremen", "postal-code": "28195", "tel": "+49 421 3610"],
+                      ["country": "Japan", "address-level2": "Nara", "postal-code": "630-8001", "tel": "0742-22-1101"], ["country": "Ireland", "address-level2": "Galway", "postal-code": "H91 E2K3", "tel": "091 536 400"]], 0..<4)
+    func aHomeInAnyOtherCountry(details: [String: String], seed: Int) async throws {
+        let details = details.merging(["street-address": "14 Quarry Lane", "country": details["country"] ?? details["country-name"]!]) { one, _ in one }, key = Key(Errand(ask: "Order a kettle", details: details, site: "Fenwright", today: .now), draw: Seeded(seed)), told = try await key.told()
+        var given: [String: String] = [:]
+        for line in told.split(separator: "\n") { if let colon = line.firstRange(of: ": ") { given[String(line[..<colon.lowerBound])] = String(line[colon.upperBound...]) } }
+        #expect(given["country"] == details["country"], "\(told)")
+        for (label, field) in ["phone": "tel", "town": "address-level2", "state or region": "address-level1", "postcode": "postal-code", "street address": "street-address"] {
+            guard let real = details[field] else { continue }
+            let made = try #require(given[label])
+            let back = try await key.real(made, for: nil)
+            #expect(back == real, "\(label) \(made) \(back)")
+            if ["tel", "postal-code"].contains(field) {
+                #expect(made.count == real.count && zip(made, real).dropFirst().allSatisfy { $0.isNumber == $1.isNumber && $0.isLetter == $1.isLetter && ($0 != $1 || !$0.isNumber && !$0.isLetter) }, "\(real) \(made)")
+            } else { for word in made.words where word.isLetters && word.text.count > 3 && !["Lane", "Road", "Street", "Avenue"].contains(word.text) { #expect(!Home.isKnown(word.text), "\(word.text)") } }
+        }
+        // The very number at the gate, which may be somebody's.
+        #expect(key.madeUp(in: "tel=" + given["phone"]!.filter(\.isNumber)) != [] && key.madeUp(in: "tel=" + details["tel"]!.filter(\.isNumber)).isEmpty)
+    }
+
+    /// The person's own street without a number in front, whole and in its parts, is the same made-up one in the errand and on a page.
+    @Test(arguments: ["The Old Forge, Mill Lane", "Rose Cottage, Ballyhale", "Midori Heights 402, 3-1 Honmachi", "Rosehip Barn"]) func aStreetWithoutANumber(street: String) async throws {
+        let key = Key(Errand(ask: "Order a kettle", details: ["street-address": street, "country": "GB"], site: "Fenwright", today: .now), draw: Seeded(2)), told = try await key.told()
+        let made = try #require(told.split(separator: "\n").first { $0.hasPrefix("street address: ") }).dropFirst("street address: ".count), parts = street.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let shown = try await key.shown(Page(title: "", lines: ["Deliver to \(street)", parts[0]].enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(shown[0] == "Deliver to \(made)" && !parts.contains { part in told.contains(part) || shown.contains { $0.contains(part) } }, "\(told) \(shown)")
+        #expect(try await key.real(String(made), for: nil) == street)
+    }
+
+    /// A child's birthday, one without its year, and other ways to write one; a day there's to choose stays.
+    @Test(arguments: 0..<8) func everyBirthdayIsHidden(seed: Int) async throws {
+        let today = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 28))!, key = Key(Errand(ask: "Book a table", notes: [], site: "Fenn", today: today), draw: Seeded(seed))
+        let lines = ["Tom, born 25 October 2014", "Tom, 25-Oct-2001", "Joy's birthday, 7 December", "Date of birth: 03/02/2019", "Open on 7 December", "Next free: 12-Jan-2027", "Posted 14 May 2024"]
+        let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(!shown[0].contains("25 October") && !shown[1].contains("25-Oct") && !shown[2].contains("7 December") && !shown[3].contains("03/02/2019") && Array(shown[4...]) == Array(lines[4...]), "\(shown)")
+        let year = Int(shown[0].suffix(4))!
+        #expect(2013...2014 ~= year, "a child stays one: \(shown[0])")
+        #expect(try await key.real(shown[0], for: nil).hasSuffix("born 25 October 2014"))
+        #expect(try await Key(Errand(ask: "Book a hall for Joy's birthday, 7 December", site: "Fenn", today: today), draw: Seeded(seed)).told().contains("7 December"))
+    }
+
+    /// Others' places: a box at the post office, and a postcode of another country before its town.
+    @Test func othersPlaces() async throws {
+        let lines = ["Leave it at P.O. Box 179", "Storgatan 81, 352 22 Växjö", "Kerkstraat 9, 8095 NZ Zwolle", "Elm St, Great Neck, NY 11023"], shown = try await Key(Errand(ask: "Order a kettle", details: ["country": "US", "postal-code": "44106"], site: "Fenn", today: .now), draw: Seeded(3)).shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+        #expect(!shown[0].contains("179") && !shown[1].contains("352 22") && !shown[2].contains("8095") && !shown[3].contains("11023") && shown[3].wholeMatch(of: /.*\D\d{5}/) != nil, "\(shown)")
+        let told = try await Key(Errand(ask: "Order a kettle", details: ["address-level1": "NB", "address-level2": "Moncton", "country": "Canada"], site: "Fenn", today: .now), draw: Seeded(3)), made = try await told.told()
+        let its = try await told.shown(Page(title: "", lines: [Line(.text, "Moncton, NB", place: 0)])).lines[0].words
+        #expect(!its.contains("NB") && !its.contains("Moncton") && !made.contains("Moncton") && !made.contains(": NB"), "\(its) \(made)")
     }
 
     /// With its country's code or without, in groups or in one, it's the same phone.

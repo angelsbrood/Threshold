@@ -8,6 +8,8 @@ struct Pair: Sendable {
         case kin
         /// A fact, exchanged with another of its kind.
         case fact
+        /// A number or code of the vault, "H91 E2K3", wherever it stands; and what a people is called, but only with its capital.
+        case exact, people
         /// A text of the person's that goes as it is, swapped whole.
         case text
     }
@@ -105,7 +107,7 @@ struct Table: Sendable {
     func longestMatch(_ words: [Word], from start: Int, in text: String, _ way: Way) -> (Pair, Int)? {
         for side in (way == .made ? byReal : byMade)[words[start].folded] ?? [] where start + side.words.count <= words.count {
             let found = words[start..<(start + side.words.count)]
-            if zip(found, side.words).allSatisfy({ $0.folded == $1 }), pairs[side.pair].kind == .text || Self.isJoined(found, in: text) { return (pairs[side.pair], found.count) }
+            if zip(found, side.words).allSatisfy({ $0.folded == $1 }), [.text, .exact].contains(pairs[side.pair].kind) || Self.isJoined(found, in: text) { return (pairs[side.pair], found.count) }
         }
         return nil
     }

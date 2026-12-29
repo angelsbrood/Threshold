@@ -104,6 +104,49 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(key.madeUp(in: "to=Hettie+Marlowe&text=The+gate+code+has+changed").isEmpty)
     }
 
+    /// Somebody's name is found whatever the page has beside it: the same in small letters, one as short as a word, or in other letters.
+    @Test(arguments: [(["Hettie sent you a photo", "hettie.m@post.test"], ["Hettie", "hettie"]), (["Hettie sent you a photo", "hi hettie", "hettie liked this"], ["Hettie", "hettie"]), (["Oyelaran sent you a photo", "/u/oyelaran"], ["Oyelaran", "oyelaran"]),
+                      (["Message Li", "Dev", "Li Li", "Bo's number"], ["Li", "Dev", "Bo"]), (["Оксана sent you a photo", "Message Ελένη", "Message 秀英", "秀英"], ["Оксана", "Ελένη", "秀英"])])
+    func aNameHidesBehindNothing(lines: [String], names: [String]) async throws {
+        for picker in [Scripted(plain: ["Message"]) as (any Picking)?, nil] {
+            let shown = try await Key(errand("Find the last message"), picker: picker, draw: Seeded(1)).shown(Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
+            #expect(!names.contains { name in shown.contains { $0.has(name) || $0.contains(name) } }, "\(shown)")
+        }
+    }
+
+    /// A sign nobody sees within a name, "Ro\u{AD}sa", hides neither the name nor makes the key ask for ever.
+    @Test(.timeLimit(.minutes(1)), arguments: ["Rosa", "Ivy", "Ed"], ["\u{AD}", "\u{200B}"]) func aSignNobodySeesInAName(name: String, sign: String) async throws {
+        let split = String(name.prefix(1)) + sign + name.dropFirst()
+        for picker in [Scripted(), Scripted(plain: [name, split]), Scripted(isSilent: true), nil] {
+            let shown = try await Key(errand("Order a kettle", details: ["name": "\(name) Marlowe"]), picker: picker, draw: Seeded(1)).shown(Page(title: "", lines: [Line(.text, "Dear \(split),", place: 0), Line(.text, "\(split) Marlowe", place: 1)])).lines.map(\.words)
+            #expect(!shown[1].has(name) && !shown[1].has(split) && !shown[1].contains("Marlowe"), "\(shown)")
+        }
+        #expect(try await Key(errand("Tell Bohdan I'm late"), draw: Seeded(1)).told().hasSuffix(" I'm late"))
+    }
+
+    /// In the ask and the notes as well: "Message Li that I'm late".
+    @Test func aShortNameInTheAsk() async throws {
+        let told = try await Key(errand("Message Li that I'm late. Bo's number is on the fridge", notes: []), picker: Scripted(plain: ["Message"]), draw: Seeded(1)).told()
+        #expect(!told.has("Li") && !told.has("Bo") && told.hasPrefix("Message "), "\(told)")
+    }
+
+    /// A family word only a page has, and what a note that stays home says, are hidden there too.
+    @Test func whatOnlyAPageRepeats() async throws {
+        let key = Key(Errand(ask: "Cancel the gym", notes: ["We're going through a divorce."], site: "Fenn Gym", today: .now), picker: Scripted(isPrivate: ["divorce"]), draw: Seeded(1))
+        #expect(try await !key.told().contains("divorce"))
+        let shown = try await key.shown(Page(title: "", lines: [Line(.text, "Because you told us about your divorce", place: 0), Line(.text, "Dana (my sister)", place: 1)])).lines.map(\.words)
+        #expect(!shown[0].contains("divorce") && !shown[1].contains("Dana") && !shown[1].contains("sister"), "\(shown)")
+    }
+
+    /// "Bill Marlowe Books" is what to do and for whom, "Mark is coming" somebody: a model says, and where none does it's a name.
+    @Test func aVerbThatIsAName() async throws {
+        for (picker, isTold) in [(Scripted(plain: ["Bill"]), true), (Scripted(), false), (Scripted(silentOn: .isName), false)] {
+            let told = try await Key(errand("Bill Copperlane Books £600 all in"), picker: picker, draw: Seeded(1)).told()
+            #expect(told.hasPrefix("Bill ") == isTold && !told.has("Copperlane") && told.contains(" £600 all in"), "\(told)")
+        }
+        #expect(try await !Key(errand("Will has asthma, so no bleach"), picker: Scripted(plain: []), draw: Seeded(1)).told().has("Will"))
+    }
+
     /// A list of countries stays the site's own, but for the person's, which changes places with another on it; and a
     /// Georgia among people is one of them.
     @Test(arguments: 0..<10) func aListOfCountriesCanBeChosenFrom(seed: Int) async throws {

@@ -10,7 +10,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -32,6 +32,9 @@ public struct Question: Sendable {
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
                                  each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
+
+    /// The same of a word that what to do could begin with.
+    static let isSomebody = Question(kind: .isName, context: "Somebody asked their assistant this.", each: "Is this word here somebody's first name, and not what the assistant is to do?", least: 0.5)
 
     static func isPrivate(in text: String) -> Question {
         Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
@@ -65,9 +68,36 @@ public struct Question: Sendable {
             .sifted(at: 0.3, context: "Of somebody this is true: \(note)", each: "Could this be bad for them because of that, by what it is, what's in it or what happens there?")
     }
 
+    /// Which of the words of a note about somebody's safety that Claude reads another for are the danger itself. Where none is, it can
+    /// read what to keep away from.
+    static func isDanger(in note: String) -> Question {
+        Question(kind: .isDanger, context: "Somebody has to choose things for the people in this note without harming them:\n\(note)\n\nOne of its words is made unreadable for them.", each: """
+            If this word can't be read, could something be chosen that's bad for them, and nobody would see it? It couldn't if the word only says who it's about, or what a thing that the note still names does to them.
+            """, least: 0.3)
+    }
+
+    /// Whether a note, or a part of one, says what to answer on a page. `questions`: each with its answers to choose from.
+    static func answers(_ questions: [String], on site: String) -> Question {
+        Question(kind: .answers, context: "Somebody fills in a page of a website (\(site)) for the one who wrote these notes. The page asks:\n\(questions.joined(separator: "\n"))",
+                 each: "Does this say what to answer to one of these questions? It doesn't if it only says why, or if the person would rather keep it to themselves, since whoever runs the website will read it.", least: 0.5)
+            .sifted(at: 0.2, each: "Does this note say what to answer to one of these questions?")
+    }
+
+    /// Whether a word says where somebody is from.
+    static func isOrigin(in text: String) -> Question {
+        Question(kind: .isOrigin, context: "Somebody wrote this to their assistant:\n\(text)", each: """
+            Does this word say which country or people somebody in it comes from or belongs to? It doesn't if it only says what sort of food, language, lesson or other thing is meant.
+            """, least: 0.3)
+    }
+
     static func isLike(_ word: String, in text: String) -> Question {
         Question(kind: .isLike, context: "In this text the word \"\(word)\" will be replaced by another of the same kind, so that nobody learns the real one:\n\(text)",
                  each: "Is this another thing of the same kind as \"\(word)\", as common and as likely in its place, and not another word for \"\(word)\" or for a part of it?", least: 0.6)
+    }
+
+    /// What kind of thing a private word is, of those that ordinary words are known for.
+    static func isKind(of word: String, in text: String) -> Question {
+        Question(kind: .isKind, context: "Somebody wrote this to their assistant:\n\(text)", each: "Is what \"\(word)\" means there this?", least: 0.5)
     }
 
     /// `site`: what it's for, which everybody knows.
