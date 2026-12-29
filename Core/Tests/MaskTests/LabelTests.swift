@@ -363,4 +363,12 @@ import Testing
     @Test func whatStandsOverAValueStaysThere() async throws {
         #expect(try await shown(key("Move my visit"), ["Arrival", "Friday", "Guest", "Hettie Marlowe"]) == ["Arrival", "Friday", "Guest", "[full name]"])
     }
+
+    /// The person lives in Mobile, and "Mobile" is a word too: in a line of capitals the model says which it is there.
+    @Test func theirTownMayBeAWord() async throws {
+        let key = key("Move my visit", details: ["address-level2": "Mobile", "address-level1": "Alabama"])
+        _ = try await key.told()
+        let lines = ["Mobile phone", "Northgate Mobile Unit", "Our clinic in Mobile", "Mobile, AL"], its = try await shown(key, lines)
+        #expect(its[0] == lines[0] && its[1] == "[name 1] [town] Unit" && its[2] == "Our clinic in [town]" && !its[3].contains("Mobile"), "\(its)")
+    }
 }

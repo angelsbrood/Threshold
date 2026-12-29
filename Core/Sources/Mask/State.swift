@@ -213,7 +213,7 @@ struct State: Sendable {
         for line in text.split(whereSeparator: \.isNewline).map(String.init) where !regions.contains(line) {
             // "The Czech Republic" is one thing, and in the key already.
             let within = Set(table.places(in: line).map { String(line[$0.range]).words.map(\.folded) }.filter { $0.count > 1 }.joined())
-            let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair([$0]) != nil }, isOwn: { own.contains($0) || within.contains($0) }, isSmall: small.contains, isPlain: { plain.contains($0) || Regions.isWide($0) })
+            let names = People.names(in: line, isAsk: isAsk, hidesPlaces: hidesPlaces, isKnown: { table.pair([$0]) != nil }, isTown: { table.pair([$0])?.kind == .place }, isOwn: { own.contains($0) || within.contains($0) }, isSmall: small.contains, isPlain: { plain.contains($0) || Regions.isWide($0) })
             // "MN", where that's a state or somebody's letters already, is no name.
             for name in names.sorted(by: { $0.words < $1.words }) where !(name.words.count == 2 && !Regions.names.contains(name.words.folded) && name.words == name.words.uppercased() && [letters, initials].contains { $0.pair([name.words.folded]) != nil }) {
                 // "Bill Marlowe Books £600": who it is, or what to do.
@@ -227,7 +227,7 @@ struct State: Sendable {
             }
             // "Riverside is open on Sundays", where Riverside is a branch: whether it's that one here, too.
             _ = table.signed(line) { pair, words, at in
-                if pair.isOrdinary, [.name, .place].contains(pair.kind), sureness(of: pair, words, at, in: line) == .unsure, !asks.contains(Self.standing(pair.real, line)), !unsure.contains(where: { $0.line == line && $0.name.words.folded == pair.real.folded }) { unsure.append((People.Name(words: String(line[words[at.lowerBound].range.lowerBound..<words[at.upperBound - 1].range.upperBound])), line)) }
+                if pair.isOrdinary, pair.kind == .place, sureness(of: pair, words, at, in: line) == .unsure, !asks.contains(Self.standing(pair.real, line)), !unsure.contains(where: { $0.line == line && $0.name.words.folded == pair.real.folded }) { unsure.append((People.Name(words: String(line[words[at.lowerBound].range.lowerBound..<words[at.upperBound - 1].range.upperBound])), line)) }
                 return false
             }
         }
@@ -626,16 +626,18 @@ struct State: Sendable {
         guard first.isCapitalized else { return isBeside || isHandle && before != "." ? .yes : .no }
         // "Will's account", "Thank you, Grace!": only somebody has a thing or is spoken to.
         let isSomebody = after.map { "'’".contains($0) } == true || before == " " && text[..<first.range.lowerBound].last { $0 != " " } == "," && text[last.range.upperBound...].allSatisfy(\.isPunctuation)
+        // What a model said of a place in this line, if it was asked. A name it isn't asked about: that has a label at the least doubt.
+        let its = Self.standing(pair.real, text), said: Table.Sureness = pair.kind == .name || !asks.contains(its) ? .unsure : isThere.contains(its) ? .yes : .no
         // "Mobile" may be a town, and "Mobile: 555-0148" what a number is.
-        if pair.kind == .place, !isBeside, isWhole || at.lowerBound == 0 && after == ":" { let its = Self.standing(pair.real, text); return !asks.contains(its) ? .unsure : isThere.contains(its) ? .yes : .no }
+        if pair.kind == .place, !isBeside, isWhole || at.lowerBound == 0 && after == ":" { return said }
         if isBeside || isHandle || isWhole || isSomebody { return .yes }
         if Lexicon.names(in: text).people.contains(first.folded) { return .yes }
         let mark = text[..<first.range.lowerBound].last { !$0.isWhitespace }
         // "Will, are you coming?", "Will: see you there".
-        if mark == nil || ".!?:".contains(mark!) { return after == "," || after == ":" ? .yes : .unsure }
+        if mark == nil || ".!?:".contains(mark!) { return after == "," || after == ":" ? .yes : said }
         // In a line where every word has a capital, one more says nothing.
         let others = words.indices.filter { !at.contains($0) && words[$0].isLetters && words[$0].text.count > 3 }
-        return !others.isEmpty && others.allSatisfy { words[$0].isCapitalized } ? .unsure : .yes
+        return !others.isEmpty && others.allSatisfy { words[$0].isCapitalized } ? said : .yes
     }
 
     // MARK: - Towards the site
