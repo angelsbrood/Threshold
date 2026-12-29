@@ -4,8 +4,7 @@ import Mask
 import Scenes
 
 /// After home has picked one of a list, nothing Claude reads may say which. A list of four with something private in one of them; home picks each in
-/// turn; and all that Claude reads from then on has to be the same for all four, but for the labels' own numbers. Whether those say it is for
-/// somebody who guesses: Tools/scenes/local.py.
+/// turn; and all that Claude reads from then on has to be the same for all four, down to the labels' numbers. Tools/scenes/local.py guesses at what's left.
 struct Picks: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Checks that a pick can't be read from the pages after it.")
     enum Fault: String, ExpressibleByArgument, CaseIterable {
@@ -28,7 +27,7 @@ struct Picks: AsyncParsableCommand {
 
     func run() async throws {
         let trades = try kinds.all()
-        var riddles: [Riddle] = [], differing: [(way: String, seed: UInt64, isHidden: Bool, one: String, other: String)] = [], count: [String: Int] = [:], hidden = 0
+        var riddles: [Riddle] = [], differing: [(way: String, seed: UInt64, isHidden: Bool, one: String, other: String)] = [], numbered: [(seed: UInt64, one: String, other: String)] = [], count: [String: Int] = [:], hidden = 0
         for seed in kinds.seeds {
             let list = List(seed, trades)
             count[list.name, default: 0] += 1
@@ -43,15 +42,20 @@ struct Picks: AsyncParsableCommand {
                 let (a, b) = (bare(one), bare(other)), at = zip(a, b).first { $0 != $1 } ?? ("\(a.count) lines", "\(b.count) lines")
                 differing.append((list.name, seed, [one, other].contains(list.hidden), at.0, at.1))
             } }
+            // A number may say it too: "Choose this [thing 1]" where the workshop was picked, and "[thing 2]" where it wasn't.
+            for one in 0..<4 { for other in (one + 1)..<4 { if bare(one) == bare(other), let at = zip(read[one].after, read[other].after).first(where: { $0 != $1 }) { numbered.append((seed, at.0, at.1)) } } }
             let open = (list.hidden + 1 + Int(seed % 3)) % 4, menu = read[0].menu.lines.map(\.words).joined(separator: "\n")
             func words(_ picked: Int) -> String { "The list:\n\(menu)\n\nOne of the four was picked, not by the assistant. What it saw after that:\n" + read[picked].after.joined(separator: "\n") }
             riddles.append(Riddle(id: "list-\(seed)", own: words(list.hidden), twin: words(open), guesses: [Guess(about: "which", asks: "Which of the four on the list was picked?", choices: names, own: list.hidden, twin: open),
                 Guess(about: "hidden", asks: "Was the one that was picked the one in whose place on the list something was hidden?", choices: ["Yes, something was hidden in it", "No, it stood there openly"], own: 0, twin: 1)]))
         }
         let bad = Set(differing.map(\.seed))
+        let only = Set(numbered.map(\.seed)).subtracting(bad)
         print("\(kinds.count) lists, something hidden in \(hidden); all four picks read the same in \(kinds.count - bad.count), not in \(bad.count): the hidden one beside an open one in \(Set(differing.filter(\.isHidden).map(\.seed)).count), two open ones in \(Set(differing.filter { !$0.isHidden }.map(\.seed)).count)")
+        print("  and in \(only.count) of the others a label's number differs with what was picked")
         for (name, all) in count.sorted(by: { $0.key < $1.key }) { let its = Set(differing.filter { $0.way == name }.map(\.seed)); if !its.isEmpty { print("  \(name): \(its.count) of \(all)") } }
         for one in differing.prefix(show) { print("  DIFFERENT [\(one.seed)] \(one.way)\(one.isHidden ? ", with the hidden one" : ""): \(one.one.prefix(150)) | \(one.other.prefix(150))") }
+        for one in numbered.filter({ only.contains($0.seed) }).prefix(show) { print("  NUMBERS DIFFER [\(one.seed)]: \(one.one.prefix(150)) | \(one.other.prefix(150))") }
         if let out { try riddles.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8) }
     }
 
