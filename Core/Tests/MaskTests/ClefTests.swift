@@ -216,15 +216,14 @@ import Testing
         var somebody: [(String, Bool, Double)] = []
         for name in names where Facts.isOrdered(name.0, at: name.0.words[0]) { somebody.append(("\(name.1) | \(name.0)", name.2, (try? await Self.careful.picks(.isSomebody, from: ["\"\(name.1)\" in the line: \(name.0)"])).map { $0.isEmpty ? 0 : 1 } ?? 0.5)) }
         Self.report("somebody or an order", somebody, least: Question.isSomebody.least)
-        // The two readings held against each other, instead of one of them asked about.
-        for model in [Self.clef as any Picking, Self.careful] {
-            var readings: [String] = []
-            for name in names where Facts.isOrdered(name.0, at: name.0.words[0]) {
-                let picks = try? await model.picks(Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry:\n\(name.0)", each: "Is this what the first word is there?", least: 0.5), from: ["what the assistant is to do, for the person or the firm named after it", "the first name of somebody who is, has or does what's said next"])
-                readings.append("\(name.2 ? "name" : "order")=\(picks.map { $0.sorted().map { $0 == 0 ? "order" : "name" }.joined(separator: "+") } ?? "?") \(name.0.prefix(22))")
-            }
-            print("CLEF readings: \(readings)")
+        let ordered = names.filter { Facts.isOrdered($0.0, at: $0.0.words[0]) }
+        Self.report("somebody or an order, quick", zip(ordered, try await Self.clef.likely(.isSomebody, of: ordered.map { "\"\($0.1)\" in the line: \($0.0)" })).map { ("\($0.1) | \($0.0)", $0.2, $1) }, least: Question.isSomebody.least)
+        var alone: [(String, Bool, Double)] = []
+        for name in ordered {
+            let question = Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry:\n\(name.0)", each: "Is this what \"\(name.1)\" is there?", least: 0.5)
+            alone.append(("\(name.1) | \(name.0)", name.2, try await Self.clef.likely(question, of: ["the first name of somebody who is, has or does what's said next"])[0]))
         }
+        Self.report("somebody or an order, by its reading", alone, least: 0.5)
         print("CLEF asked as an order: \(names.map { name in "\(name.2 ? "name" : "order") \(Facts.isOrdered(name.0, at: name.0.words[0]))" })")
         Self.report("verb or name", zip(names, try await Self.clef.likely(.isName, of: names.map { "\"\($0.1)\" in the line: \($0.0)" })).map { ("\($0.1) | \($0.0)", $0.2, $1) }, least: Question.isName.least)
     }

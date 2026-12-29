@@ -176,7 +176,7 @@ public final class Key: Masking {
     private func settleNames() async {
         while case let all = state.withLock({ $0.unsure }), let first = all.first {
             let unsure = all.filter { $0.name.isOrder == first.name.isOrder }
-            let picks = try? await (first.name.isOrder ? careful ?? picker : picker)?.picks(first.name.isOrder ? .isSomebody : .isName, from: unsure.map { "\"\($0.name.words)\" in the line: \($0.line)" })
+            let picks = try? await picker?.picks(first.name.isOrder ? .isSomebody : .isName, from: unsure.map { "\"\($0.name.words)\" in the line: \($0.line)" })
             // What was asked once isn't asked again, however it's written there.
             let isSettled = state.withLock { state in
                 state.settle(unsure, picks)
@@ -265,7 +265,8 @@ public final class Key: Masking {
         guard let picker else { return [] }
         let near = Facts.near(word).filter { !text.has($0) }, like = near.isEmpty ? [] : ((try? await picker.picks(.isLike(word, in: text), from: near)) ?? []).filter(near.indices.contains).sorted().map { near[$0] }
         guard like.isEmpty, let kinds = try? await picker.picks(.isKind(of: word, in: text), from: Facts.ordinary.map(\.kind)) else { return like }
-        return kinds.sorted().flatMap { Facts.ordinary[$0].words }.filter { !text.has($0) && !near.prefix(3).contains($0) }
+        // The last kind is of what somebody does, and "lunch" may be that too.
+        return kinds.filter { kinds.count == 1 || $0 != Facts.ordinary.count - 1 }.sorted().flatMap { Facts.ordinary[$0].words }.filter { !text.has($0) && !near.prefix(3).contains($0) }
     }
 
     /// Which words of `text` are facts about somebody's life, and what each is exchanged with.

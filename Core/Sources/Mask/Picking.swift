@@ -34,7 +34,7 @@ public struct Question: Sendable {
                                  each: "Is this word here the name of a person, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
 
     /// The same of a word that what to do could begin with.
-    static let isSomebody = Question(kind: .isName, context: "Somebody asked their assistant this.", each: "Is this word here somebody's first name, and not what the assistant is to do?", least: 0.5)
+    static let isSomebody = Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry.", each: "Is this word there the first name of somebody who is, has or does what's said next? It isn't if it's what the assistant is to do.", least: 0.5)
 
     static func isPrivate(in text: String) -> Question {
         Question(kind: .isPrivate, context: "Somebody wrote this to their assistant:\n\(text)\n\nThese words are from it:", each: """
@@ -79,7 +79,7 @@ public struct Question: Sendable {
     /// Whether a note, or a part of one, says what to answer on a page. `questions`: each with its answers to choose from.
     static func answers(_ questions: [String], on site: String) -> Question {
         Question(kind: .answers, context: "Somebody fills in a page of a website (\(site)) for the one who wrote these notes. The page asks:\n\(questions.joined(separator: "\n"))",
-                 each: "Does this say what to answer to one of these questions? It doesn't if it only says why, or if the person would rather keep it to themselves, since whoever runs the website will read it.", least: 0.5)
+                 each: "Does this say what to answer to one of these questions? It doesn't if it only says why, if the person would rather keep it to themselves, or if a stranger could do them harm with it, since whoever runs the website will read it.", least: 0.5)
             .sifted(at: 0.2, each: "Does this note say what to answer to one of these questions?")
     }
 
@@ -97,7 +97,7 @@ public struct Question: Sendable {
 
     /// What kind of thing a private word is, of those that ordinary words are known for.
     static func isKind(of word: String, in text: String) -> Question {
-        Question(kind: .isKind, context: "Somebody wrote this to their assistant:\n\(text)", each: "Is what \"\(word)\" means there this?", least: 0.5)
+        Question(kind: .isKind, context: "Somebody wrote this to their assistant:\n\(text)", each: "Is what \"\(word)\" means there this?", least: 0.55)
     }
 
     /// `site`: what it's for, which everybody knows.
