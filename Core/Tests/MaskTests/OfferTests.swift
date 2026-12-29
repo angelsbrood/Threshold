@@ -134,7 +134,8 @@ struct OfferTests {
         _ = try await key.told(); _ = try await key.shown(shop)
         await key.picked([shop.lines[0]], among: [[shop.lines[1]]])
         let shown = try await key.shown(page("Your basket", [(.text, "Korma (large), $9.50"), (.link, "Korma (small), $6.50 instead")]))
-        #expect(shown.lines[0].words != shown.lines[1].words.replacing(" instead", with: "") && !shown.texts.contains { $0.has("Korma") || $0.contains("$") }, "\(shown.texts)")
+        let numbers = shown.lines.map { $0.words.firstMatch(of: /\[thing (\d+)/)?.1 }
+        #expect(numbers[0] != nil && numbers[1] != nil && numbers[0] != numbers[1] && !shown.texts.contains { $0.has("Korma") || $0.contains("$") }, "\(shown.texts)")
     }
 
     /// Each with the same button: what it's called stands above it.
