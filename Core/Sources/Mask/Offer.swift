@@ -107,6 +107,9 @@ struct Offer: Sendable {
     }
     private static let sentence = Pattern(#"[^\s.!?;·|](?:[^.!?;·|\n]|[.!?;](?!\s|$))*"#)
 
+    /// An amount of money, and the number in it.
+    static let money = Pattern(#"\p{Sc}\s?(\d+(?:[.,]\d+)*)"#)
+
     /// The name or line of theirs that begins with `words`, the last of which may be cut short.
     func whole(of words: [String]) -> String? {
         table.pairs.first { pair in

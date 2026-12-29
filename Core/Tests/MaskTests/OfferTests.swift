@@ -31,7 +31,7 @@ struct OfferTests {
             read.append(shown.texts)
             // One label for all that's said of it: how many words that has says whose it is.
             #expect(shown.lines[3].words.wholeMatch(of: /\[[^\]]+\]/) != nil, "\(shown.lines[3].words)")
-            #expect(shown.lines[0].words == "Basket" && shown.lines[5].words == "Delivery $2.00" && shown.lines[7].words == "All dishes come with rice")
+            #expect(shown.lines[0].words == "Basket" && shown.lines[5].words.hasPrefix("Delivery $[number ") && shown.lines[7].words == "All dishes come with rice")
             #expect(try await key.real(shown.lines[6].words, for: nil) == "Order \(name) now")
         }
         #expect(read[0].joined(separator: "\n").contains("[thing 1]"), "\(read[0])")
@@ -112,11 +112,14 @@ struct OfferTests {
             return Page(title: head.title, lines: head.lines + choices + [Line(.box, "How many", place: 50), Line(.button, "Add to order", place: 51)])
         }
         func after(_ dish: Dish, _ heat: String) -> [Page] {
+            // To the penny: what the dish costs with the delivery, and what's missing to twenty pounds.
+            func sum(_ more: Int) -> String { let all = Int(dish.price.filter(\.isNumber))! + more, pence = abs(all); return (all < 0 ? "-" : "") + "\(pence / 100).\(String(format: "%02d", pence % 100))" }
             let first = String(dish.name.split(separator: " ")[0]), item = String(dish.about.split(separator: " ").first { $0.count > 6 && !$0.contains("-") }!)
             return [
                 page("Order · \(isAt)", [(.heading, "Your order"), (.text, "\(dish.name) · \(heat) | ×1 | £\(dish.price)"), (.text, "Total | £\(dish.price)"), (.button, "Remove \(dish.name)"), (.link, "Go on")]),
                 page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"),
                                           (.text, "Tarka dal goes well with it. £8.50"), (.button, "Pay £\(dish.price)")]),
+                page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-2000).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
                 page("Thank you", [(.text, "Your \(dish.name.lowercased()) is on its way."), (.text, "\(dish.name)\n\(dish.about)\n£\(dish.price)")]),
             ]
         }
@@ -124,7 +127,7 @@ struct OfferTests {
         for one in offered {
             for heat in [0, 1] {
                 let key = Key(Errand(ask: "My sister's eating with us tonight, get her a curry she can have", notes: ["My sister has a bad nut allergy"], site: isAt, purpose: "Curry, biryani and naan to take away or have delivered", today: .now),
-                              picker: Scripted(isPrivate: ["nut", "allergy"], clues: ["Cashew", "cashews", "almonds"], bears: ["nut"], plain: ["Mild", "Medium", "Hot", "Chana", "Masala", "Aubergine", "Tarka", "Lamb", "Peas"]))
+                              picker: Scripted(isPrivate: ["nut", "allergy"], clues: ["Cashew", "cashews", "almonds"], bears: ["nut"], plain: ["Mild", "Medium", "Hot", "Chana", "Masala", "Aubergine", "Tarka", "Lamb", "Peas", "Raita", "Chutney", "Spend", "Pay"]))
                 let menu = page("\(isAt) · \(isAt)", [(.link, isAt), (.link, "Order (0)"), (.heading, "The menu"), (.heading, "Mains")] + dishes.flatMap { [(.link, $0.name), (.text, "\($0.about) · £\($0.price)")] } + [(.heading, "Rice"), (.link, "Pilau rice"), (.text, "Basmati with cardamom. · £3.50"), (.link, "Plain rice"), (.text, "Steamed basmati. · £3.00")])
                 func block(_ dish: Int) -> [Line] { Array(menu.lines[(4 + 2 * dish)...(5 + 2 * dish)]) }
                 _ = try await key.told()
@@ -148,6 +151,8 @@ struct OfferTests {
         for read in reads.dropFirst() {
             for (one, other) in zip(reads[0].said, read.said) { #expect(one == other, "\(reads[0].what) and \(read.what)") }
             #expect(read.said.count == reads[0].said.count)
+            // What else there is to choose from says its prices.
+            #expect(read.said.contains { $0.contains("£1.50") } && !read.said.contains { $0.contains("£2.00") }, "\(read.said)")
         }
     }
 

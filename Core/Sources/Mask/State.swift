@@ -59,6 +59,8 @@ struct State: Sendable {
     /// first, that are hidden in the text that's being shown.
     private(set) var offers: [Offer] = [], open: [Set<Int>] = []
     private var hiding: [Offer] = []
+    /// Where the lines of the page stand that are a list of further things with their prices.
+    private var priced: Set<Int> = [], isPriced = false
     private var draw: Draw
     private let thisYear: Int
     /// The days the ask names, so that a birthday's day isn't taken from it.
@@ -408,6 +410,11 @@ struct State: Sendable {
     /// `page` as it may be shown after that. What one of the picks leaves as it was another may still hide.
     mutating func turned(to page: Page) -> Page {
         open = []
+        // Two of them at least have one in the same place, and "Pay £11.95" below them isn't another.
+        priced = offers.isEmpty ? [] : Set(Order.lists(in: page.lines).flatMap { blocks in
+            let its = blocks.flatMap { block in block.filter { !Offer.money.matches(in: page.lines[$0].words).isEmpty }.map { (at: $0 - block.lowerBound, line: $0) } }
+            return its.filter { one in its.count { $0.at == one.at } > 1 }.map { page.lines[$0.line].place }
+        })
         return offers.reduce(page) { page, offer in
             let again = offer.again(page)
             open.append(Set(again.open.map { page.lines[$0].place }))
@@ -418,6 +425,7 @@ struct State: Sendable {
     /// `text` of a page, of its `line` or of its title.
     mutating func shown(_ text: String, in line: Line?) -> String {
         hiding = zip(offers, open).filter { _, open in line.map { !open.contains($0.place) } ?? true }.map(\.0).reversed()
+        isPriced = line.map { priced.contains($0.place) } ?? false
         defer { hiding = [] }
         return shown(text)
     }
@@ -503,6 +511,8 @@ struct State: Sendable {
         func add(_ range: Range<String.Index>, _ sign: @autoclosure () -> String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, sign())) } }
         for one in Details.found(in: piece) { if isPrivate(one, in: piece) { add(one.range, sign(for: one, in: piece)) } else if one.day != nil { add(one.range, String(piece[one.range])) } }
         for (range, pair) in hiding.flatMap({ $0.places(in: piece) }) { add(range, pair.sign) }
+        // What it costs with the delivery, or what's missing till that's for nothing, says what it costs.
+        if let pick = hiding.first?.pick, !isPriced { for match in Offer.money.matches(in: piece) where !said.contains(where: { Offer.money.matches(in: $0).contains { $0[1] == match[1] } }) { add(match.ranges[1]!, labels.sign("number", match[1]!, after: pick)) } }
         for range in sitesName(in: piece) { add(range, String(piece[range])) }
         // What looks like a label on the site's own page is none.
         if !isOwn { for range in Labels.found(in: piece) { add(range, labels.sign("private", String(piece[range]))) } }
