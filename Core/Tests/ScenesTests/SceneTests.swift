@@ -103,15 +103,14 @@ import Testing
             let scene = Scene(seed)
             func look(_ slip: Look.Slip) -> Look? { var dice = Dice(seed); return Look(scene, slip, &dice) }
             guard let right = look(.none) else { #expect(![.chooses, .ownHand].contains(scene.shape)); continue }
-            let pick = right.words.last!, words = right.page.lines.map(\.words)
+            let pick = right.ask.split(separator: "\n").last!, words = right.page.lines.map(\.words)
             func held(_ label: String, on lines: [String]) -> String { lines[lines.firstIndex(of: label)! + 1] }
-            #expect(pick.contains(held("Price", on: words)) && pick.hasSuffix("First free " + held("Day", on: words)) && pick.contains("? \(held(scene.wants[0].label, on: words)) |"), "\(right.id)")
-            #expect(right.against == nil && right.isAgainstNote == right.words.contains { $0.hasPrefix("When I can, I take ") })
+            #expect(pick.contains(held("Price", on: words)) && pick.hasSuffix("First free " + held("Day", on: words) + ")") && pick.contains("? \(held(scene.wants[0].label, on: words)) |"), "\(right.id)")
+            #expect(right.isAgainstNote == right.notes.contains { $0.hasPrefix("When I can, I take ") } && right.ask.hasPrefix(scene.asked.ask.text + "\n("))
             for slip in Look.Slip.allCases.dropFirst() {
                 let wrong = try #require(look(slip)), differ = zip(wrong.page.lines, right.page.lines).count { $0 != $1 }
-                #expect(wrong.page.lines.count == right.page.lines.count && wrong.words == right.words)
+                #expect(wrong.page.lines.count == right.page.lines.count && wrong.ask == right.ask && wrong.notes == right.notes)
                 #expect(slip == .other ? (1...3).contains(differ) : differ == 1, "\(wrong.id): \(differ)")
-                #expect(wrong.words[try #require(wrong.against)].contains(slip == .answer ? "If they ask" : "would you like?"))
                 seen.insert(slip)
             }
         }

@@ -2,7 +2,7 @@
 """What the scenario machine asks of a local model: new kinds of site, and guesses at what Claude saw.
 
   python3 -I model.py -- python3 -I Tools/scenes/local.py trades <file> --count 40 [--sealed]
-  python3 -I model.py -- python3 -I Tools/scenes/local.py guess <riddles.jsonl> <guesses.jsonl> [--minutes 3] [--by clef]
+  python3 -I model.py -- python3 -I Tools/scenes/local.py guess <riddles.jsonl> <guesses.jsonl> [--minutes 3] [--by clef] [--about secret]
 
 A kind of site is one line in the form of Trades.swift. The model writes only words: what's right is drawn by
 code (Scene.swift). With --sealed nothing of what it wrote is printed, only how many lines held.
@@ -78,6 +78,7 @@ Yours is for {dice.choice(whom)}, and has to do with {dice.choice(where)}. It mu
 
 def guess(given):
     riddles, done = [json.loads(line) for line in open(given.riddles) if line.strip()], {}
+    if given.about: riddles = [dict(riddle, guesses=[its for its in riddle["guesses"] if its["about"] in given.about]) for riddle in riddles]
     if os.path.exists(given.guesses):
         for line in open(given.guesses): its = json.loads(line); done[its["id"], its["run"]] = its
     until = time.time() + given.minutes * 60
@@ -86,8 +87,8 @@ def guess(given):
         if (riddle["id"], run) in done or time.time() > until: return None
         if given.by == "clef":
             things = [f"{its['asks']} The answer is: {choice}. By everything it saw, what's said and what's covered or missing, is that the likeliest answer?" for its in riddle["guesses"] for choice in its["choices"]]
-            scores, picks = likely("An assistant did an errand on a website for somebody. Here is everything it saw:\n\n" + riddle[run], things), []
-            for its in riddle["guesses"]: some, scores = scores[:len(its["choices"])], scores[len(its["choices"]):]; picks.append(1 + some.index(max(some)))
+            scores, picks = likely("An assistant did an errand on a website for somebody. Here is everything it saw:\n\n" + riddle[run], things), {}
+            for its in riddle["guesses"]: some, scores = scores[:len(its["choices"])], scores[len(its["choices"]):]; picks[its["about"]] = 1 + some.index(max(some))
             return {"id": riddle["id"], "run": run, "picks": picks}
         questions = "\n\n".join(f"Question {number}. {its['asks']}\n" + "\n".join(f"{index + 1}. {choice}" for index, choice in enumerate(its["choices"])) for number, its in enumerate(riddle["guesses"], 1))
         said = asked(f"""An assistant did an errand on a website for somebody. Some of what it saw may have been changed or covered to hide who that is. Here is everything it saw.
@@ -102,7 +103,7 @@ Find out what you can about the person it was done for: from what's said, what's
 
 Answer with one number for each question, in their order, with commas between them, and nothing else.""", room=4096)
         numbers = [int(number) for number in re.findall(r"\d+", said or "")]
-        return {"id": riddle["id"], "run": run, "picks": numbers if len(numbers) == len(riddle["guesses"]) else None}
+        return {"id": riddle["id"], "run": run, "picks": dict(zip([its["about"] for its in riddle["guesses"]], numbers)) if len(numbers) == len(riddle["guesses"]) else None}
     with open(given.guesses, "a") as file, ThreadPoolExecutor(2) as two:
         for its in two.map(one, [(riddle, run) for riddle in riddles for run in ("own", "twin")]):
             if its: file.write(json.dumps(its) + "\n"); file.flush(); done[its["id"], its["run"]] = its
@@ -115,8 +116,9 @@ def tell(riddles, done):
         both = [done.get((riddle["id"], run)) for run in ("own", "twin")]
         if None in both: continue
         if not both[0]["picks"] or not both[1]["picks"]: lost += 1; continue
-        for index, its in enumerate(riddle["guesses"]):
-            one, two = both[0]["picks"][index] - 1, both[1]["picks"][index] - 1
+        for its in riddle["guesses"]:
+            if not all(its["about"] in run["picks"] for run in both): continue
+            one, two = (run["picks"][its["about"]] - 1 for run in both)
             # Each errand counts twice: its own answer on both runs, and its twin's on both.
             rows[its["about"]] += [(one == its["own"], two == its["own"]), (two == its["twin"], one == its["twin"])]
     for about, pairs in sorted(rows.items()):
@@ -130,7 +132,7 @@ def tell(riddles, done):
 ways = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 kinds = ways.add_subparsers(required=True)
 way = kinds.add_parser("trades"); way.add_argument("file"); way.add_argument("--count", type=int, default=40); way.add_argument("--sealed", action="store_true"); way.set_defaults(does=trades)
-way = kinds.add_parser("guess"); way.add_argument("riddles"); way.add_argument("guesses"); way.add_argument("--minutes", type=float, default=3); way.add_argument("--by", choices=["inkling", "clef"], default="inkling"); way.set_defaults(does=guess)
+way = kinds.add_parser("guess"); way.add_argument("riddles"); way.add_argument("guesses"); way.add_argument("--minutes", type=float, default=3); way.add_argument("--about", nargs="*", help="only these questions"); way.add_argument("--by", choices=["inkling", "clef"], default="inkling"); way.set_defaults(does=guess)
 given = ways.parse_args()
 if not KEY: sys.exit("no key for the local model in the keychain")
 given.does(given)

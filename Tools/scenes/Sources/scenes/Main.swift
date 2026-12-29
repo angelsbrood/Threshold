@@ -211,7 +211,9 @@ struct Looks: AsyncParsableCommand {
     @Option(help: "No new page is begun after so many minutes.") var minutes = 3.0
     @Option(help: "Where the answers go, one a line; what's there is not asked again.") var out: String
 
-    struct Said: Codable { var id: String, slip: Look.Slip, isAgainstNote: Bool, against: [Int]?, missed: [Int]?, wanted: Int?, notes: Int, seconds: Double }
+    @Flag(help: "Asks too which notes the page leaves out, after the other question and not beside it. An errand doesn't ask that yet.") var missed = false
+
+    struct Said: Codable { var id: String, slip: Look.Slip, isAgainstNote: Bool, against: [Int]? = nil, why: String? = nil, seconds = 0.0, missed: [Int]? = nil }
 
     func run() async throws {
         let trades = try kinds.all(), until = Date.now.addingTimeInterval(minutes * 60), file = URL(filePath: out)
@@ -226,14 +228,20 @@ struct Looks: AsyncParsableCommand {
         let picker: any Picking = judge == .clef ? Clef { try KeyAlone.password() } : Inkling { try KeyAlone.password() }, home = HomeJudge(picker, careful: picker)
         for look in looks where Date.now < until {
             let start = Date.now
-            async let wrong = home.against(look.words, pressing: look.button, on: look.page), left = home.missed(Array(look.words.dropFirst()), asked: look.words[0], pressing: look.button, on: look.page)
-            let (against, missed) = (try? await wrong, try? await left)
-            said.append(Said(id: look.id, slip: look.slip, isAgainstNote: look.isAgainstNote, against: against?.sorted(), missed: missed?.sorted(), wanted: look.against, notes: look.words.count - 2, seconds: Date.now.timeIntervalSince(start)))
+            var one = Said(id: look.id, slip: look.slip, isAgainstNote: look.isAgainstNote)
+            // As ErrandRun.agrees asks it.
+            do { one.against = try await home.against([look.ask] + look.notes, pressing: look.button, on: look.page).sorted() } catch { one.why = "\(error)" }
+            one.seconds = Date.now.timeIntervalSince(start)
+            if missed { one.missed = try? await home.missed(look.notes, asked: look.ask, pressing: look.button, on: look.page).sorted() }
+            said.append(one)
             try said.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
         }
         for (name, some) in Dictionary(grouping: said, by: { $0.slip == .none ? $0.isAgainstNote ? "right, against a note of theirs" : "right" : "wrong: \($0.slip.rawValue)" }).sorted(by: { $0.key < $1.key }) {
-            print("\(name): \(some.count { $0.against?.isEmpty == false }) of \(some.count) held up, \(some.count { $0.missed?.isEmpty == false }) with a note found missing, \(some.count { $0.against == nil || $0.missed == nil }) without an answer")
+            let slow = some.map(\.seconds).sorted()
+            print("\(name): \(some.count { $0.against?.isEmpty == false }) of \(some.count) held up, \(some.count { $0.against == nil }) without an answer; \(Int(slow[slow.count / 2])) s in the middle, \(Int(slow.last!)) s at most"
+                + (missed ? "; \(some.count { $0.missed?.isEmpty == false }) with a note found left out" : ""))
         }
+        for (why, some) in Dictionary(grouping: said.compactMap(\.why), by: \.self) { print("  no answer, \(some.count) times: \(why.prefix(200))") }
         print("\(looks.count - said.count + known.count) left")
     }
 }

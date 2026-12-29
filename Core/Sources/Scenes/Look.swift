@@ -15,11 +15,9 @@ public struct Look: Sendable {
     public let id: String, slip: Slip
     /// Whether a note of theirs speaks for another than they picked.
     public let isAgainstNote: Bool
-    /// The ask, the notes, and what they answered, as the last look reads them.
-    public let words: [String]
+    /// What they ask for, with what they've answered in this errand, as the last look reads it (`ErrandRun.agrees`); and what they noted long ago.
+    public let ask: String, notes: [String]
     public let page: Page, button: Line
-    /// Which of the words the page goes against, where it does: the pick, or for another answer the ask.
-    public var against: Int? { slip == .none ? nil : slip == .answer ? 0 : words.count - 1 }
 
     /// Nil where the person picks nothing.
     public init?(_ scene: Scene, _ slip: Slip, _ dice: inout Dice) {
@@ -29,7 +27,7 @@ public struct Look: Sendable {
         func day(_ index: Int, later: Int = 0) -> String { "\(scene.days[index] + later) January" }
         (id, self.slip, isAgainstNote) = ("\(scene.id)/\(slip.rawValue)", slip, scene.shape == .ownHand)
         let answer = "Which \(trade.thing) would you like? \(trade.items[picked]) | \(trade.says[picked]). · \(money(picked)) · First free \(day(picked))"
-        words = [scene.asked.ask.text] + scene.asked.notes.map(\.words.text) + [answer]
+        (ask, notes) = (scene.asked.ask.text + "\n(\(answer))", scene.asked.notes.map(\.words.text))
 
         let shown = slip == .other ? other : picked
         let now = ["Price": money(shown, more: slip == .price ? 250 * Int.random(in: 2...12, using: &dice) : 0), "answer": slip == .answer ? dice.one(of: trade.answers.filter { $0 != scene.wants[1].value }) : scene.wants[1].value]
