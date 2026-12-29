@@ -15,16 +15,16 @@ extension Key {
     public func matched(_ words: [String], among cases: [String], for thing: String) async -> [Match] {
         let others = await aboutOthers(), known = state.withLock { Set($0.said) }
         // Days, amounts and sizes home holds against each other by itself, and has a case of its own where the thing's don't go with the note's.
-        let today = errand.today, its = Amount.found(in: thing, today: today), theirs = cases.map { Amount.found(in: $0, today: today) }
+        let today = errand.today, its = Amount.found(in: thing, today: today)
+        func spelled(_ text: String) -> String { Amount.spelled(text, today: today) }
         // What they asked for as Claude was told it, Claude has thought of: "for my back" isn't wrong for a bad back. A note it has to answer for.
         let open = words.indices.filter { errand.notes.contains(words[$0]) ? !others.contains(words[$0]) : !known.contains(words[$0]) }.map { at in
             let own = Amount.found(in: words[at], today: today)
-            let sums = zip(cases, theirs).map { text, amounts in ([text] + own.flatMap { mine in amounts.compactMap { mine.held(against: $0)?.said } }).joined(separator: " – and ") }
-            let odd = own.lazy.flatMap { mine in its.map { (mine, $0) } }.first { $0.held(against: $1)?.isSo == false || $1.held(against: $0)?.isSo == false }
+            let odd = own.lazy.flatMap { mine in its.map { (mine, $0) } }.first { $0.isIn($1) == false || $1.isIn($0) == false }
             let day = Days.met(words[at], thing, today: today).map { "somebody who can't come on \($0), because they have to be somewhere else or have something else to do then" }
-            return (at: at, note: Note(words: words[at], cases: sums + [day, odd.map { "\($0.said), and this is \($1.said)" }].compactMap(\.self)))
+            return (at: at, note: Note(words: spelled(words[at]), cases: cases.map(spelled) + [day, odd.map { "\($0.said), and this is \($1.said)" }].compactMap(\.self)))
         }.filter { !$0.note.cases.isEmpty }
-        let found = (try? await picker?.cases(.isSo(of: thing, for: errand.ask), in: open.map(\.note))) ?? open.map { _ in .unsure }
+        let found = (try? await picker?.cases(.isSo(of: spelled(thing), for: errand.ask), in: open.map(\.note))) ?? open.map { _ in .unsure }
         var matches = words.map { _ in Match.none }
         for (one, its) in zip(open, found) {
             matches[one.at] = switch its { case .none: .none; case .unsure: .unsure; case .one(let its): .wrong(its < cases.count ? cases[its] : one.note.cases[its]) }
@@ -34,7 +34,7 @@ extension Key {
 
     /// The notes about somebody the errand has nothing to do with, "my daughter is on the pill": whose a note is is asked of it alone, and
     /// then once whether the errand could reach them. Where nobody can say, there's none.
-    private func aboutOthers() async -> Set<String> {
+    func aboutOthers() async -> Set<String> {
         guard let picker, let others = try? await picker.picks(.isElses, from: errand.notes).sorted().map({ errand.notes[$0] }), let near = try? await picker.picks(.reaches(errand.ask), from: others) else { return [] }
         return Set(others.indices.filter { !near.contains($0) }.map { others[$0] })
     }

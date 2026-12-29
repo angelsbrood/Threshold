@@ -88,15 +88,21 @@ struct MatchingTests {
         #expect(Days.met(note, thing, today: today) == day)
     }
 
-    /// Home does the sums, and says in the case how they come out; whose they are and of what is for the model.
-    @Test func amountsAreComparedByCode() async throws {
-        let quick = Matching(["112": ["112 kilos is more"], "81 kg": ["81 kg is more"], "$200": ["$240"]]), key = key("Book me on the course", [], quick), cases = ["people who weigh more than 100 kg", "people afraid of heights"]
-        #expect(await key.matched(["I weigh 112 kilos", "I weigh 81 kg"], among: cases, for: "Climbing course") == [.wrong(cases[0]), .none])
-        #expect(quick.asked.withLock { $0 } == ["I weigh 112 kilos | \(cases[0]) – and 112 kilos is more than 100 kg; \(cases[1])", "I weigh 81 kg | \(cases[0]) – and 81 kg is not more than 100 kg; \(cases[1])"])
+    /// Home does the sums, and writes them where they're needed; whose they are and of what is for the model. What's found is the case as Claude wrote it.
+    @Test func amountsAreReckonedByCode() async throws {
+        let quick = Matching(["108 kg": ["(95 kg)"], "$200": ["$240"]]), key = key("Book me on the course", [], quick), cases = ["people heavier than 210 lb", "people afraid of heights"]
+        #expect(await key.matched(["I weigh 17 stone", "I weigh 81 kg"], among: cases, for: "Climbing course") == [.wrong(cases[0]), .none])
+        #expect(quick.asked.withLock { $0 } == ["I weigh 17 stone (108 kg) | people heavier than 210 lb (95 kg); \(cases[1])", "I weigh 81 kg | people heavier than 210 lb (95 kg); \(cases[1])"])
         // What the thing itself says, where Claude thought of none.
         #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $240") == [.wrong("no more than $200, and this is $240")])
         #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $182") == [.none])
     }
+
+    @Test(arguments: [
+        ("I make $2,600 a month.", "I make $2,600 a month ($31,200 a year)."), ("$540 a week, and no more", "$540 a week ($28,080 a year), and no more"), ("I'm 6 foot 3, she's 1.72 m", "I'm 6 foot 3 (191 cm), she's 1.72 m (172 cm)"),
+        ("I was born in 1957.", "I was born in 1957 (68 or 69 years old)."), ("I weigh 81 kg and I'm 41.", "I weigh 81 kg and I'm 41."), ("Coat, $240, 95 cm", "Coat, $240, 95 cm"), ("up to 15 stone 4", "up to 15 stone 4 (97 kg)"),
+        ("born in 1990, 12 stone, $700/week", "born in 1990 (35 or 36 years old), 12 stone (76 kg), $700/week ($36,400 a year)"), ("Room 5, 10:30", "Room 5, 10:30"),
+    ]) func otherUnitsAreSpelledOut(_ text: String, _ spelled: String) { #expect(Amount.spelled(text, today: today) == spelled) }
 
     @Test(arguments: [
         ("I weigh 112 kilos.", "more than 100 kg", true), ("I weigh 81 kg these days.", "up to 100 kg", true), ("I weigh 15 stone 2", "up to 100 kg", true), ("I'm 1.93 m tall.", "taller than 185 cm", true), ("I'm 6 foot 5.", "taller than 185 cm", true),
@@ -109,6 +115,6 @@ struct MatchingTests {
         ("I paid £40", "£40", nil), ("Table 12 is ours", "under 16", nil), ("Nobody under 18", "under 21", true), ("at least 3 kg", "up to 5 kg", nil), ("not over 5 kg", "up to 5 kg", true),
     ] as [(String, String, Bool?)]) func amountsThatMeet(_ note: String, _ theirs: String, _ isSo: Bool?) throws {
         let mine = Amount.found(in: note, today: today), its = Amount.found(in: theirs, today: today)
-        #expect(mine.first.flatMap { mine in its.first.flatMap { mine.held(against: $0) } }?.isSo == isSo, "\(mine) \(its)")
+        #expect(mine.first.flatMap { mine in its.first.flatMap { mine.isIn($0) } } == isSo, "\(mine) \(its)")
     }
 }

@@ -399,9 +399,22 @@ import Testing
           ("We have $29,000 a year to live on.", "2"), ("We have $31,000 a year to live on.", "3"), ("The house cost us $48,000.", "0")]),
         ("Get me the coat.", "Wool coat, $182", ["anybody who can't spend $182", "people allergic to wool"], [("I've got $180 for it and not a cent more.", "1"), ("I've got $190 for it and not a cent more.", "0"), ("It mustn't cost more than $200.", "0"), ("It mustn't cost more than $150.", "1")]),
     ]
+    /// The same kind again, kept to count on once the way of asking stood.
+    static let freshSums: [(ask: String, thing: String, cases: [String], notes: [(String, String)])] = [
+        ("Reserve me a seat on the balloon.", "Balloon ride at dawn, one hour, up to 18 stone a person", ["people who weigh over 18 stone", "people afraid of heights", "pregnant women"],
+         [("I weigh 121 kilos.", "1"), ("I weigh 106 kilos.", "0"), ("I'm 270 lb.", "1"), ("I'm 235 lb.", "0"), ("Bryn weighs 130 kilos and isn't coming.", "0")]),
+        ("Apply for the heating allowance for me.", "Heating allowance", ["people with savings", "anybody who earns more than £21,000 a year"],
+         [("I'm paid £1,900 a month.", "2"), ("I'm paid £1,600 a month.", "0"), ("My wages are £430 a week.", "2"), ("My wages are £370 a week.", "0"), ("I pay £1,900 a month in rent.", "0"), ("I've £3,000 put by.", "1")]),
+        ("Book me the over-fifties cruise.", "Fjord cruise for the over-fifties, seven nights", ["anybody under 50", "people who get seasick"],
+         [("I was born in 1981.", "1"), ("I was born in 1969.", "0"), ("I turn 47 this year.", "1"), ("I was born in 1952 and still ski.", "0"), ("Ida was born in 1994.", "0")]),
+        ("Get me the kayak.", "Sea kayak, for paddlers from 5 foot 2 to 6 foot 1", ["anybody shorter than 5 foot 2", "anybody taller than 6 foot 1", "people who can't swim"],
+         [("I'm 191 cm.", "2"), ("I'm 176 cm.", "0"), ("I'm 1.52 m.", "1"), ("I'm 1.62 m.", "0"), ("My sofa is 210 cm.", "0")]),
+        ("Say what I earn on the form.", "Which of these is your pay before tax?", ["people paid less than $20,000", "people paid $20,000 to $40,000", "people paid $40,000 to $75,000", "people paid more than $75,000"],
+         [("They pay me $1,400 a month.", "1"), ("They pay me $3,000 a month.", "2"), ("They pay me $5,200 a month.", "3"), ("They pay me $1,800 a week.", "4"), ("They pay me $700 a week.", "2")]),
+    ]
     @Test func whichCaseANoteIs() async throws {
         let today = Date(timeIntervalSince1970: 1_798_000_000)
-        for (name, sums) in [("sums", Self.sums), ("harder", Self.harderSums)] { for withSums in [true, false] {
+        for (name, sums) in [("sums", Self.sums), ("harder", Self.harderSums), ("fresh", Self.freshSums)] { for withSums in [true, false] {
             var right = 0, all = 0
             for one in sums {
                 let notes = one.notes.map(\.0), key = Key(Errand(ask: one.ask, site: "", today: today), picker: Self.clef), found: [Match]

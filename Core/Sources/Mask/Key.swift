@@ -146,9 +146,10 @@ public final class Key: Masking {
 
     /// The notes that weren't told, where one answers what `page` asks: then the part that does is told with it.
     private func learnAnswers(to page: Page) async {
-        let asked = Self.questions(on: page), (untold, new) = state.withLock { state in (state.untold, asked.filter { state.answers[$0] == nil }) }
-        guard let picker, let untold, !untold.isEmpty, !new.isEmpty else { return }
-        let site = errand.site + ": " + errand.purpose
+        let asked = Self.questions(on: page), (home, new) = state.withLock { state in (state.untold, asked.filter { state.answers[$0] == nil }) }
+        guard let picker, let home, !home.isEmpty, !new.isEmpty else { return }
+        // "My sister-in-law is vegan" is nothing for the kitchen where she isn't eating.
+        let others = await aboutOthers(), untold = home.filter { !others.contains($0) }, site = errand.site + ": " + errand.purpose
         guard let picks = try? await picker.picks(.mayAnswer(new, on: site), from: untold) else { return }
         let notes = picks.sorted().map { untold[$0] }, parts = notes.map { note in Facts.parts(of: note).map { String(note[$0]) } }
         guard let all = notes.isEmpty ? [] : try? await picker.picks(.answers(new, on: site), from: Array(parts.joined())) else { return }

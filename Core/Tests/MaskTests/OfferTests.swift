@@ -117,6 +117,15 @@ struct OfferTests {
         #expect(!shown.texts.contains { $0.has("Thursday") || $0.contains("21") || $0.contains("14:30") } && shown.lines[2].words == "Please come ten minutes early", "\(shown.texts)")
     }
 
+    /// Two that only differ behind their name: a page that has both says which is which without saying which was picked.
+    @Test func twoOfOneName() async throws {
+        let key = key(), shop = page("Our menu", [(.button, "Korma (large), $9.50"), (.button, "Korma (small), $6.50")])
+        _ = try await key.told(); _ = try await key.shown(shop)
+        await key.picked([shop.lines[0]], among: [[shop.lines[1]]])
+        let shown = try await key.shown(page("Your basket", [(.text, "Korma (large), $9.50"), (.link, "Korma (small), $6.50 instead")]))
+        #expect(shown.lines[0].words != shown.lines[1].words.replacing(" instead", with: "") && !shown.texts.contains { $0.has("Korma") || $0.contains("$") }, "\(shown.texts)")
+    }
+
     /// Each with the same button: what it's called stands above it.
     @Test func theSameButtonForAll() async throws {
         let key = key(), shop = page("Our menu", [(.heading, "Vegetable korma"), (.button, "Add to basket"), (.heading, "Lamb bhuna"), (.button, "Add to basket")])

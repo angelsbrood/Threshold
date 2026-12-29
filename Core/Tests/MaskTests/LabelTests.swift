@@ -6,7 +6,7 @@ import Testing
 @Suite struct LabelTests {
     /// Says rightly what's private, needed and like another, by lists.
     struct Knowing: Picking {
-        var facts: Set<String> = [], names: Set<String> = [], bears: Set<String> = [], unneeded: [String] = [], unlike: Set<String> = ["none of these", "other"], answers: [String] = [], tells: [String] = [], people: Set<String> = [], safety: [String] = []
+        var facts: Set<String> = [], names: Set<String> = [], bears: Set<String> = [], unneeded: [String] = [], unlike: Set<String> = ["none of these", "other"], answers: [String] = [], tells: [String] = [], people: Set<String> = [], safety: [String] = [], elses: [String] = [], near: [String] = []
         func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
             Set(things.indices.filter { index in
                 let thing = things[index]
@@ -21,6 +21,8 @@ import Testing
                 case .givesAway: tells.contains { thing.folded.contains($0) }
                 case .isRelation: people.contains(thing.words[0].folded)
                 case .guards, .matters: safety.contains { thing.contains($0) }
+                case .isElses: elses.contains { thing.contains($0) }
+                case .reaches: near.contains { thing.contains($0) }
                 default: false
                 }
             })
@@ -316,6 +318,14 @@ import Testing
         _ = try await key.told()
         let shown = try await key.shown(Page(title: "Before you come", lines: [Line(.box, "How do you sleep, and when can you come?", number: 1, place: 0)])).lines.last!.words
         #expect(shown.contains("I sleep badly") && shown.contains("before ten") && !shown.contains("the bus") && !shown.contains("since May"), "\(shown)")
+    }
+
+    /// What's the matter with somebody the errand doesn't reach is nothing for the kitchen, though it would answer the box.
+    @Test func whatOthersCantEatStaysHome() async throws {
+        let notes = ["My sister-in-law can't eat nuts.", "Bryn can't eat celery."], key = key("Order lunch for Bryn and me", notes: notes, Knowing(answers: ["eat"], elses: notes, near: ["Bryn"]))
+        _ = try await key.told()
+        let shown = try await key.shown(Page(title: "Your order", lines: [Line(.box, "Anything the kitchen should know?", number: 1, place: 0)])).lines.last!.words
+        #expect(shown.contains("celery") && !shown.contains("nuts") && !shown.contains("sister"), "\(shown)")
     }
 
     /// "Cold" was the weather in the ask, and is an illness in what's said later.
