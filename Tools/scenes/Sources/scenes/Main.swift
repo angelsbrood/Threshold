@@ -24,7 +24,6 @@ struct KeyAlone: AsyncParsableCommand {
     @Option(help: "How many pages each sees.") var pages = 8
     @Option(help: "Kept real pages of demo sites, one folder for each, to put a household's lines into; every other page is one.") var kept: String?
     @Option(help: "How often in a hundred the erring one is wrong.") var misses = 5
-    @Flag(help: "The key gives everything it hides a label.") var labels = false
     @Option(help: "Where the finds go, as JSON.") var out: String?
     @Option(help: "How many finds of each kind are printed.") var show = 3
 
@@ -70,7 +69,7 @@ struct KeyAlone: AsyncParsableCommand {
         case .erring: Knowing(home, asked, on: leaves, misses: misses)
         case .clef: Clef { try Self.password() }
         }
-        let key = Key(asked.errand(of: home), picker: picker, labels: labels, draw: Dice(seed &+ 77))
+        let key = Key(asked.errand(of: home), picker: picker, draw: Dice(seed &+ 77))
         var tally = await Trial(home, asked, on: leaves).run(key, asking: picker as? Knowing)
         tally.unknown = (picker as? Knowing)?.unknown ?? [:]
         return tally
@@ -170,8 +169,6 @@ struct Riddles: AsyncParsableCommand {
         case key, blind, open
         /// Nothing done wrong, in either way: what's left is what labels, or stand-ins, say by themselves.
         case labels, standins
-        /// The key with a label for everything it hides.
-        case keylabels
     }
     @OptionGroup var kinds: Kinds
     @Option(help: "The mask: key, or one of two planted faults, blind and open.") var mask = Behind.key
@@ -187,7 +184,7 @@ struct Riddles: AsyncParsableCommand {
             if let one = await Riddle(seed, among: trades, mask: { scene -> any Masking in
                 if mask == .open { return Open(scene) }
                 if let way = mask.way { return Ideal(scene.home, scene.asked, scene.leaves, way) }
-                return Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: scene.leaves, isBlind: mask == .blind), labels: mask == .keylabels, draw: Dice(seed &+ 77))
+                return Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: scene.leaves, isBlind: mask == .blind), draw: Dice(seed &+ 77))
             }) { riddles.append(one) }
         }
         let coder = JSONEncoder()
@@ -209,8 +206,6 @@ struct Changed: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Lists words of the site's own and of what was asked that Claude doesn't get as they are, though nothing private is in them.")
     @OptionGroup var kinds: Kinds
     @Flag(help: "The local models answer, as in an errand. Without it, a stand-in that's always right.") var local = false
-    @Flag(help: "The key gives everything it hides a label.") var labels = false
-    @Flag(help: "With --local: the quick model alone, without the one that reasons.") var quick = false
     @Option(help: "No new errand is begun after so many minutes.") var minutes = 3.0
     @Option(help: "Where they go, one errand a line; what's there is not done again.") var out: String
     @Option(help: "How many are printed.") var show = 30
@@ -223,8 +218,8 @@ struct Changed: AsyncParsableCommand {
         let known = Set(done.map(\.seed))
         for seed in kinds.seeds where !known.contains(seed) && Date.now < until {
             let scene = Scene(seed, among: trades), start = Date.now
-            let picker: any Picking = local ? Clef { try KeyAlone.password() } : Knowing(scene.home, scene.asked, on: scene.leaves), careful: (any Picking)? = local && !quick ? Inkling { try KeyAlone.password() } : nil
-            let seen = await Riddle.seen(scene, Key(scene.asked.errand(of: scene.home), picker: picker, careful: careful, labels: labels, draw: Dice(seed &+ 77)), within: local ? 600 : nil)
+            let picker: any Picking = local ? Clef { try KeyAlone.password() } : Knowing(scene.home, scene.asked, on: scene.leaves)
+            let seen = await Riddle.seen(scene, Key(scene.asked.errand(of: scene.home), picker: picker, draw: Dice(seed &+ 77)), within: local ? 600 : nil)
             done.append(Done(seed: seed, shape: scene.shape, changes: seen.map { Change.all(of: scene, told: $0.told, shown: $0.pages) }, seconds: Date.now.timeIntervalSince(start), tellings: seen.map { Scenes.Telling.all(of: scene, told: $0.told, shown: $0.pages) }))
             try done.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
         }
@@ -248,7 +243,7 @@ extension Riddles.Behind {
 struct Weighed: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "labels", abstract: "Counts what a label, or a made-up stand-in, gives away though nothing private stands there.")
     @OptionGroup var kinds: Kinds
-    @Option(help: "The mask: key, keylabels, or one that knows the truth, labels or standins.") var mask = Riddles.Behind.key
+    @Option(help: "The mask: key, or one that knows the truth, labels or standins.") var mask = Riddles.Behind.key
     @Option(help: "Where the finds go, as JSON.") var out: String?
     @Option(help: "How many of each kind are printed.") var show = 3
 
@@ -260,7 +255,7 @@ struct Weighed: AsyncParsableCommand {
                     let scene = Scene(seed, among: trades)
                     var dice = Dice(seed)
                     let leaves = scene.leaves + (0..<8).map { _ in Leaf(of: scene.home, &dice) }
-                    let its: any Masking = mask == .open ? Open(scene) : mask.way.map { Ideal(scene.home, scene.asked, leaves, $0) } ?? Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: leaves, isBlind: mask == .blind), labels: mask == .keylabels, draw: Dice(seed &+ 77))
+                    let its: any Masking = mask == .open ? Open(scene) : mask.way.map { Ideal(scene.home, scene.asked, leaves, $0) } ?? Key(scene.asked.errand(of: scene.home), picker: Knowing(scene.home, scene.asked, on: leaves, isBlind: mask == .blind), draw: Dice(seed &+ 77))
                     do {
                         let told = try await its.told()
                         var pages: [Page] = []

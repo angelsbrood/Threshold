@@ -10,8 +10,7 @@ struct Again: AsyncParsableCommand {
     @Argument(help: "The record.") var record: String
     @Option(help: "Which errand it is: its id.") var ask: String
     @Option(help: "The folder of its site's file.") var scenes: String
-    @Option(help: "The local models: \"clef\" alone, or \"both\". Go through model.py. Without it, none.") var local: String?
-    @Flag(help: "With a label for all that's hidden.") var labels = false
+    @Flag(help: "The key asks the quick local model. Go through model.py.") var local = false
     @Option(help: "Where what's shown goes, as JSON.") var out: String
 
     struct Shown: Codable { var told: String, toldIn: Double, pages: [One], never: [String], real: [String], wants: [[String]]; struct One: Codable { var seconds: Double, real: Page, shown: Page } }
@@ -19,8 +18,7 @@ struct Again: AsyncParsableCommand {
     @MainActor func run() async throws {
         let file = URL(filePath: out), stage = try await Stage.of(ask, scenes: URL(filePath: scenes), signIn: nil, vault: true, log: file.appendingPathExtension("site")), timed = Timed.Log(file.appendingPathExtension("home"))
         do {
-            func asked(_ model: String, _ picker: any Picking) -> any Picking { Timed(whom: "key", model: model, picker: picker, log: timed) }
-            let key = Key(stage.errand, picker: local == nil ? nil : asked("clef", Clef(key: Local.key)), careful: local == "both" ? asked("inkling", Inkling(key: Local.key)) : nil, labels: labels)
+            let key = Key(stage.errand, picker: local ? Timed(whom: "key", model: "clef", picker: Clef(key: Local.key), log: timed) : nil)
             let folder = URL(filePath: record).appending(path: "pages")
             let pages = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix("-real.json") }.sorted().map { try JSONDecoder().decode(Page.self, from: Data(contentsOf: folder.appending(path: $0))) }
             func timing<T>(_ its: () async throws -> T) async rethrows -> (T, Double) { let start = ContinuousClock.now, one = try await its(); return (one, start.duration(to: .now) / .seconds(1)) }
