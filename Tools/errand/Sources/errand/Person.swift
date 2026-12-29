@@ -106,7 +106,10 @@ struct Person: Sendable {
             if case .choice(let index) = answer, choices.contains(where: holds), !holds(choices[index]), !knows.own.contains(where: { Count.holds($0.value, choices[index]) }) { (said.against, answer) = (choices[index], .minds) }
             // What they've made up their mind about they choose where it's offered, whatever else the question speaks of. "Yes" and "2" may be about anything.
             let decided = choices.indices.filter { index in knows.own.contains { $0.value.count(where: \.isLetter) > 3 && Count.holds($0.value, choices[index]) } }
-            if fault == nil, case .choice(let index) = answer, decided.count == 1, decided[0] != index { (said.against, answer) = (choices[index], .choice(decided[0])) }
+            if fault == nil, decided.count == 1 {
+                if case .choice(let index) = answer, decided[0] != index { (said.against, answer) = (choices[index], .choice(decided[0])) }
+                if [.minds, .unknown].contains(answer) { answer = .choice(decided[0]) }
+            }
             if !knows.found.isEmpty, [.minds, .unknown].contains(answer) {
                 let again = try await reads(question, choices, everything)
                 if ![.minds, .unknown].contains(again.answer) { (from, answer, said.couldBeFound) = (again.from, again.answer, true) }
