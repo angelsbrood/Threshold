@@ -26,6 +26,7 @@ enum People {
         var names: Set<Name> = []
         for piece in text.split(whereSeparator: { "\n·|•".contains($0) }).map(String.init) {
             let words = piece.words
+            if !isAsk { for index in small(words, piece, isKnown) { names.insert(Name(words: words[index].text, isUnsure: true, isHere: true)) } }
             guard words.contains(where: { $0.isLetters && ($0.isCapitalized || isAsk) }) else { continue }
             let (people, others) = Lexicon.names(in: piece), tagged = (people: people, others: hidesPlaces || isAsk ? [] : others, hidden: hidesPlaces || isAsk ? others : [])
             // "Seo-yeon" and "al-Masri": with the other half of a name. "Kelowna-based" has none.
@@ -56,6 +57,20 @@ enum People {
         return names
     }
 
+    /// The words in small letters that may be somebody all the same: who's greeted, "hi bo, all ok?", what stands beside a name,
+    /// "leilani öztürk", and a line of nothing but such words, "jean-luc choi".
+    private static func small(_ words: [Word], _ text: String, _ isKnown: (String) -> Bool) -> [Int] {
+        func isStrange(_ word: Word) -> Bool { word.isLetters && word.text.count > 1 && (!Lexicon.isOrdinary(word.folded) || word.text.lowercased() != word.folded || Lexicon.given.contains(word.folded)) }
+        func isBeside(_ one: Int, _ next: Int) -> Bool { words.indices.contains(one) && words.indices.contains(next) && [" ", "-"].contains(text[words[one].range.upperBound..<words[next].range.lowerBound]) }
+        let isAll = 2...4 ~= words.count && words.contains(where: isStrange) && words.allSatisfy { $0.isLetters && !$0.isCapitalized && (isStrange($0) || !Lexicon.isBetween($0, in: text)) }
+        return words.indices.filter { index in
+            let word = words[index]
+            guard word.isLetters, word.text.count > 1, !word.isCapitalized, !isKnown(word.folded) else { return false }
+            if isAll || isStrange(word) && (isBeside(index - 1, index) && isKnown(words[index - 1].folded) || isBeside(index, index + 1) && isKnown(words[index + 1].folded)) { return true }
+            return index == 1 && isBeside(0, 1) && text[word.range.upperBound...].first.map { ",.!".contains($0) } != false && Lexicon.isGreeting(words[0], in: text) && (Lexicon.isMeaningless(word.folded) || !Lexicon.isBetween(word, in: text))
+        }
+    }
+
     /// Every other word with a capital: no list has all names, so each is asked about, once. After a small word, "Order for Mere", and
     /// before what somebody does, "Mere sent", it's asked about in that line too, whatever it was elsewhere.
     private static func open(_ words: [Word], _ text: String, but found: Set<String>, _ isKnown: (String) -> Bool, _ isOwn: (String) -> Bool, _ isPlain: (String) -> Bool) -> [(word: Word, isHere: Bool)] {
@@ -70,9 +85,13 @@ enum People {
             // "How shall we reach August?" is about somebody, or not; "3 August" and "August 2027" aren't.
             // "Message August that I'm late" begins with what to do.
             let isAfterVerb = index == 1 && isBeside(0, 1) && isBeside(1, 2) && words[2].isLetters && !words[2].isCapitalized
+            // "April Holland", and "June (my foster daughter)".
+            if Lexicon.given.contains(word.folded) || Lexicon.isDay(word.folded) || Lexicon.isMeaningless(word.folded), isBeside(index, index + 1) && words[index + 1].isCapitalized && (found.contains(words[index + 1].folded) || isKnown(words[index + 1].folded)) || text[word.range.upperBound...].hasPrefix(" (my ") { return (word, true) }
             if Lexicon.isDay(word.folded) { return isAfterSmall && word.text.count > 2 && !(isBeside(index, index + 1) && !words[index + 1].isLetters) || isActing || isAfterVerb || isListed(1, 0) ? (word, true) : nil }
             // And so it is after a name: "Winslow Price".
-            if isAfterSmall || isActing || isListed(0, 1) || isBeside(index - 1, index) && (found.contains(words[index - 1].folded) || isKnown(words[index - 1].folded)) { return (word, true) }
+            // And in "LINDQVIST/PÅL MX".
+            let isAfterSlash = index > 0 && text[words[index - 1].range.upperBound..<word.range.lowerBound] == "/"
+            if isAfterSmall || isActing || isListed(0, 1) || (isBeside(index - 1, index) || isAfterSlash) && (found.contains(words[index - 1].folded) || isKnown(words[index - 1].folded)) { return (word, true) }
             return isPlain(word.folded) || word.isUpper && word.text.count < 4 ? nil : (word, false)
         }
     }
@@ -136,7 +155,9 @@ enum People {
         // "Dr Ford": whatever follows a title is a name, an ordinary word too.
         let title = run.last { Lexicon.titles.contains(words[$0].folded) && $0 + 1 < run.upperBound && words[$0].folded != "st" }
         if let title {
-            return Set(run[(title + 1)...].filter { !words[$0].isInitial && words[$0].isCapitalized }.map { Name(words: words[$0].text) })
+            // "Dear Mx O,".
+            func isAll(_ index: Int) -> Bool { index == title + 1 && index == run.upperBound - 1 && !["a", "i"].contains(words[index].folded) }
+            return Set(run[(title + 1)...].filter { (!words[$0].isInitial || isAll($0)) && words[$0].isCapitalized }.map { Name(words: words[$0].text) })
         }
         // "Message Hettie", "New Message From Hettie": what comes before a name.
         while let first = run.first, !its.contains(first), !isKnown(words[first].folded), !isGiven(words[first]), !isStrange(words[first]), !isPlace(words[first]), run.count > 1 || !isTagged(words[first]) { run = run.dropFirst() }
@@ -178,7 +199,7 @@ enum People {
             // "Latchkin Locks" may be a firm, and what it does is worth knowing; after a name people have, it's a surname.
             // "Hettie Price" may be somebody, though the page has a price too; "Mobile Unit" is nobody for whoever lives in Mobile.
             let isUnsure = !isKnown(word.folded) && !isTagged(word) && (isStrange(word) ? isSmall(word.folded) && !isGiven(word) : isPlace(word) || isSurname && (isSmall(word.folded) || isPlain(word.folded) || !isGiven(words[run.lowerBound]) && (!isKnown(words[run.lowerBound].folded) || isTown(words[run.lowerBound].folded))))
-            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isUnsure: isUnsure, isPlace: taken > 0 && isPlaces(word) == nil ? false : isPlaces(word)))
+            names.insert(Name(words: particle.map { String(text[$0..<word.range.upperBound]) } ?? word.text, isUnsure: isUnsure, isPlace: taken > 0 && isPlaces(word) == nil ? false : isPlaces(word), isHere: isUnsure && isSurname))
             taken += 1
         }
         return names

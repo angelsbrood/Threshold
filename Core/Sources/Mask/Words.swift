@@ -145,6 +145,8 @@ struct Tagger: @unchecked Sendable {
     static func read<Its>(_ text: String, _ schemes: [NLTagScheme], _ read: (NLTagger) -> Its) -> Its {
         let its = free.withLock { $0[schemes]?.popLast() } ?? Tagger(tagger: NLTagger(tagSchemes: schemes))
         its.tagger.string = text
+        // One foreign name, and it takes "Jürgen is my friend" for another language and "friend" for no noun.
+        its.tagger.setLanguage(.english, range: text.startIndex..<text.endIndex)
         // Nothing of a text stays in it.
         defer { its.tagger.string = nil; free.withLock { $0[schemes, default: []].append(its) } }
         return read(its.tagger)

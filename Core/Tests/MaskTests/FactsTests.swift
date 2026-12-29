@@ -338,7 +338,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
     @Test func aFactIsHiddenWhereItIsMeant() async throws {
         let key = Key(Errand(ask: "Find me a chair, I've had two operations on the back", notes: [], site: "Fenwright Chairs", purpose: "Chairs", today: .now), picker: Scripted(isPrivate: ["back"]))
         _ = try await key.told()
-        let open = ["How will you get it back?", "Back to results", "Back", "Send back within 30 days", "Money back guarantee", "We'll call you back"], hidden = ["Good for a bad back", "Back pain", "Back and neck cushion", "Is your back sore?", "Kind to the lower back"]
+        let open = ["How will you get it back?", "Back to results", "Back", "Send back within 30 days", "Money back guarantee", "We'll call you back"], hidden = ["Good for a bad back", "Back pain", "Back and neck cushion", "Reason for the visit: back", "Is your back sore?", "Kind to the lower back"]
         let shown = try await key.shown(Page(title: "Chairs", lines: (open + hidden).enumerated().map { Line(.text, $1, place: $0) })).lines.map(\.words)
         #expect(shown.prefix(open.count).elementsEqual(open) && !shown.dropFirst(open.count).contains { $0.has("back") }, "\(shown)")
     }

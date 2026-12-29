@@ -82,6 +82,48 @@ import Testing
         #expect(Array(its[3...]) == ["will ship on Monday", "may contain nuts", "a rose, a tulip", "you will get a pat on the back"])
     }
 
+    /// Nobody the ask knows: who's greeted, stands beside a name, or is all of a line.
+    @Test func aStrangersNameInSmallLettersIsAskedAbout() async throws {
+        let key = key("What time do they open on Saturday?", Knowing(names: ["april", "bo", "dev", "bekele", "leilani", "ozturk", "jean", "luc", "choi", "tendai", "holland", "june"], people: ["neighbour", "lodger"]))
+        _ = try await key.told()
+        let its = try await shown(key, ["hi april, all ok?", "hey bo!", "hi dev", "Tendai bekele", "leilani öztürk", "jean-luc choi", "April Holland", "June (my lodger)", "Relationship: neighbour"])
+        for name in ["april", "bo", "dev", "bekele", "leilani", "öztürk", "jean", "luc", "choi", "holland", "june", "lodger", "neighbour"] { #expect(!its.joined(separator: "\n").has(name), "\(name): \(its)") }
+        let open = ["hi there, all ok?", "hi all", "sold out", "add to basket", "in April 2027", "the neighbour's cat sleeps"]
+        #expect(try await Array(shown(key, open).prefix(5)) == Array(open.prefix(5)))
+    }
+
+    /// Somebody who's called like the site: a word of its name by itself is asked about, and its name stays.
+    @Test func whoeverIsCalledLikeTheSiteIsAskedAbout() async throws {
+        func read(_ names: Set<String>) async throws -> (told: String, lines: [String]) {
+            let key = key("Swap my Tuesday with Hye-jin's Friday.", site: "Hye-jin & Co Pharmacy", Knowing(names: names))
+            return try await (key.told(), self.shown(key, ["Hye-jin & Co Pharmacy", "Hye-jin & Co, open until 9", "Write to Hye-jin", "Our pharmacy"]))
+        }
+        let (told, lines) = try await read(["hye"])
+        #expect(told.hasPrefix("Swap my Tuesday with [name 1]'s Friday."), "\(told)")
+        #expect(lines == ["Hye-jin & Co Pharmacy", "Hye-jin & Co, open until 9", "Write to [name 1]", "Our pharmacy"])
+        #expect(try await read([]).told.hasPrefix("Swap my Tuesday with Hye-jin's Friday."))
+    }
+
+    /// Letters that are somebody's: those of a signature, one after a name, and both of a name in brackets.
+    @Test func aLetterOfAStrangerIsHidden() async throws {
+        let key = key("What time does Oskar Lindqvist open on Saturday?", notes: ["芳 is coming."], Knowing(names: ["oskar", "lindqvist", "kasia"]))
+        _ = try await key.told()
+        func isLike(_ line: String, _ form: Regex<Substring>) async throws { let its = try await shown(key, [line])[0]; #expect(its.wholeMatch(of: form) != nil, "\(its)") }
+        try await isLike("Yours, L.F.", /Yours, \[initials \d+\]\./)
+        try await isLike("Thanks, A.d.", /Thanks, \[initials \d+\]\./)
+        try await isLike("Yours, S.K.", /Yours, \[initials \d+\]\./)
+        try await isLike("“Best in town” – N. Ó", /“Best in town” – \[initials \d+\]/)
+        try await isLike("“Best in town” – J. von Lindqvist", /“Best in town” – \[initial \d+\]\. von \[name \d+\]/)
+        try await isLike("Passenger 1: O/OSKAR MX", /Passenger 1: \[initial \d+\]\/\[name \d+\] MX/)
+        try await isLike("Dear Mx O,", /Dear Mx \[name \d+\],/)
+        try await isLike("芳M", /\[initials \d+\]/)
+        try await isLike("5 stars from Kasia b.", /5 stars from \[name \d+\] \[initial \d+\]\./)
+        try await isLike("Lead guest: Oskar Lindqvist (OL)", /Lead guest: \[name \d+\] \[name \d+\] \(\[initials \d+\]\)/)
+        try await isLike("Kasia I can't eat nuts", /\[name \d+\] I can't eat nuts/)
+        let open = ["Open until 5 P.M.", "Ships to the U.S.", "Size M.", "XS", "Boston, M.A.", "I can't eat nuts", "Plan A."]
+        #expect(try await shown(key, open) == open)
+    }
+
     /// A surname before the name, letters with a space between them, and a name in an address of the web.
     @Test func aNameWrittenAnotherWayIsHidden() async throws {
         let key = key("Message Dawn Field and Seo-yeon O that I'm late.", notes: ["Pål Nowak, Ji-ho Nowak, Min-jun Nowak and Éric Nowak are coming."], Knowing(names: ["field", "min", "min-jun", "june"]))
@@ -95,7 +137,9 @@ import Testing
         try await isAll(["Seo-yeon O's coat"], Regex(/\[name \d+\] \[initial \d+\]'s coat/))
         try await isAll(["D a w n", "S e o - y e o n", "B o h d a n", "Dawn", "Ji-ho", "min-jun"], Regex(/\[name \d+\]/))
         try await isAll(["pål liked this", "ji-ho liked this"], Regex(/\[name \d+\] liked this/))
-        try await isAll(["?user=%C3%89ric&page=2"], Regex(/\?user=\[name \d+\]&page=2/))
+        try await isAll(["?user=%C3%89ric&page=2"], Regex(/\?user=\[other handle \d+\]&page=2/))
+        try await isAll(["https://pages.test/u/ase-lindqvist"], Regex(/https:\/\/pages\.test\/u\/\[other handle \d+\]/))
+        try await isAll(["Á n h"], Regex(/\[name \d+\]/))
         let theirs = ["A B C", "X y z", "S m a l l", "100%25 wool"]
         #expect(try await shown(key, theirs) == theirs)
         #expect(try await key.real(shown(key, ["D a w n"])[0], for: nil) == "D a w n")

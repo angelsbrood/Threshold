@@ -19,7 +19,8 @@ struct Details: Sendable {
     // MARK: - Where they stand in a text
 
     private static let email = Pattern(#"[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+"#)
-    private static let handle = Pattern(#"@[\p{L}\p{N}_][\p{L}\p{N}._]+"#)
+    /// "@hettie", and who it is in a web address: "/u/hettie-marlowe" and "?user=hettie".
+    private static let handle = Pattern(#"@[\p{L}\p{N}_][\p{L}\p{N}._]+|(?i)(?<=/u/|/user/|/users/|/profile/|/people/|[?&]user=|[?&]username=)[\p{L}\p{N}._%'’\-]+"#)
     private static let ending = Pattern(#"(?i)(?:[•*·x]{2,}[\s\-]*(?=\d{2,4}(?!\d))|\bend(?:ing|s)(?:\s(?:in|with))?\s(?=\d{4}(?!\d)))(\d{2,4})"#)
     private static let streets = "road rd street st lane ln avenue ave drive dr close crescent cres court ct place pl way terrace square sq hill grove gardens row mews walk boulevard blvd parkway pkwy highway hwy circle cir".replacing(" ", with: "|")
     private static let street = Pattern(#"(?i)(?<![\w.,£$€])\d{1,5}[a-z]?(?:-\d+)?,?\s(?-i:\p{Lu}[\p{L}'’.\-]*\s){1,4}("# + streets + #")\b\.?"#)
@@ -27,6 +28,12 @@ struct Details: Sendable {
     private static let box = Pattern(#"(?i)(?<!\w)P\.?\s?O\.?\s?Box\s\d{1,6}(?!\w)"#)
     /// "LS6 2AB", and Canada's "K7L 3N6"; before a town "8021 KB" and "352 22", and "NY 11023".
     private static let postcode = Pattern(#"(?i)(?<!\w)(?:[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d|(?-i:(?:\d{4}\s[A-Z]{2}|\d{3}\s\d{2}|(?<=[A-Z]{2}\s)\d{5})(?=\s\p{Lu}|\s*$)))(?!\w)"#)
+    /// How an address ends in any country: a code beside the town in a part of its own, "3350 Ballarat", "V95 N2C1 Ennis", "Ballarat VIC 3350".
+    private static let town = #"\p{Lu}[\p{L}'’.\-]*(?:\s\p{Lu}[\p{L}'’.\-]*){0,2}"#
+    private static let place = Pattern(#"^\s*(?:(?=[A-Z\s\-]*\d)("# + zone + #")\s"# + town + "|" + town + #"\s(?=[A-Z\s\-]*\d)("# + zone + #"))\s*$"#)
+    private static let zone = #"\d{3,6}|[A-Z\d]{2,5}[\s\-][A-Z\d]{2,4}|[A-Z\d]{4,8}"#
+    /// And what stands before it with a number, "6/88 Ocean Pde" or "ul. Długa 79/8", is the street.
+    private static let house = Pattern(#"(?<!\S)(\d+\p{L}?(?:[/\-]\d+)?\s\p{Lu}[^,]*?|(?:\p{L}+\.\s)?\p{Lu}[\p{L}'’.\-]*(?:\s\p{Lu}[\p{L}'’.\-]*)*\s\d+[\p{L}\d/\-]*)\s*$"#)
     /// Digits in groups or in one: "+44 7700 900123", "(202) 555-0147", "4000 1234 5678 9010".
     private static let digits = Pattern(#"(?<![\w.,£$€\-/:])(?:\+|\()?\d(?:[ .()\-]{0,2}\d){6,18}(?![\w:%]|[.,\-/]\d)"#)
     /// Letters and digits, or digits alone: "FW-2024-01934", "GB29 NWBK 6016", "#40213".
@@ -47,6 +54,10 @@ struct Details: Sendable {
         for match in street.matches(in: text) { take(match.range, [Detail(kind: .street, key: street(match[0]!))]) }
         for match in box.matches(in: text) { take(match.range, [Detail(kind: .street, key: letters(match[0]!))]) }
         for match in postcode.matches(in: text) { take(match.range, [Detail(kind: .postcode, key: letters(match[0]!))]) }
+        for (street, code) in addresses(in: text) {
+            take(code, [Detail(kind: .postcode, key: letters(String(text[code])))])
+            if let street { take(street, [Detail(kind: .street, key: self.street(String(text[street])))]) }
+        }
         for match in digits.matches(in: text) {
             let digits = match[0]!.filter(\.isNumber), isPhone = 9...15 ~= digits.count
             if digits == match[0]!, isCount(digits, before: text[match.range.upperBound...]) { continue }
@@ -60,6 +71,23 @@ struct Details: Sendable {
             take(match.range, [Detail(kind: .number, key: key)] + (digits.count == 5 && key.count == 5 ? [Detail(kind: .postcode, key: key)] : []))
         }
         return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// Where an address stands in `text`, whatever country it's in: a part with a code and a town, after a street or at least two parts more.
+    private static func addresses(in text: String) -> [(street: Range<String.Index>?, code: Range<String.Index>)] {
+        text.split(whereSeparator: \.isNewline).flatMap { line in
+            // "Saved address: 16 Wattle Grove".
+            let parts: [Range<String.Index>] = line.split(separator: ",").map { part in (part.lastIndex(of: ":").map { part.index(after: $0) } ?? part.startIndex)..<part.endIndex }
+            func its(_ pattern: Pattern, _ part: Range<String.Index>) -> Range<String.Index>? { pattern.first(in: text, within: part)?.ranges.dropFirst().compactMap(\.self).first }
+            return parts.indices.dropFirst().compactMap { index -> (street: Range<String.Index>?, code: Range<String.Index>)? in
+                guard let code = its(place, parts[index]) else { return nil }
+                // "Size 42, Black, 100 Cotton" is no address: what stands beside a plain number is a town, whatever the word, only after "19 Wattle Grove".
+                let zone = text[code], isPlain = !zone.contains(where: \.isLetter) || !zone.contains { " -".contains($0) }
+                let street = parts[..<index].last { its(house, $0) != nil }.flatMap { its(house, $0) }, isLong = street.map { text[$0].first!.isNumber && String(text[$0]).words.count > 2 } == true
+                guard !isPlain || isLong || String(text[parts[index]]).words.contains(where: { $0.isLetters && !$0.isUpper && !Lexicon.isOrdinary($0.text.lowercased()) }) else { return nil }
+                return street == nil && index < 2 ? nil : (street, code)
+            }
+        }
     }
 
     /// "10000 steps": a round number of something is a count.
@@ -193,8 +221,11 @@ struct Pattern: Sendable {
     private let expression: NSRegularExpression
     init(_ pattern: String) { expression = try! NSRegularExpression(pattern: pattern) }
 
-    func matches(in text: String) -> [Match] {
-        expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { match in
+    func matches(in text: String) -> [Match] { matches(in: text, within: text.startIndex..<text.endIndex) }
+    /// `range` of `text` read as if it were all of it.
+    func first(in text: String, within range: Range<String.Index>) -> Match? { matches(in: text, within: range).first }
+    private func matches(in text: String, within range: Range<String.Index>) -> [Match] {
+        expression.matches(in: text, range: NSRange(range, in: text)).map { match in
             Match(text: text, ranges: (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: text) })
         }
     }

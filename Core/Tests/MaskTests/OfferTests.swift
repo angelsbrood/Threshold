@@ -127,7 +127,7 @@ struct OfferTests {
         for one in offered {
             for heat in [0, 1] {
                 let key = Key(Errand(ask: "My sister's eating with us tonight, get her a curry she can have", notes: ["My sister has a bad nut allergy"], site: isAt, purpose: "Curry, biryani and naan to take away or have delivered", today: .now),
-                              picker: Scripted(isPrivate: ["nut", "allergy"], clues: ["Cashew", "cashews", "almonds"], bears: ["nut"], plain: ["Mild", "Medium", "Hot", "Chana", "Masala", "Aubergine", "Tarka", "Lamb", "Peas", "Raita", "Chutney", "Spend", "Pay"]))
+                              picker: Scripted(isPrivate: ["nut", "allergy"], clues: ["Cashew", "cashews", "almonds"], bears: ["nut"], plain: ["Mild", "Medium", "Hot", "Chana", "Masala", "masala", "Aubergine", "Tarka", "Lamb", "Peas", "Raita", "Chutney", "Spend", "Pay"]))
                 let menu = page("\(isAt) · \(isAt)", [(.link, isAt), (.link, "Order (0)"), (.heading, "The menu"), (.heading, "Mains")] + dishes.flatMap { [(.link, $0.name), (.text, "\($0.about) · £\($0.price)")] } + [(.heading, "Rice"), (.link, "Pilau rice"), (.text, "Basmati with cardamom. · £3.50"), (.link, "Plain rice"), (.text, "Steamed basmati. · £3.00")])
                 func block(_ dish: Int) -> [Line] { Array(menu.lines[(4 + 2 * dish)...(5 + 2 * dish)]) }
                 _ = try await key.told()

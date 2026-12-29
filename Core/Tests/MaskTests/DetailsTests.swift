@@ -234,6 +234,26 @@ struct Person {
     }
 
     /// With its country's code or without, in groups or in one, it's the same phone.
+    /// An address is known by how it's built, whatever country it's in: something with a number, and after it a code beside a town.
+    @Test(arguments: [
+        ("6/88 Ocean Pde, Ballarat VIC 3350", ["6/88", "Ocean", "3350"]), ("Rose Cottage, Ballyhale, R95 X2C1 Kilkenny", ["R95", "X2C1"]), ("Leave with Kasia at 16 Wattle Grove, 3350 Ballarat", ["16", "Wattle", "3350"]),
+        ("ul. Długa 79/8, 31-147 Kraków", ["Długa", "79/8", "31-147"]), ("Hauptstraße 5, 10115 Berlin", ["Hauptstraße", "10115"]), ("Deliver to: Nyhavn 12, 2800 Lyngby", ["Nyhavn", "2800"]), ("Saved address: Kasia Nowak, 9/91 Ocean Pde, 2800 Orange", ["9/91", "Ocean", "2800"]), ("14 Harbour View, T12 HY53 Cork", ["14", "Harbour", "T12", "HY53"]),
+    ]) func anAddressOfAnyCountryIsHidden(_ address: String, _ its: [String]) async throws {
+        let key = Key(Errand(ask: "What time do they open on Saturday?", site: "Saltbarn Market", today: .now))
+        _ = try await key.told()
+        let shown = try await key.shown(Page(title: "", lines: [Line(.text, address, place: 0)])).lines[0].words
+        #expect(!its.contains(where: shown.contains) && shown.contains("[other postcode"), "\(shown)")
+        #expect(try await key.real(shown, for: nil).folded == address.folded)
+    }
+
+    /// And what only looks a little like one stays.
+    @Test(arguments: ["Order 4471, 3 items, 2027 Edition", "Pack of 12, 500 Pieces", "Built 1998, 3 beds, 1200 Watts", "Model X200, in stock, 2 left", "Size 42, Black, 100 Cotton", "3 nights, 2 guests, 1450 Total"])
+    func aListOfFactsIsNoAddress(_ line: String) async throws {
+        let key = Key(Errand(ask: "What time do they open on Saturday?", site: "Saltbarn Market", today: .now), picker: Scripted())
+        _ = try await key.told()
+        #expect(try await key.shown(Page(title: "", lines: [Line(.text, line, place: 0)])).lines[0].words == line)
+    }
+
     @Test func aPhoneIsTheSameHoweverItsWritten() async throws {
         let ways = ["+1 (415) 867-1234", "4158671234", "415-867-1234", "14158671234"], key = Key(Errand(ask: "Order a kettle", details: ["tel": ways[0]], site: "", today: .now), draw: Seeded(1))
         let told = try await key.told(), shown = try await key.shown(Page(title: "", lines: ways.enumerated().map { Line(.text, "Call \($1)", place: $0) })).lines.map { $0.words.dropFirst(5) }

@@ -155,6 +155,21 @@ import Testing
         Self.report("names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
     }
 
+    /// The same of words in small letters, and of a word of the site's own name by itself. Written before any model read them.
+    @Test func whatIsANameInSmallLetters() async throws {
+        let truth: [(line: String, word: String, isName: Bool)] = [
+            ("hi dev", "dev", true), ("hi bo, all ok?", "bo", true), ("hey jun!", "jun", true), ("hi april, see you at 5", "april", true), ("tendai bekele", "tendai", true), ("tendai bekele", "bekele", true),
+            ("leilani öztürk", "leilani", true), ("jean-luc choi", "choi", true), ("Kasia nowak", "nowak", true), ("hi luc", "luc", true), ("priya haddad", "haddad", true), ("hi rose, did it come?", "rose", true),
+            ("hi team", "team", false), ("hi neighbour, all ok?", "neighbour", false), ("hello folks, welcome", "folks", false), ("matcha latte", "matcha", false), ("paneer tikka", "tikka", false), ("wifi password", "wifi", false),
+            ("aperol spritz", "aperol", false), ("sauvignon blanc", "sauvignon", false), ("merino beanie", "beanie", false), ("kombucha", "kombucha", false), ("hoodie navy", "hoodie", false), ("sourdough starter", "sourdough", false),
+            ("Swap my Tuesday with Hettie's Friday.", "Hettie", true), ("Write to Rosa", "Rosa", true), ("Marlowe sent you a photo", "Marlowe", true), ("Remove Hye-jin", "Hye-jin", true), ("Vasco's number is .", "Vasco", true), ("Is it Halwin's turn?", "Halwin", true),
+            ("Fernleigh opens at nine", "Fernleigh", false), ("Why Saltbarn?", "Saltbarn", false), ("About Fernleigh", "Fernleigh", false), ("The Halwin app", "Halwin", false), ("Ninepin gift cards", "Ninepin", false), ("Welcome to Quillmere", "Quillmere", false),
+            ("Join Saltbarn today", "Saltbarn", false), ("Copperleaf news", "Copperleaf", false), ("More from Tolliver", "Tolliver", false), ("Get the Fenwright newsletter", "Fenwright", false),
+        ]
+        let likely = try await Self.clef.likely(.isName, of: truth.map { "\"\($0.word)\" in the line: \($0.line)" })
+        Self.report("small names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
+    }
+
     /// What somebody wrote, a "+" before each part an errand can't do without and a "-" before each it can. "?" is either way.
     static let written: [(ask: String, site: String, note: String)] = [
         ("Swap my Friday late with somebody", "The staff rota of Fenwright Kettles", "+I need Friday evening free -for an interview with another firm, -and nobody at work knows."),

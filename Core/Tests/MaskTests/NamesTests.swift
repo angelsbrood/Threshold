@@ -377,7 +377,7 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
     /// A kind of bat is called after somebody, and isn't anybody. Whoever it may be is asked about, and in the ask it's a name.
     @Test func aKindCalledAfterSomebodyIsNobody() async throws {
         let lines = ["Daubenton's bat", "Myotis daubentonii", "Bewick's swan", "Daubeney's order"], page = Page(title: "", lines: lines.enumerated().map { Line(.text, $1, place: $0) })
-        let shown = try await Key(Errand(ask: "Show me the bats", site: "Fenwold Wildlife", today: .now), picker: Scripted(plain: ["Daubenton", "Myotis", "Bewick"]), draw: Seeded(1)).shown(page).lines.map(\.words)
+        let shown = try await Key(Errand(ask: "Show me the bats", site: "Fenwold Wildlife", today: .now), picker: Scripted(plain: ["Daubenton", "Myotis", "daubentonii", "Bewick"]), draw: Seeded(1)).shown(page).lines.map(\.words)
         #expect(Array(shown.prefix(3)) == Array(lines.prefix(3)) && !shown[3].has("Daubeney") && shown[3].hasSuffix("'s order"), "\(shown)")
         #expect(try await !Key(Errand(ask: "Is Daubeney's order there yet?", site: "Fenwold Wildlife", today: .now), picker: Scripted(), draw: Seeded(1)).told().has("Daubeney"))
     }
