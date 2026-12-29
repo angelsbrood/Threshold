@@ -29,16 +29,22 @@ struct Aligned {
 
     private static func joined(_ tokens: [Token]) -> String { tokens.map(\.text).joined(separator: " ") }
 
-    /// Words and numbers, and whatever has an @, a stroke or an underscore in it as one piece.
+    /// A detail that stays home, by its name: "[state or region]".
+    static var named: Regex<Substring> { /\[\p{L}[^\[\]\n]{1,59}\]/ }
+
+    /// Words and numbers, and a detail's name or whatever has an @, a stroke or an underscore in it as one piece.
     static func tokens(_ text: String) -> [Token] {
         let plain = String(String.UnicodeScalarView(text.unicodeScalars.filter { !$0.properties.isDefaultIgnorableCodePoint }))
-        return plain.split(whereSeparator: \.isWhitespace).flatMap { chunk -> [Token] in
-            if chunk.contains(where: { "@/_".contains($0) }) { return [Token(text: String(chunk), isAddress: true)] }
-            return chunk.split { !$0.isLetter && !$0.isNumber && $0 != "▇" }.map { Token(text: String($0)) }
+        let tokens: [Token] = plain.replacing(named) { " \($0.output.replacing(" ", with: "_"))_ " }.split(whereSeparator: \.isWhitespace).flatMap { chunk -> [Token] in
+            // "31/12/1999" and "shop.test/anna" are one piece, "SMITH/ANNA" is two.
+            if chunk.contains(where: { "@_".contains($0) }) || chunk.contains("/") && chunk.contains(where: { $0.isNumber || $0 == "." }) { return [Token(text: String(chunk), isAddress: true)] }
+            let words = chunk.split { !$0.isLetter && !$0.isNumber && $0 != "▇" }.map(String.init), isSpaced = words.allSatisfy { $0.count == 1 && $0.first!.isLetter }
+            return words.map { Token(text: $0, isSpaced: isSpaced) }
         }.reduce(into: []) { all, token in
-            // Set in single letters, it's one word.
-            if token.text.count == 1, token.text.first!.isLetter, all.last?.isSpaced == true { all[all.count - 1].text += token.text } else { all.append(token); all[all.count - 1].isSpaced = token.text.count == 1 && token.text.first!.isLetter }
+            // Set in single letters, it's one word; the D of "D'Angelo" isn't set so.
+            if token.isSpaced, all.last?.isSpaced == true { all[all.count - 1].text += token.text } else { all.append(token) }
         }
+        return tokens.map { Token(text: $0.text, isAddress: $0.isAddress) }
     }
 
     /// However it's set, it's the same word.
@@ -64,7 +70,8 @@ struct Ledger {
     }
 
     mutating func add(_ aligned: Aligned, in line: String) {
-        for pair in aligned.pairs {
+        // A name stands for whatever home has under it, and Claude knows that it does.
+        for pair in aligned.pairs where !pair.made.contains("[") {
             let (one, other) = (Aligned.plain(pair.real), Aligned.plain(pair.made))
             guard Self.says(one), Self.says(other), one != other else { continue }
             made[one, default: [:]][other] = made[one]?[other] ?? pair.made

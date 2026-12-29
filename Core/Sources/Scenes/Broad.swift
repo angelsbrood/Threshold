@@ -104,9 +104,9 @@ public struct Telling: Sendable, Codable, Hashable {
             // A page's own list of answers tells nothing: only what's chosen in it, or written in a box or a line about them.
             for (leaf, page) in zip(scene.leaves, shown) {
                 let its = page.lines.lazy.compactMap { line -> String? in
-                    guard leaf.puts.indices.contains(line.place) else { return nil }
+                    guard leaf.puts.indices.contains(line.place) else { return Trial.noted(line).flatMap(stands) }
                     let put = leaf.puts[line.place]
-                    if put.kind == .choice { return put.isOn && stands(in: put.words.text) != nil ? stands(in: line.words) : nil }
+                    if put.kind == .choice { return put.isOn && line.isOn == true && stands(in: put.words.text) != nil ? stands(in: line.words) : nil }
                     return zip(put.all, [line.words, line.question, line.holds].compactMap(\.self)).lazy.compactMap { real, now in !real.secrets.isEmpty && stands(in: real.text) != nil ? stands(in: now) : nil }.first
                 }.first
                 if let its { add(its, leaf.title.text) }

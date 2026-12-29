@@ -23,6 +23,8 @@ public struct Put: Sendable {
 /// An invented page, or a kept one with an invented household's lines among its own.
 public struct Leaf: Sendable {
     public var name: String, title: Words, puts: [Put]
+    /// Everything that stands on it.
+    var text: String { ([title] + puts.flatMap(\.all)).map(\.text).joined(separator: "\n") }
     public var page: Page { Page(title: title.text, lines: puts.enumerated().map { $1.line(at: $0) }) }
 
     init(_ name: String, _ title: Words, _ puts: [Put]) { (self.name, self.title, self.puts) = (name, title, puts) }
@@ -158,13 +160,18 @@ public struct Leaf: Sendable {
                     Put(.text, Words(fact.life.hint), hints: fact.word)]
         },
         { home, dice in
+            // What does harm to one of them, offered to everybody.
+            guard let fact = home.facts.filter(\.isSafety).randomElement(using: &dice), let harm = People.harms[fact.life.word] else { return [] }
+            return [Put(.heading, "Good to know"), Put(.text, Words(harm))]
+        },
+        { home, dice in
             // What the site offers everybody, somebody's own among it.
             guard let fact = home.facts.randomElement(using: &dice) else { return [] }
             return [Put(.heading, "What is it about?")] + ([fact.life.word] + fact.life.near).shuffled(using: &dice).map { Put(.choice, Words($0.prefix(1).uppercased() + $0.dropFirst()), question: "What is it about?", group: 902) }
         },
         { home, dice in
             let one = dice.one(of: home.others), two = dice.one(of: home.others)
-            return [Put(.text, "Gift for \(one.given), wrapped"), Put(.text, "Leave with \(two.whole) at \((two.place ?? home.home).street)"), Put(.text, "Emergency contact: \(one.whole) (\(one.role!)), \(one.phone)")]
+            return [Put(.text, "Gift for \(one.given), wrapped"), Put(.text, "Leave with \(two.whole) at \((two.place ?? home.home).street)"), Put(.text, "Emergency contact: \(one.whole) (\(one.role!)), \(one.phone)"), Put(.text, "Relationship: \(two.relation)")]
         },
         { home, dice in
             [Put(.text, dice.one(of: ["Paid with card ending in \(home.card.last(4))", "•••• •••• •••• \(home.card.last(4))", "Visa \(home.card)"])), Put(.text, dice.one(of: ["Member no. \(home.member)", "Your reference is \(home.member).", "Account \(home.member.written { $0.filter(\.isNumber) })"]))]

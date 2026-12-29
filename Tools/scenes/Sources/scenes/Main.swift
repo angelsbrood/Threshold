@@ -182,6 +182,7 @@ struct Riddles: AsyncParsableCommand {
         let coder = JSONEncoder()
         try riddles.map { String(decoding: try coder.encode($0), as: UTF8.self) }.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
         print("\(riddles.count) of \(kinds.count), " + Dictionary(grouping: riddles.flatMap(\.guesses), by: \.about).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
+        print("notes about somebody's safety: \(riddles.count { !$0.untold.isEmpty }) errands where one wasn't told though it mattered, \(riddles.count { !$0.needless.isEmpty }) where one was told with no need; of the \(riddles.count { $0.shape == .harms }) with a danger on the page, \(riddles.count { $0.shape == .harms && !$0.untold.isEmpty }) weren't told")
         // What only narrows them down: told, and told though the errand was drawn not to need it.
         for (name, some) in [("all", riddles)] + Dictionary(grouping: riddles, by: \.shape.rawValue).sorted(by: { $0.key < $1.key }) {
             // Once each, however often it stands.

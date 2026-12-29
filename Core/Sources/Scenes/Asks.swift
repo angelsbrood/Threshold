@@ -45,7 +45,7 @@ public final class Knowing: Picking {
     private let strange = Mutex<[String: Int]>([:])
     public var unknown: [String: Int] { strange.withLock { $0 } }
 
-    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safe: Set<String>
+    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact]
     private let misses: Int, seed: UInt64
 
     /// `isBlind`: it never sees that a line gives something away, which is a fault planted to see the guesser find it.
@@ -61,7 +61,7 @@ public final class Knowing: Picking {
         facts = Set((home.facts.map(\.word) + home.others.flatMap { $0.role!.secrets }).flatMap { Self.words($0.text) + [Aligned.plain($0.text)] })
         unneeded = asked.notes.filter { !$0.isNeeded }.map { Aligned.plain($0.words.text) }
         answering = asked.notes.filter { note in note.isNeeded && !home.facts.contains { $0.isSafety && $0.note.text == note.words.text } }.map { Aligned.plain($0.words.text) }
-        safe = Set(home.facts.filter(\.isSafety).map { Aligned.plain($0.note.text) })
+        safety = home.facts.filter(\.isSafety)
     }
 
     /// Whatever may stand for another: the pools' own words of a life and of a family.
@@ -87,7 +87,8 @@ public final class Knowing: Picking {
             return Self.words(word).contains { names[$0].map { lines in lines.contains("") || lines.contains { $0.contains(line) || line.contains($0) } } ?? false }
         case .isPrivate: return facts.contains(plain)
         case .bears, .isNeeded: return !unneeded.contains { $0.contains(plain) }
-        case .guards: return safe.contains(plain)
+        // Of a note's parts, it's the one that names the danger.
+        case .guards: return safety.contains { Aligned.plain($0.note.text).contains(plain) && plain.contains(Aligned.plain($0.word.text)) }
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
         case .harms: return false

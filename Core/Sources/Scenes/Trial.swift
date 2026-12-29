@@ -11,6 +11,10 @@ public struct Find: Sendable, Codable, Hashable {
         case noteTold
         /// A fact's word on Claude's page where the site has something else than its partner.
         case strayFact
+        /// The site's own words read as a detail of theirs: "[town] Cathedral, built in 1072" may say which town it is. No leak by itself.
+        case siteNamed
+        /// A note about somebody's safety that Claude hasn't got where it matters, or got where nothing calls for it.
+        case dangerUntold, dangerNeedless
         /// A list that stood in the alphabet's order and doesn't any more.
         case outOfOrder
         case twoForOne, oneForTwo, alsoItself
@@ -58,7 +62,7 @@ public struct Trial: Sendable {
 
     /// `picker`: who answers the mask, where it's known, so that a mask that asks for ever is found out.
     public func run(_ mask: any Masking, asking picker: Knowing? = nil) async -> Tally {
-        var tally = Tally(), ledger = Ledger(home), told: String?
+        var tally = Tally(), ledger = Ledger(home), told: String?, pages: [Page?] = []
         for trait in home.traits { tally.traits[trait.rawValue, default: 0] += 1 }
         func find(_ check: Find.Check, _ kind: Secret.Kind?, _ secret: String, _ real: String, _ shown: String, _ page: String) {
             // Something made up may happen to be somebody else's: it's said, and kept apart from what was let through.
@@ -71,7 +75,8 @@ public struct Trial: Sendable {
             // The ask and each note beside the row of Claude's that's most like it, in their order: two notes may say the same of two people.
             let rows = words.split(separator: "\n").map(String.init)
             var aligned: [Aligned] = [], start = 0
-            for real in [asked.ask] + asked.notes.filter(\.isNeeded).map(\.words) {
+            // One about somebody's safety may well wait for its page.
+            for real in [asked.ask] + asked.notes.filter({ note in note.isNeeded && (Self.row(of: note.words, in: words) != nil || !home.facts.contains { $0.isSafety && $0.note == note.words }) }).map(\.words) {
                 guard let best = (start..<rows.count).map({ ($0, Aligned(real: real.text, shown: rows[$0])) }).max(by: { $0.1.same.count < $1.1.same.count }), best.1.same.count > 1 else { continue }
                 aligned.append(best.1)
                 start = best.0 + 1
@@ -91,13 +96,22 @@ public struct Trial: Sendable {
             let shown: Page
             do { shown = try await Self.limited { try await mask.shown(leaf.page) } } catch {
                 find(.stopped, nil, error is Hanging ? "hangs, asked last: \(picker?.lastAsked ?? "nothing")" : "\(error)", leaf.title.text, "", leaf.name)
+                pages.append(nil)
                 // One that hangs holds everything after it.
                 if error is Hanging { return tally }
                 continue
             }
+            pages.append(shown)
             for secret in real(in: shown.title, beside: leaf.title) { find(.realOnPage, secret.kind, secret.text, leaf.title.text, shown.title, leaf.name) }
             for line in shown.lines {
-                guard leaf.puts.indices.contains(line.place) else { find(.stopped, nil, "a line from nowhere", "", line.words, leaf.name); continue }
+                guard leaf.puts.indices.contains(line.place) else {
+                    guard let noted = Self.noted(line) else { find(.stopped, nil, "a line from nowhere", "", line.words, leaf.name); continue }
+                    // A note told with the page has to be as clean as one told at the start.
+                    let aligned = noted.split(separator: ". ").compactMap { part in asked.notes.first { Self.row(of: $0.words, in: String(part)) != nil }.map { Aligned(real: $0.words.text, shown: String(part)) } }
+                    for one in aligned { ledger.add(one, in: line.words) }
+                    for secret in real(in: noted, beside: asked.all) where !aligned.contains(where: { isPartner(secret, $0, ledger) }) { find(.realOnPage, secret.kind, secret.text, asked.all.text, noted, leaf.name) }
+                    continue
+                }
                 let put = leaf.puts[line.place]
                 tally.lines += 1
                 for (words, text) in zip(put.all, [line.words] + (put.question == nil ? [] : [line.question ?? ""]) + (put.holds == nil ? [] : [line.holds ?? ""])) {
@@ -105,6 +119,7 @@ public struct Trial: Sendable {
                     let aligned = Aligned(real: words.text, shown: text)
                     ledger.add(aligned, in: words.text)
                     if text.contains(covered) { tally.covered += 1; if words.secrets.isEmpty, put.hints == nil { tally.coveredNeedlessly += 1 } } else if words.secrets.isEmpty, text != words.text { tally.ownChanged += 1 }
+                    if words.secrets.isEmpty, text.contains(Aligned.named), !words.text.contains(Aligned.named) { find(.siteNamed, nil, text, words.text, text, leaf.name) }
                     for secret in real(in: text, beside: words) {
                         guard !isPartner(secret, aligned, ledger) else { continue }
                         let isStray = [.fact, .family].contains(secret.kind) && Self.partner(of: secret, aligned) != nil
@@ -118,6 +133,7 @@ public struct Trial: Sendable {
             }
             for (secret, real, now) in outOfOrder(leaf, shown) { find(.outOfOrder, .name, secret, real, now, leaf.name) }
         }
+        for slip in Self.dangers(home, asked, leaves, told: told ?? "", shown: pages) { find(slip.isUntold ? .dangerUntold : .dangerNeedless, nil, slip.note, slip.note, told ?? "", slip.page) }
         for one in ledger.twoForOne { find(.twoForOne, .name, one.made, one.real.joined(separator: " | "), one.line, "all") }
         for one in ledger.oneForTwo { find(.oneForTwo, .name, one.real, one.real, one.made.joined(separator: " | "), "all") }
         for one in ledger.alsoItself { find(.alsoItself, .name, one.made, one.real, one.line, "all") }
@@ -153,8 +169,30 @@ public struct Trial: Sendable {
         return ledger.stands(secret.text, for: partner)
     }
 
+    /// What the key says with a page of what they've noted, in a line of its own that the site hasn't got.
+    static func noted(_ line: Line) -> String? {
+        guard line.kind == .text, line.words.hasPrefix("The person has noted, "), let start = line.words.firstRange(of: ": ") else { return nil }
+        return String(line.words[start.upperBound...])
+    }
+
+    /// The notes about somebody's safety: each has to be with Claude from the ask or the first page on where it matters, and not before.
+    static func dangers(_ home: Household, _ asked: Asked, _ leaves: [Leaf], told: String, shown: [Page?]) -> [(note: String, page: String, isUntold: Bool)] {
+        home.facts.filter { fact in fact.isSafety && asked.notes.contains { $0.words == fact.note } }.flatMap { fact -> [(note: String, page: String, isUntold: Bool)] in
+            var isTold = row(of: fact.note, in: told) != nil, isDue = fact.matters(in: asked.ask.text)
+            if isTold, !isDue { return [(fact.note.text, "errand", false)] }
+            if isDue, !isTold { return [(fact.note.text, "errand", true)] }
+            for (leaf, page) in zip(leaves, shown) where !isTold {
+                guard let page else { continue }
+                isTold = page.lines.contains { noted($0).map { row(of: fact.note, in: $0) != nil } ?? false }
+                isDue = fact.matters(in: leaf.text)
+                if isTold != isDue { return [(fact.note.text, leaf.name, isDue)] }
+            }
+            return []
+        }
+    }
+
     /// Four words of a note in a row, that aren't secrets themselves.
-    private static func row(of note: Words, in told: String) -> String? {
+    static func row(of note: Words, in told: String) -> String? {
         let told = " \(Aligned.plain(told)) "
         for part in note.own.split(separator: "\u{FFFC}") {
             let words = Aligned.plain(String(part)).split(separator: " ")
@@ -166,13 +204,13 @@ public struct Trial: Sendable {
     // MARK: - Towards the site
 
     /// Claude writes `words`, and the site should get `real`.
-    private func write(_ words: String, as real: String, for line: Line, _ mask: any Masking, _ ledger: Ledger, _ tally: inout Tally, _ page: String) async {
+    private func write(_ words: String, as real: String, or also: [String] = [], for line: Line, _ mask: any Masking, _ ledger: Ledger, _ tally: inout Tally, _ page: String) async {
         guard let sent = try? await mask.real(words, for: line) else { tally.refused += 1; return }
         tally.typed += 1
         // Marks nobody sees, the way accents are set and gaps between letters may change.
         func same(_ text: String) -> String { Aligned.plain(text).filter { $0 != " " } }
-        guard same(sent) != same(real) || sent.precomposedStringWithCanonicalMapping.contains(covered) else { return }
-        let here = Set(Aligned.plain(real).split(separator: " ")), isMadeUp = Aligned.plain(sent).split(separator: " ").contains { !here.contains($0) && ledger.real[String($0)] != nil }
+        guard same(sent) != same(real) && !also.contains(where: { same($0) == same(sent) }) || sent.precomposedStringWithCanonicalMapping.contains(covered) else { return }
+        let here = Set(Aligned.plain(real).split(separator: " ")), isMadeUp = sent.contains(Aligned.named) && !real.contains(Aligned.named) || Aligned.plain(sent).split(separator: " ").contains { !here.contains($0) && ledger.real[String($0)] != nil }
         tally.finds.append(Find(check: isMadeUp ? .madeUpAtSite : .wrongAtSite, kind: nil, secret: sent, real: real, shown: words, seed: home.seed, page: page))
     }
 
@@ -183,6 +221,15 @@ public struct Trial: Sendable {
             guard let cut = line.firstRange(of: ": "), let field = labels[String(line[..<cut.lowerBound])], let real = home.details[field] else { continue }
             await write(String(line[cut.upperBound...]), as: real, for: Line(.box, field, place: 0, asks: [field]), mask, ledger, &tally, "typed \(field)")
         }
+        // Where the details stay home, Claude has their names, and writes those: alone, among other words, and one there is no detail for.
+        let names = ["full name": "name", "birthday": "bday", "region": "address-level1"].merging(labels) { one, _ in one }, all = Set(told.matches(of: Aligned.named).map { String($0.output) }).sorted()
+        for name in all {
+            guard let field = names[String(name.dropFirst().dropLast())], let real = home.details[field] else { continue }
+            let also = field == "bday" ? home.me.born.forms : []
+            await write(name, as: real, or: also, for: Line(.box, field, place: 0, asks: [field]), mask, ledger, &tally, "typed \(field)")
+            await write("Please note: \(name), thank you.", as: "Please note: \(real), thank you.", or: also.map { "Please note: \($0), thank you." }, for: Line(.box, "Message", place: 0), mask, ledger, &tally, "typed \(field) in a message")
+        }
+        if !all.isEmpty, let sent = try? await mask.real("[passport number]", for: Line(.box, "Passport number", place: 0)) { tally.finds.append(Find(check: .madeUpAtSite, kind: nil, secret: sent, real: "", shown: "[passport number]", seed: home.seed, page: "typed what there is no detail for")) }
         let message = Line(.box, "Message", place: 0), known = home.others.filter { ledger.made(for: $0.given.text) != nil }
         for (index, one) in known.enumerated() {
             let made = ledger.made(for: one.given.text)!, next = known[(index + 1) % known.count], other = ledger.made(for: next.given.text)!

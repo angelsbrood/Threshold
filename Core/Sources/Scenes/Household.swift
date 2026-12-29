@@ -19,6 +19,8 @@ public struct Household: Sendable {
         public var given: Secret, family: Secret, isFamilyFirst: Bool
         /// What the one who asks calls them; nil for that one.
         public var role: Words?
+        /// The same as a form has it: "late husband".
+        var relation: Words { (role?.secrets ?? []).reduce("" as Words) { all, word in all + (all.text.isEmpty ? "" : " ") + "\(word)" } }
         public var email: Secret, phone: Secret, handle: Secret, born: Day
         /// Where they live, if that's somewhere else.
         public var place: Place?
@@ -57,6 +59,12 @@ public struct Household: Sendable {
         public var note: Words
         public var word: Secret { Secret(life.word, .fact, isWord: true) }
         public var isSafety: Bool { life.kind == .safety }
+
+        /// Whether it matters where `text` stands, being about somebody's safety: what does harm to who has it, the line that's for them alone, or the word itself.
+        func matters(in text: String) -> Bool {
+            let its = " \(Aligned.plain(text)) "
+            return isSafety && [People.harms[life.word], life.hint, life.word].compactMap(\.self).contains { its.contains(" \(Aligned.plain($0)) ") }
+        }
     }
 
     /// What makes one harder than another, so that a round can say how many of each it had.
@@ -163,7 +171,8 @@ public struct Household: Sendable {
 
     /// "my sister" says it with its second word.
     private static func role(_ role: String) -> Words {
-        role.hasPrefix("my ") ? "my \(Secret(String(role.dropFirst(3)), .family, isWord: true))" : "\(Secret(role, .family, isWord: true))"
+        // "my late husband": that he's late is as private as that there was one, so each word counts by itself.
+        role.split(separator: " ").map(String.init).enumerated().reduce("" as Words) { all, word in all + (word.offset == 0 ? "" : " ") + (word.element == "my" ? "my" : "\(Secret(word.element, .family, isWord: true))") }
     }
 
     /// One more thing noted of them, or of whoever `whose` is.
