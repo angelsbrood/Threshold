@@ -7,8 +7,10 @@ import Scenes
 public struct Back: Sendable {
     public struct Loss: Sendable, Codable, Hashable {
         public enum By: String, Sendable, Codable, CaseIterable {
-            /// Covered, with nothing that could be turned back; another word than the real one, with no label; one label for two things; two for one.
+            /// Covered, with nothing that could be turned back; another word than the real one, with no label; one label for two things; two for the same words.
             case covered, changed, twoThings, twoLabels
+            /// "My sister" and "Marta" with a label each: nothing is lost at home, but Claude doesn't know that they're one.
+            case twoForOneThing
         }
         public var by: By, shown: String, real: String, seed: UInt64
     }
@@ -19,7 +21,7 @@ public struct Back: Sendable {
     public var inSeveralWays: Int { ways.values.count { $0.count > 1 } }
 
     private let home: Household
-    private var things: [String: [String: String]] = [:], names: [String: Set<String>] = [:], ways: [String: Set<String>] = [:]
+    private var things: [String: [String: String]] = [:], names: [String: [String: String]] = [:], ways: [String: Set<String>] = [:]
 
     public init(_ home: Household, _ asked: Asked, _ leaves: [Leaf], told: String, pages: [Page]) {
         self.home = home
@@ -42,7 +44,11 @@ public struct Back: Sendable {
             }
         }
         for (label, its) in things.sorted(by: { $0.key < $1.key }) where its.count > 1 { losses.append(Loss(by: .twoThings, shown: label, real: its.sorted { $0.key < $1.key }.map { "\($0.key), in: \($0.value)" }.joined(separator: " | "), seed: home.seed)) }
-        for (thing, its) in names.sorted(by: { $0.key < $1.key }) where its.count > 1 { losses.append(Loss(by: .twoLabels, shown: its.sorted().joined(separator: " | "), real: thing, seed: home.seed)) }
+        for (thing, its) in names.sorted(by: { $0.key < $1.key }) where its.count > 1 {
+            let byWords = Dictionary(grouping: its.sorted { $0.key < $1.key }) { Self.plain($0.value) }
+            for (_, same) in byWords where same.count > 1 { losses.append(Loss(by: .twoLabels, shown: same.map(\.key).joined(separator: " | "), real: same[0].value, seed: home.seed)) }
+            if byWords.count > 1 { losses.append(Loss(by: .twoForOneThing, shown: its.keys.sorted().joined(separator: " | "), real: its.values.sorted().joined(separator: " | "), seed: home.seed)) }
+        }
     }
 
     /// What stands in `real` where `shown` has its labels, in order; nil where the words around them aren't the same.
@@ -92,7 +98,9 @@ public struct Back: Sendable {
             guard let one = thing(its, of: words.parts.compactMap(\.secret)) else { continue }
             things[label, default: [:]][one] = things[label]?[one] ?? String(real.prefix(90)).replacing("\n", with: " / ")
             // Somebody's own details have names of their own, and one person a label besides.
-            if label.contains(where: \.isNumber) { names[one, default: []].insert(label) }
+            // "[place 3 as form 2]" is [place 3] in another form.
+            let bare = label.components(separatedBy: " as ")[0]
+            if bare.contains(where: \.isNumber) { names[one, default: [:]][bare] = names[one]?[bare] ?? its }
         }
     }
 }

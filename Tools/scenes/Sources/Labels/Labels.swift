@@ -66,7 +66,7 @@ public struct Labels: Sendable {
     // MARK: - What a label says itself
 
     /// These say no more than that there's something.
-    private static let neutral: Set<String> = ["private", "hidden", "something", "thing", "note", "detail", "person", "somebody", "someone", "word"]
+    private static let neutral: Set<String> = ["private", "hidden", "something", "thing", "note", "detail", "person", "name", "initials", "somebody", "someone", "word"]
     static func labels(in text: some StringProtocol) -> [String] { String(text).matches(of: /\[(\p{L}[^\[\]\n]{1,59})\]/).map { String($0.1) } }
     private static func plain(_ text: String) -> String { text.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil) }
     /// "A/an" and "a(n)" say neither.
