@@ -1,6 +1,7 @@
 import CleanRoom
 @testable import Errands
 import Foundation
+import MCP
 import Mask
 import Testing
 
@@ -323,6 +324,45 @@ struct ErrandRunTests {
             let ending = try await ErrandRun(errand, site: "club.test", mask: Swap(), page: page, claude: claude, person: person, judge: Buttons(), record: record).run()
             #expect(ending == .done("Done.") && page.isLeft && person.sheets.map(\.press) == presses, "\(isPlain) \(ending) \(claude.heard)")
         }
+    }
+
+    private struct Bare: HidingNothing {
+        func told() async throws -> String { "Let Hettie know" }
+        func shown(_ page: Page) async throws -> Page { var page = page; for index in page.lines.indices { page.lines[index].number = index + 11 }; return page }
+        func real(_ words: String, for line: Line?) async throws -> String { words }
+        func madeUp(in sent: String) -> [String] { [] }
+    }
+
+    /// The switch that hides nothing works on demo sites alone.
+    @Test(arguments: ["chat.example", "threshold.test.example", "chat.threshold.test"]) func nothingHiddenIsOnlyForDemoSites(site: String) async throws {
+        let record = try Record(folder), page = Messenger(record), claude = Script([Answer(note: "", done: "Done.")]), errand = Errand(ask: "Let Hettie know", site: site, today: Date())
+        let ending = try? await ErrandRun(errand, site: site, mask: Bare(), page: page, claude: claude, person: Yes(), judge: nil, record: record).run()
+        #expect(claude.heard.isEmpty == (site != "chat.threshold.test") && (ending == .done("Done.")) == (site == "chat.threshold.test"))
+    }
+
+    /// With nobody at home to judge, the person is asked where Claude says so. Where it doesn't, the record's check finds what stood on no sheet.
+    @Test func withNothingHiddenClaudesWordAloneBringsASheet() async throws {
+        for canUndo in [false, true, nil] {
+            let folder = folder.appending(path: "\(canUndo.map(String.init) ?? "nil")"), record = try Record(folder), page = Messenger(record), person = Yes()
+            try record.secrets(.init(real: ["heron-lantern"], madeUp: []))
+            let claude = Script([Answer(steps: [.init(.press, 12)], note: "Hettie"), Answer(steps: [.init(.write, 12, words: "Hi."), .init(.press, 13)], note: "Wrote"),
+                                 Answer(steps: [.init(.press, 15, canUndo: canUndo)], note: "Sending"), Answer(note: "", done: "Sent.")])
+            let ending = try await ErrandRun(Errand(ask: "Let Hettie know", site: "Chat", today: Date()), site: "chat.threshold.test", mask: Bare(), page: page, claude: claude, person: person, judge: Mum(), record: record).run()
+            let check = try RecordCheck(of: folder)
+            #expect(ending == .done("Sent.") && person.sheets.map(\.press) == (canUndo == false ? ["Send"] : []) && check.unasked.map(\.secret) == (canUndo == false ? [] : ["Send"]) && check.toClaude.isEmpty, "\(ending)")
+        }
+    }
+    private struct Mum: Judging {
+        func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { [] }
+        func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
+        func signsIn(_ box: Line, on page: Page) async throws -> Bool { false }
+    }
+
+    /// With nothing hidden it chooses for itself and says why where an errand is better left alone; otherwise it mustn't say anything of that.
+    @Test func whereNothingIsHiddenClaudeIsToldSo() async throws {
+        let open = Talk.instructions(for: Bare()), closed = Talk.instructions(for: Swap()), order = { (tool: Tool) in "\(tool.inputSchema)".contains("wrong_for") }
+        #expect(open.contains("tell them why") && !open.contains("made up") && !open.contains("- pick") && !open.contains("covered") && !order(Talk.toolAlone))
+        #expect(!closed.contains("tell them why") && closed.contains("- pick") && closed.contains("Threshold checks that itself") && order(Talk.tool))
     }
 
     /// A page may send only a while after its press, and be held up when the deed seemed over: Claude hears of that as of any other.

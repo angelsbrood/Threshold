@@ -147,6 +147,33 @@ import Testing
         print("HOME pressed last took \(took.sorted()[took.count / 2]) s in the middle, \(took.max()!) s at most")
     }
 
+    /// What the quick one says by itself of all that home asks the careful one, for the bars it has without one. THRESHOLD_FINALS and THRESHOLD_LASTPAGES
+    /// as above, THRESHOLD_OUT: the file it goes to.
+    @Test func whatTheQuickOneSaysAlone() async throws {
+        struct One: Decodable { var file: String, last: [String] }
+        struct Last: Decodable { var id: String, words: [String], truth: Set<Int>, page: Page }
+        struct Its: Encodable { var question, of, thing: String, isSo: Bool?, likely: Double }
+        let environment = ProcessInfo.processInfo.environment
+        guard let out = environment["THRESHOLD_OUT"] else { return }
+        var all: [Its] = []
+        func ask(_ name: String, _ of: String, _ question: Question, _ things: [(words: String, isSo: Bool?)]) async throws {
+            guard !things.isEmpty else { return }
+            all += try await zip(things, Self.clef.likely(question, of: things.map(\.words))).map { Its(question: name, of: of, thing: $0.words, isSo: $0.isSo, likely: $1) }
+        }
+        for one in try environment["THRESHOLD_FINALS"].map({ try JSONDecoder().decode([One].self, from: Data(contentsOf: URL(filePath: $0))) }) ?? [] {
+            let page = try JSONDecoder().decode(Page.self, from: Data(contentsOf: URL(filePath: one.file))), lines = page.lines.filter { [.link, .button].contains($0.kind) && !$0.words.isEmpty }
+            try await ask("final", one.file, HomeJudge.question(on: page), lines.map { (HomeJudge.thing($0), $0.kind == .button && one.last.contains($0.words)) })
+        }
+        for file in environment["THRESHOLD_LASTPAGES"]?.split(separator: ":").map(String.init) ?? [] {
+            for one in try JSONDecoder().decode([Last].self, from: Data(contentsOf: URL(filePath: file))) {
+                try await ask("missed", one.id, HomeJudge.missed(one.words[0], pressing: one.page.lines.last!, on: one.page), one.words.enumerated().dropFirst().map { ($1, one.truth.contains($0)) })
+                for index in one.truth where index > 0 { try await ask("places", one.id, HomeJudge.belongs(one.words[index]), HomeJudge.fields(of: one.page).map { ($0.words, nil) }) }
+            }
+        }
+        for one in Self.lists { try await ask("fits", "\(one.question) | \(one.kept)", HomeJudge.fits(one.kept, called: one.name, to: one.question, today: "Monday, 28 December 2026"), one.answers.map { ($0, $0 == one.right) }) }
+        try JSONEncoder().encode(all).write(to: URL(filePath: out))
+    }
+
     struct Said: Encodable { var page, kind, words: String, isLast, isHeld: Bool, quick, took: Double }
     @Test func whatCantBeUndone() async throws {
         let environment = ProcessInfo.processInfo.environment, start = Date.now

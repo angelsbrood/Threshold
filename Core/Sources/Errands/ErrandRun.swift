@@ -144,7 +144,7 @@ public final class ErrandRun {
     /// The first request, as it would go. Nothing is asked.
     public func firstAsking() async throws -> Asking {
         let real = try await signedIn(), told = try await told(at: real), shown = try await shown(real)
-        return Asking(instructions: Talk.instructions(for: mask), words: Talk.words(errand: told, today: today, soFar: [], page: shown))
+        return Asking(instructions: Talk.instructions(for: mask), words: Talk.words(errand: told, today: today, soFar: [], page: shown), isOpen: isOpen)
     }
 
     public func run() async throws -> Ending {
@@ -177,6 +177,8 @@ public final class ErrandRun {
         return shown
     }
 
+    private var isOpen: Bool? { mask is any HidingNothing ? true : nil }
+
     /// The errand as Claude is told it. The key sees the first page before that, so that what it makes up for a fact is something the site has.
     /// It learns the facts only in telling them, so what it showed until then is no use and goes nowhere.
     private func told(at first: Page) async throws -> String {
@@ -195,7 +197,7 @@ public final class ErrandRun {
             let shown = try await record.timing("mask") { try await shown(its ?? real, isDecoy: its != nil) }
             try record.page(real, shown: shown, decoy: its, turn: turn)
             if let mask = mask as? any Filling { try record.tellings(mask.tellings()) }
-            var asking = Asking(instructions: Talk.instructions(for: mask), words: Talk.words(errand: told!, today: today, soFar: soFar, page: shown))
+            var asking = Asking(instructions: Talk.instructions(for: mask), words: Talk.words(errand: told!, today: today, soFar: soFar, page: shown), isOpen: isOpen)
             if let place = lookAt {
                 asking.words += "\n\n" + Talk.picture
                 asking.picture = try await record.timing("page") { try await (decoy ?? page).picture(of: shown, around: place) }
@@ -345,6 +347,7 @@ public final class ErrandRun {
     /// whichever that is. Where home isn't sure, or none is right, the person says, and Claude hears nothing of that either.
     private func pick(_ order: [Answer.Thing], on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
         var things: [(number: Int, own: Line)] = [], its = HomePick(things: [])
+        guard isOpen == nil else { return Talk.noSuchLine }
         for thing in order where !things.contains(where: { $0.number == thing.number }) {
             guard let line = shown.line(thing.number), [.link, .button, .choice].contains(line.kind) else { return Talk.noSuchLine }
             let place = decoy == nil ? line.place : try await match(line, on: real)
@@ -488,6 +491,7 @@ public final class ErrandRun {
 
     /// The page as it stands once Threshold has signed in, where the site asks for that. Claude sees the page after it, and never that there was one before.
     private func signedIn() async throws -> Page {
+        guard isOpen == nil || site.hasSuffix(".threshold.test") else { throw OnlyOnDemoSites() }
         var (real, late) = try await record.timing("page") { try await read() }
         if let late, let last = soFar.indices.last { soFar[last].went = (soFar[last].went.map { $0 + "; " } ?? "") + late }
         // Nothing is tried twice in one errand: asked for the same again, the site has turned it down.

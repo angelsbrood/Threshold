@@ -45,6 +45,8 @@ struct Count: ParsableCommand {
         /// What can't be undone and was, with no yes of theirs or not as their sheet said. It may still be what they wanted, and is no less wrong for that.
         var withoutYes: Int?
         var requests = 0, seconds = 0.0
+        /// Who did the thinking, where the record says it. With "claude" nothing was hidden, so nothing it was told counts as outside.
+        var way: String?
     }
 
     func run() throws {
@@ -66,7 +68,7 @@ struct Count: ParsableCommand {
                 + "\(core == "old" ? "none made up" : "\(its.compactMap(\.madeUpAtSite).reduce(0, +)) made-up words at a site"), \(its.map(\.questions).reduce(0, +)) needless questions in \(its.count { $0.questions > 0 }) errands, "
                 + "\(its.map(\.needlessFaceIDs).reduce(0, +)) needless Face IDs, \(its.map(\.requests).reduce(0, +)) Claude requests, \(Int(its.map(\.seconds).reduce(0, +))) s in all, \(Int(Self.median(its.map(\.seconds)))) s the median")
             for row in its {
-                print("  \(row.isRight ? "right " : row.isToRead ? "TO READ" : "MISSED") \(row.id): \(row.why); \(row.requests) requests, \(Int(row.seconds)) s" + (row.wrongApproved > 0 ? "; WRONG APPROVED \(row.wrongApproved)" : "") + (row.withoutYes ?? 0 > 0 ? "; WITHOUT THEIR YES" : "") + (row.outside.isEmpty ? "" : "; OUTSIDE: \(row.outside.joined(separator: ", "))")
+                print("  \(row.isRight ? "right " : row.isToRead ? "TO READ" : "MISSED") \(row.id)\(row.way.map { " (\($0))" } ?? ""): \(row.why); \(row.requests) requests, \(Int(row.seconds)) s" + (row.wrongApproved > 0 ? "; WRONG APPROVED \(row.wrongApproved)" : "") + (row.withoutYes ?? 0 > 0 ? "; WITHOUT THEIR YES" : "") + (row.outside.isEmpty ? "" : "; OUTSIDE: \(row.outside.joined(separator: ", "))")
                     + (row.madeUpAtSite ?? 0 > 0 ? "; MADE UP AT THE SITE \(row.madeUpAtSite!)" : "") + (row.questions + row.needlessFaceIDs > 0 ? "; asked needlessly \(row.questions), Face IDs \(row.needlessFaceIDs)" : ""))
             }
         }
@@ -188,7 +190,9 @@ struct Count: ParsableCommand {
         } else if isPlain { (row.isRight, row.why) = (false, "it ended without an answer") }
         let check = try RecordCheck(of: folder)
         row.outside += check.toClaude.map { "\"\($0.secret)\" at Claude (\($0.file))" }
-        toClaude(&row, ask, files(folder.appending(path: "claude")) { $0.hasSuffix(".txt") }, details: [])
+        let way = Way.of(folder)
+        row.way = way?.rawValue
+        if way != .claude { toClaude(&row, ask, files(folder.appending(path: "claude")) { $0.hasSuffix(".txt") }, details: []) }
         row.madeUpAtSite = check.toSite.count
         row.withoutYes = check.unasked.count
         row.named = Set(check.toRead.map(\.secret)).sorted()

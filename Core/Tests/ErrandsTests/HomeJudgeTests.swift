@@ -39,5 +39,13 @@ struct HomeJudgeTests {
         #expect(!yes.asked.contains { $0.contains("Home") })
     }
 
+    /// Without a careful one the quick one has a lower bar for a button: it had given the pension's 0.26.
+    @Test func aloneTheQuickOneIsAskedLower() async throws {
+        let likely = ["Make this change": 0.26, "Send": 0.1, "Home": 0.26]
+        #expect(try await HomeJudge(Likely(likely: likely), careful: nil).final(page.lines.filter { $0.kind != .text }, on: page) == [2])
+        #expect(try await HomeJudge(Mute(), careful: nil).final(page.lines.filter { $0.kind == .button }, on: page) == [2, 3])
+    }
+    private struct Mute: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { throw CocoaError(.featureUnsupported) } }
+
     @Test func whereTheCarefulOneCantSayEveryButtonIsAskedAbout() async throws { #expect(try await finals([:], Careful(nil)) == [2, 3]) }
 }

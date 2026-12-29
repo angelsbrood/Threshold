@@ -8,6 +8,8 @@ public struct Asking: Sendable, Codable, Equatable {
     public var words: String
     /// A picture of the page as the mask shows it, where its words aren't enough.
     public var picture: Data?
+    /// Whether nothing is hidden and nobody picks at home. Nil where that isn't so.
+    var isOpen: Bool?
 }
 
 /// Whoever does the errand: Claude, or a test's stand-in.
@@ -36,8 +38,9 @@ public final class Claude: Doing {
 
     public func answer(_ asking: Asking, turn: Int) async throws -> Answer {
         let frame = asking.picture.map { Frame(png: $0, width: 0, height: 0) }
+        let tool = asking.isOpen == true ? Talk.toolAlone : Talk.tool
         do {
-            return Answer(try await provider.answer(systemPrompt: asking.instructions, tool: Talk.tool, text: asking.words, frame: frame, brief: asking.words, step: turn, kind: "errand", log: log))
+            return Answer(try await provider.answer(systemPrompt: asking.instructions, tool: tool, text: asking.words, frame: frame, brief: asking.words, step: turn, kind: "errand", log: log))
         } catch ClaudeStepError.failed("the model answered in words, without calling \(Talk.tool.name)") { throw NoStep() }
     }
 }

@@ -14,6 +14,12 @@ extension Filling {
     public var isLabelling: Bool { false }
 }
 
+/// A mask that hides nothing, to measure what the hiding costs. Never for a person who's real: an errand on any site but a demo one, whose names
+/// nobody can have on the web, stops before anything is read.
+public protocol HidingNothing: Masking {}
+
+struct OnlyOnDemoSites: Error, CustomStringConvertible { var description: String { "nothing is hidden, and this isn't a demo site: nothing was asked" } }
+
 /// Something of the person's that Claude was told as it is, because a need couldn't be met without it.
 public struct Telling: Sendable, Codable, Equatable {
     public var what: String

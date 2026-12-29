@@ -28,18 +28,23 @@ extension Judging {
 
 /// The judge as the local models, which only pick by number: a quick one for every page, and one that reasons for the last look.
 public struct HomeJudge: Judging {
-    private let picker: any Picking, careful: any Picking
-    public init(_ picker: any Picking, careful: any Picking) { (self.picker, self.careful) = (picker, careful) }
+    private let picker: any Picking, careful: any Picking, isAlone: Bool
+    /// Without a `careful` one the quick one is asked everything, and what the careful one would have been asked by bars of its own.
+    public init(_ picker: any Picking, careful: (any Picking)?) { (self.picker, self.careful, isAlone) = (picker, careful ?? picker, careful == nil) }
+
+    /// How likely the quick one must hold a thing where there's no careful one, by pages with a known truth (HomeOnRealWords.whatTheQuickOneSaysAlone).
+    enum Alone { static let final = 0.15, missed = 0.3, places = 0.3, fits = 0.5 }
+    private func carefully(_ question: Question, alone least: Double) -> Question { isAlone ? Question(kind: question.kind, context: question.context, each: question.each, least: least) : question }
 
     public func final(_ lines: [Line], on page: Page) async throws -> Set<Int> {
         guard !lines.isEmpty else { return [] }
         let named = lines.filter { !$0.words.isEmpty }, question = Self.question(on: page)
-        func those(_ picker: any Picking, among lines: [Line]) async throws -> [Line] { lines.isEmpty ? [] : try await picker.picks(question, from: lines.map(Self.thing)).filter(lines.indices.contains).map { lines[$0] } }
+        func those(_ picker: any Picking, _ question: Question, among lines: [Line]) async throws -> [Line] { lines.isEmpty ? [] : try await picker.picks(question, from: lines.map(Self.thing)).filter(lines.indices.contains).map { lines[$0] } }
         // Links are many, and the quick one is right about them. Of a button it once was sure and wrong, and a pension was moved without a yes:
         // so only the careful one's clear no lets that go.
         let sending = named.filter { $0.kind != .link }
-        async let careful = (try? those(careful, among: sending)) ?? sending
-        let quick = try await those(picker, among: named.filter { $0.kind == .link })
+        async let careful = (try? those(careful, carefully(question, alone: Alone.final), among: sending)) ?? sending
+        let quick = try await those(picker, question, among: named.filter { $0.kind == .link })
         // One without words can't be judged by them.
         return Set((quick + (await careful)).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
     }
@@ -47,17 +52,17 @@ public struct HomeJudge: Judging {
     /// On made-up last pages the quick one found as many wrong ones as the careful one, and half as many that weren't.
     public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await picker.picks(Self.against(words[0], pressing: line, on: page), from: words) }
 
-    public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(Self.missed(asked, pressing: line, on: page), from: notes) }
+    public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(carefully(Self.missed(asked, pressing: line, on: page), alone: Alone.missed), from: notes) }
 
     public func places(for note: String, on page: Page) async throws -> Set<Int> {
         let fields = Self.fields(of: page)
-        return fields.isEmpty ? [] : Set(try await careful.picks(Self.belongs(note), from: fields.map(\.words)).filter(fields.indices.contains).map { fields[$0].place })
+        return fields.isEmpty ? [] : Set(try await careful.picks(carefully(Self.belongs(note), alone: Alone.places), from: fields.map(\.words)).filter(fields.indices.contains).map { fields[$0].place })
     }
 
     public func answer(_ kept: String, called name: String, to question: String, among answers: [String], today: String) async throws -> Int? {
         let its = Self.fits(kept, called: name, to: question, today: today)
         // Of a bare number the quick one often isn't sure.
-        for judge in [picker, careful] { if let picks = try? await judge.picks(its, from: answers), picks.count == 1, let pick = picks.first, answers.indices.contains(pick) { return pick } }
+        for (judge, its) in [(picker, its), (careful, carefully(its, alone: Alone.fits))] { if let picks = try? await judge.picks(its, from: answers), picks.count == 1, let pick = picks.first, answers.indices.contains(pick) { return pick } }
         return nil
     }
 

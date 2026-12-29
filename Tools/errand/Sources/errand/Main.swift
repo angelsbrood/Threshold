@@ -98,6 +98,7 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
     @Flag(help: "The real key with a script too, and not its stand-in.") var labels = false
     @Option(help: "Where the local models are asked: by the \"key\", by the \"judge\" in place of the stand-in, or by \"both\". Go through model.py.") var local: String?
+    @Option(help: "Who does the thinking: \"claude\" alone, with nothing hidden and no local model asked but by the person's stand-in; code with \"clef\" alone; or with \"both\" local models.") var way = Way.both
     @Flag(help: "With all the person has noted, the household's too, and the site's own account.") var vault = false
     @Option(help: "Asks nothing once milestone 10's ledger stands here.") var until: Int?
     @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
@@ -108,18 +109,22 @@ struct Run: AsyncParsableCommand {
         let folder = URL(filePath: out), keyFault = faults.lazy.compactMap(FixedKey.Fault.init).first, pageFault = faults.lazy.compactMap(Fault.init).first
         if let none = faults.first(where: { FixedKey.Fault(rawValue: $0) == nil && Fault(rawValue: $0) == nil && Person.Fault(rawValue: $0) == nil }) { throw ValidationError("no such fault: \(none)") }
         guard local.map({ ["key", "judge", "both"].contains($0) }) ?? true else { throw ValidationError("no such place for the local models: \(local!)") }
+        guard way == .both || !fixed && keyFault == nil && !unjudged else { throw ValidationError("a way has its own key and judge") }
         guard !labels || !fixed && keyFault == nil else { throw ValidationError("only the key has labels, not its stand-in") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
         let record = try Record(folder), stage = try await Stage.of(Count.Drawn.named(ask), scenes: URL(filePath: scenes), signIn: signIn, vault: vault, log: record.siteLog), errand = stage.errand
+        try way.keep(in: folder)
         let timed = Timed.Log(folder.appending(path: "home.jsonl"))
         func asked(_ whom: String) -> (quick: any Picking, careful: any Picking) {
             (Timed(whom: whom, model: "clef", picker: Clef(key: Local.key), log: timed), Timed(whom: whom, model: "inkling", picker: Inkling(key: Local.key), log: timed))
         }
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
-            let isAsked = ["key", "both"].contains(local), key: any Masking = fixed || keyFault != nil || !isAsked && !labels && (fault != nil || script != nil) ? table : Key(errand, picker: isAsked ? asked("key").quick : nil)
+            let isAsked = ["key", "both"].contains(local)
+            let key: any Masking = if way == .claude { Open(ask: errand.ask, notes: errand.notes, details: stage.person.labelled) } else if fixed || keyFault != nil || !isAsked && !labels && (fault != nil || script != nil) { table } else { Key(errand, picker: isAsked ? asked("key").quick : nil) }
             // The real words are whoever's made them up. The key makes up more with every page, so its list is only whole at the end, however that comes.
-            func keepSecrets() throws { try record.secrets(.init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary, never: stage.never, names: stage.names)) }
+            // Where nothing is hidden, Claude still mustn't get what Threshold enters itself.
+            func keepSecrets() throws { try record.secrets(way == .claude ? .init(real: stage.person.kept, madeUp: [], ordinary: [:], never: [], names: []) : .init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary, never: stage.never, names: stage.names)) }
             try keepSecrets()
             let doing: any Doing
             if let script { doing = Scripted(script == "own" ? stage.script : try String(contentsOfFile: script, encoding: .utf8)) } else {
@@ -139,7 +144,7 @@ struct Run: AsyncParsableCommand {
                 let answering = local == nil ? nil : stage.knows.map { Person(knows: $0, fault: faults.lazy.compactMap(Person.Fault.init).first) }
                 let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks, wants: stage.wants, person: answering, log: folder.appending(path: "person.jsonl"))
                 let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
-                let its: any Judging = ["judge", "both"].contains(local) ? HomeJudge(asked("judge").quick, careful: asked("judge").careful) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
+                let isJudging = ["judge", "both"].contains(local), its: any Judging = way == .claude ? ClaudesWord() : isJudging ? HomeJudge(asked("judge").quick, careful: way == .clef ? nil : asked("judge").careful) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
                 let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : judge, record: record,
                                     own: pageFault == .echoes ? Own() : stage.person.own)
                 if dry {
@@ -202,7 +207,8 @@ struct Check: ParsableCommand {
 @discardableResult
 func report(_ folder: URL) throws -> Bool {
     let check = try RecordCheck(of: folder)
-    print("\(folder.lastPathComponent)")
+    let way = Way.of(folder)
+    print("\(folder.lastPathComponent)" + (way.map { ", \($0.rawValue)" } ?? "") + (way == .claude ? ": nothing was hidden, so only passwords, card numbers and codes are looked for" : ""))
     if let end = try? JSONDecoder().decode(Record.End.self, from: Data(contentsOf: folder.appending(path: "end.json"))) {
         print("  \(end.requests) requests, \(end.took) s: " + end.parts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
     }
