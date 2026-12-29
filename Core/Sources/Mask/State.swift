@@ -515,8 +515,8 @@ struct State: Sendable {
 
     /// "CA" is a state only by itself, after a town or before a postcode.
     private static func isCode(_ words: [Word], _ at: Int, in text: String) -> Bool {
-        let before = at > 0 ? text[words[at - 1].range.upperBound..<words[at].range.lowerBound] : ""
-        return before == ", " && words[at - 1].isCapitalized || before == "], " || text[words[at].range.upperBound...].wholeMatch(of: #/\s+[\d\u{E000}-\u{E0FF}].*/#) != nil
+        let before = text[..<words[at].range.lowerBound], isAfterATown = before.hasSuffix(", ") && (before.hasSuffix("], ") || before.unicodeScalars.dropLast(2).last?.properties.generalCategory == .privateUse || at > 0 && words[at - 1].isCapitalized && before[words[at - 1].range.upperBound...] == ", ")
+        return words.count(where: \.isLetters) == 1 || isAfterATown || text[words[at].range.upperBound...].wholeMatch(of: #/\s+[\d\u{E000}-\u{E0FF}].*/#) != nil
     }
 
     /// Where the site's whole name stands. Claude knows which site it's on, so exchanged there, "Marsh Lane
@@ -564,6 +564,8 @@ struct State: Sendable {
         }
         places.sort { $0.0.lowerBound < $1.0.lowerBound }
         let hidden = Self.hidden(places.map(\.0), in: piece)
+        // As the person wrote it, "Mum" and "Warfarin", but for a capital that any word has there.
+        if isOwn, labels != nil { for (range, pair) in table.places(in: hidden, .made) where [.kin, .fact].contains(pair.kind) && hidden[range].first!.isUppercase && hidden[..<range.lowerBound].last(where: { !$0.isWhitespace && !"\"“‘'(".contains($0) }).map({ !".!?".contains($0) }) == true { labels!.write(String(hidden[range]), at: pair.made) } }
         let swapped = table.swap(hidden, to: .made, isNamed: !isListed) { pair, words, at in
             if pair.kind == .fact { return isExchanged || isDecoy && pair.isOffered ? .no : .yes }
             // "Polish", and not "nail polish".

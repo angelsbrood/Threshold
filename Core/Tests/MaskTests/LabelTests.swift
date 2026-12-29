@@ -158,6 +158,24 @@ import Testing
         for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
     }
 
+    /// "Duluth, MN", without a postcode: the two letters after the town are the state's, and those of somebody called so elsewhere are theirs.
+    @Test func aStateAfterItsTown() async throws {
+        let key = Key(Errand(ask: "Order a kettle.", details: ["address-level2": "Duluth", "address-level1": "MN", "given-name": "Al", "family-name": "Lindqvist"], site: "Fenn", today: .now), picker: Knowing(names: ["duluth"]), labels: true, draw: Seeded(1))
+        _ = try await key.told()
+        let lines = ["Delivery to Duluth, MN", "Duluth, MN 55802", "Made in Duluth, MN, since 1990", "MN\nMark Ng", "MN"], its = try await shown(key, lines)
+        #expect(Array(its[..<3]) == ["Delivery to [town], [state or region]", "[town], [state or region] [postcode]", "Made in [town], [state or region], since 1990"] || its[1].hasPrefix("[town], [state or region] [other postcode") && its[0] == "Delivery to [town], [state or region]" && its[2] == "Made in [town], [state or region], since 1990", "\(its)")
+        #expect(its[3].hasPrefix("[initials 1]\n") && its[4] == "[state or region]", "\(its)")
+        for (one, was) in zip(its, lines) { #expect(try await key.real(one, for: nil) == was) }
+    }
+
+    /// What home writes for a label is written as the person wrote it.
+    @Test func aLabelIsWrittenAsThePersonDid() async throws {
+        let key = key("Order flowers for my sister, and tell Mum I'm on Warfarin.", Knowing(facts: ["warfarin"])), told = try await key.told()
+        #expect(told.hasPrefix("Order flowers for my [person 1], and tell [person 2] I'm on [private 1]."), "\(told)")
+        #expect(try await shown(key, ["MUM", "Warfarin and warfarin"]) == ["[person 2]", "[private 1] and [private 1]"])
+        #expect(try await key.real("[person 2], my [person 1] is on [private 1].", for: nil) == "Mum, my sister is on Warfarin.")
+    }
+
     /// No site can call something of its own by a label's name.
     @Test func aSitesOwnBracketsAreNoLabel() async throws {
         let key = key("Book me in.")

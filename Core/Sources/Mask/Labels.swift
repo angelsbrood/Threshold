@@ -21,7 +21,11 @@ struct Labels: Sendable {
     private var byText: [String: Int] = [:], byName: [String: Int] = [:], counts: [String: Int] = [:]
 
     private static let first: UInt32 = 0xF0000
-    private static func key(_ text: String) -> String { let words = Table.key(text); return words.isEmpty ? text : words.joined(separator: " ") }
+    /// Two capital letters are a thing of their own: "AL" isn't Al, and it may be a state or somebody's.
+    private static func key(_ text: String, _ kind: String) -> String {
+        let words = Table.key(text)
+        return (kind.hasPrefix("initial") ? "initial " : "") + (words.isEmpty || text.count == 2 && text.allSatisfy(\.isUppercase) ? text : words.joined(separator: " "))
+    }
     private static func sign(_ index: Int) -> String { String(Character(UnicodeScalar(first + UInt32(index))!)) }
     private static func index(_ scalar: UnicodeScalar) -> Int? { scalar.value >= first ? Int(scalar.value - first) : nil }
 
@@ -43,18 +47,25 @@ struct Labels: Sendable {
     private mutating func add(_ text: String, to thing: Int, as form: String?) {
         things[thing].ways.append((text, form))
         signs.append((thing, things[thing].ways.count - 1))
-        if byText[Self.key(text)] == nil { byText[Self.key(text)] = signs.count - 1 }
+        let key = Self.key(text, things[thing].kind)
+        if byText[key] == nil { byText[key] = signs.count - 1 }
     }
 
     /// The sign for `text`. `other`: the same thing written another way, or the name of one of the person's own. `form`: what this
     /// way of writing is called, where that says more than its number.
     mutating func sign(_ kind: String, _ text: String, sameAs other: String? = nil, as form: String? = nil) -> String {
-        if let known = byText[Self.key(text)] { return Self.sign(known) }
-        if let thing = other.flatMap({ byName[$0] ?? byText[Self.key($0)].map { signs[$0].thing } }) { add(text, to: thing, as: form) } else {
+        if let known = byText[Self.key(text, kind)] { return Self.sign(known) }
+        if let thing = other.flatMap({ byName[$0] ?? byText[Self.key($0, kind)].map { signs[$0].thing } }) { add(text, to: thing, as: form) } else {
             things.append(Thing(kind: kind, isOwn: false))
             add(text, to: things.count - 1, as: nil)
         }
         return Self.sign(signs.count - 1)
+    }
+
+    /// `sign` stands for `text`, the way the person wrote it: "Mum", though a list of the family has "mum".
+    mutating func write(_ text: String, at sign: String) {
+        guard let its = sign.unicodeScalars.first.flatMap(Self.index).map({ signs[$0] }), !things[its.thing].isOwn else { return }
+        things[its.thing].ways[its.way].text = text
     }
 
     /// `text` as Claude reads it, with the label in each sign's place. "An" before one would say how it begins.
