@@ -127,6 +127,7 @@ struct Run: AsyncParsableCommand {
                 if dry { budget.cap = 0 } else if let until { budget.cap = min(budget.cap, until) }
                 settings.budget = dry ? nil : try ClaudeBudget(ledger: ClaudeLedger(url: Places.ledger), pass: "m10-\(folder.lastPathComponent)", cap: cap, milestoneCap: budget.cap, milestone: budget.milestone)
                 settings.transcripts = record.claude.appending(path: "line")
+                settings.keepsStrangers = true
                 doing = try Claude(settings, log: folder.appending(path: "requests.jsonl"))
             }
             let started = ContinuousClock.now

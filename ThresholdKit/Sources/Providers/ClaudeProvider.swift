@@ -23,6 +23,9 @@ public final class ClaudeProvider: StepProvider {
         public var timeout: Duration
         /// Where each step's stream and stderr are kept, as local debug artifacts. Nil keeps none.
         public var transcripts: URL?
+        /// Whether a request that carried anything of anyone else's is kept among them too (milestone 10), so that somebody can say what it was. It
+        /// may hold what's the person's own, so nobody else may read that file, and it goes nowhere from there.
+        public var keepsStrangers = false
         /// The milestone's ledger, checked before each step and given each one (milestone 5,
         /// decision 5). Nil checks only that a step drew on no extra usage.
         public var budget: ClaudeBudget?
@@ -128,7 +131,7 @@ public final class ClaudeProvider: StepProvider {
         records.append(record)
         // The ledger first: the request went, whatever the transcript's write does. One held back never did.
         if let budget = settings.budget, !record.sentNothing { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: "run step", seat: settings.seat)) }
-        try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
+        try Self.keepTranscript(in: settings.transcripts, withStrangers: settings.keepsStrangers, executable: settings.executable, step: request.step, report: report, serverURL: server.url)
         return try reply.get()
     }
 
@@ -251,7 +254,7 @@ public final class ClaudeProvider: StepProvider {
         }
         let took = started.duration(to: .now)
         await server.stop()
-        try keepTranscript(in: settings.transcripts, executable: settings.executable, step: step, report: report, serverURL: server.url)
+        try keepTranscript(in: settings.transcripts, withStrangers: settings.keepsStrangers, executable: settings.executable, step: step, report: report, serverURL: server.url)
         let stream = ClaudeStream(lines: report.events)
         let leftover = processTree(group: report.pid, descendants: report.descendants)
         var record = ClaudeStepRecord(step: step, report: report, stream: stream, took: took, leftover: leftover,
@@ -318,7 +321,7 @@ public final class ClaudeProvider: StepProvider {
         }
         records.append(record)
         if let budget = settings.budget, !record.sentNothing { try budget.enter(ClaudeLedger.Entry(record, pass: budget.pass, kind: kind, seat: settings.seat)) }
-        try Self.keepTranscript(in: settings.transcripts, executable: settings.executable, step: step, report: report, serverURL: server.url)
+        try Self.keepTranscript(in: settings.transcripts, withStrangers: settings.keepsStrangers, executable: settings.executable, step: step, report: report, serverURL: server.url)
         return try arguments.get()
     }
 
@@ -418,7 +421,7 @@ public final class ClaudeProvider: StepProvider {
 
     // MARK: - Transcripts
 
-    nonisolated private static func keepTranscript(in folder: URL?, executable: URL, step: Int, report: ClaudeCodeStep.Report, serverURL: URL) throws {
+    nonisolated private static func keepTranscript(in folder: URL?, withStrangers: Bool, executable: URL, step: Int, report: ClaudeCodeStep.Report, serverURL: URL) throws {
         guard let folder else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stem = String(format: "%03d", step)
@@ -427,9 +430,12 @@ public final class ClaudeProvider: StepProvider {
             try report.standardError.write(to: folder.appending(path: "\(stem)-stderr.txt"), atomically: true, encoding: .utf8)
         }
         // What the model was given, read from the request itself: one file, or one an attempt. One that
-        // held anything of anyone else's isn't kept: its kinds are in the step's failure.
-        for (index, request) in report.requests.enumerated() where report.strangers.isEmpty {
-            try request.write(to: folder.appending(path: "\(stem)-request\(index == 0 ? "" : "-\(index + 1)").json"), atomically: true, encoding: .utf8)
+        // held anything of anyone else's isn't kept but where that's asked for, and then apart: its kinds are in the step's failure.
+        let isOurs = report.strangers.isEmpty
+        for (index, request) in report.requests.enumerated() where isOurs || withStrangers && !request.isEmpty {
+            let file = folder.appending(path: "\(stem)-\(isOurs ? "request" : "not-ours")\(index == 0 ? "" : "-\(index + 1)").json")
+            if !isOurs, !FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) { throw CocoaError(.fileWriteUnknown) }
+            try request.write(to: file, atomically: isOurs, encoding: .utf8)
         }
         let command = folder.appending(path: "command.txt")
         if !FileManager.default.fileExists(atPath: command.path) {

@@ -447,6 +447,20 @@ struct ClaudeStepModuleTests {
         }
     }
 
+    @Test("Where that's asked for, what wasn't Threshold's own is kept too, for this Mac's user alone, and still without who asked")
+    @MainActor
+    func keepsTheRequestThatWasntAllItsOwn() async throws {
+        let bench = try Bench(Self.types("shirt", adds: #".messages += [{role:"system",content:"A word of somebody else's."}]"#)), folder = bench.folder.appending(path: "claude")
+        var settings = ClaudeProvider.Settings(executable: bench.executable, configDirectory: bench.configDirectory, transcripts: folder,
+                                               budget: try ClaudeBudget(ledger: ClaudeLedger(url: bench.folder.appending(path: "use.jsonl")), pass: "p", cap: 5, milestoneCap: 10))
+        settings.keepsStrangers = true
+        let provider = ClaudeProvider(settings: settings), log = try RequestLog(url: bench.folder.appending(path: "requests.jsonl"))
+        await #expect(throws: ClaudeStepError.carriedMore(["a text in the conversation"])) { try await provider.step(Self.request(), log: log) }
+        let file = folder.appending(path: "001-not-ours.json"), kept = try String(contentsOf: file, encoding: .utf8)
+        #expect(kept.contains("A word of somebody else's.") && !kept.contains("metadata") && !FileManager.default.fileExists(atPath: folder.appending(path: "001-request.json").path))
+        #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
+    }
+
     @Test("An answer that holds the address is refused as a call is")
     @MainActor
     func refusesTheAddressInAnAnswer() async throws {
