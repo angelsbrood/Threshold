@@ -129,7 +129,7 @@ struct Count: ParsableCommand {
         return row
     }
 
-    private static func new(_ folder: URL, _ ask: SceneFile.Ask, looksUp: Bool) throws -> Row {
+    static func new(_ folder: URL, _ ask: SceneFile.Ask, looksUp: Bool) throws -> Row {
         var row = Row(id: ask.id, core: "new")
         let end = try? JSONDecoder().decode(Record.End.self, from: Data(contentsOf: folder.appending(path: "end.json"))), log = lines(folder.appending(path: "site.jsonl"))
         try judge(&row, ask, looksUp: looksUp, log: log)

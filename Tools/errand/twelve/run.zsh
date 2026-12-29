@@ -19,6 +19,7 @@ for id in $drawn; do
   [[ $dry == -n ]] && { print -r -- ${(q-)command}; continue }
   print "$(date '+%H:%M') $id"
   $command > $out/$id.log 2>&1 < /dev/null
-  # Never how it went: only that it ran.
+  # Never how it went: only that it ran, and whether anything was where it mustn't be. Then nothing more is run.
   print "$(date '+%H:%M') $id ended"
+  $tool leaks $out/$id --scenes ${scenes[1]:h} || { print "stopped after $id: exit $?"; exit 3 }
 done

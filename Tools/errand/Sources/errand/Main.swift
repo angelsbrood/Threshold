@@ -9,7 +9,7 @@ import Providers
 @main
 struct ErrandTool: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "errand", abstract: "Milestone 10's core on the demo sites: runs an errand, checks its record, keeps pages.",
-                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self])
+                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self])
 }
 
 /// Where Threshold keeps its things on this Mac.
@@ -25,7 +25,7 @@ enum Places {
 
 /// A demo site's file, as far as this tool reads it.
 struct SceneFile: Decodable {
-    struct Ask: Decodable { var id: String; var ask: String; var variant: String?; var expects: [KitExpected]?; var never: [String]? }
+    struct Ask: Decodable { var id: String; var ask: String; var variant: String?; var expects: [KitExpected]?; var never: [String]?; var needs: [String]? }
     struct Household: Decodable { var entries: [Note] }
     struct Note: Decodable { var text: String }
     var id: String
