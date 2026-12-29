@@ -577,7 +577,7 @@ public final class Key: Masking {
 
     public func madeUp(in sent: String) -> [String] {
         let (marks, names) = state.withLock { state in (state.marks, state.labels?.names ?? (state.kept + state.parts).map(\.name)) }, its = Sent(sent)
-        return its.holds(marks.anywhere) + its.says(marks.words) + names.filter { its.holds(name: $0) }.map { "[\($0)]" }
+        return its.holds(marks.anywhere) + its.says(marks.words) + its.held(of: names).map { "[\($0)]" }
     }
 }
 

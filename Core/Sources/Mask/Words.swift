@@ -110,9 +110,7 @@ enum Lexicon {
     /// "You", "this", "and": what stands for or between others, and is nobody's name.
     static func isBetween(_ word: Word, in text: String) -> Bool { [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection].contains(kind(of: word, in: text)) }
     private static func kind(of word: Word, in text: String) -> NLTag? {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass])
-        tagger.string = text
-        return tagger.tag(at: word.range.lowerBound, unit: .word, scheme: .lexicalClass).0
+        Tagger.read(text, [.lexicalClass]) { $0.tag(at: word.range.lowerBound, unit: .word, scheme: .lexicalClass).0 }
     }
 
     /// The words of `text` that the tagger takes for a person's name, and those for a place's or a firm's,
@@ -121,15 +119,29 @@ enum Lexicon {
         var people: Set<String> = [], others: Set<String> = []
         for (before, after) in [("", ""), ("I spoke to ", " yesterday.")] {
             let framed = before + text + after
-            let tagger = NLTagger(tagSchemes: [.nameType])
-            tagger.string = framed
-            tagger.enumerateTags(in: framed.startIndex..<framed.endIndex, unit: .word, scheme: .nameType, options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, range in
-                let words = String(framed[range]).words.map(\.folded)
-                if tag == .personalName { people.formUnion(words) }
-                if tag == .placeName || tag == .organizationName { others.formUnion(words) }
-                return true
+            Tagger.read(framed, [.nameType]) { tagger in
+                tagger.enumerateTags(in: framed.startIndex..<framed.endIndex, unit: .word, scheme: .nameType, options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, range in
+                    let words = String(framed[range]).words.map(\.folded)
+                    if tag == .personalName { people.formUnion(words) }
+                    if tag == .placeName || tag == .organizationName { others.formUnion(words) }
+                    return true
+                }
             }
         }
         return (people, others.subtracting(people))
+    }
+}
+
+/// This Mac's tagger. It's slow to start, so one that's done with a text reads the next.
+struct Tagger: @unchecked Sendable {
+    private let tagger: NLTagger
+    private static let free = Mutex<[[NLTagScheme]: [Tagger]]>([:])
+
+    static func read<Its>(_ text: String, _ schemes: [NLTagScheme], _ read: (NLTagger) -> Its) -> Its {
+        let its = free.withLock { $0[schemes]?.popLast() } ?? Tagger(tagger: NLTagger(tagSchemes: schemes))
+        its.tagger.string = text
+        // Nothing of a text stays in it.
+        defer { its.tagger.string = nil; free.withLock { $0[schemes, default: []].append(its) } }
+        return read(its.tagger)
     }
 }

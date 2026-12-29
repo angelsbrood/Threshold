@@ -20,14 +20,12 @@ enum Facts {
     /// The words of a text that may say something of a person: its nouns, adjectives and verbs, without what
     /// has its own entry already.
     static func words(in text: String, isKnown: ([String]) -> Bool) -> [String] {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
-        tagger.string = text
         var words: [String] = []
-        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]) { tag, range in
+        Tagger.read(text, [.lexicalClass, .lemma]) { tagger in tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]) { tag, range in
             let word = String(text[range])
             if let tag, [.noun, .adjective, .verb, .otherWord].contains(tag), word.count > 2, !word.contains(where: \.isNumber), !isKnown([word.folded]), !Lexicon.isDay(word.folded), tag != .verb || !Lexicon.saysNothing(tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word), !words.contains(where: { $0.folded == word.folded }) { words.append(word) }
             return true
-        }
+        } }
         return words
     }
 
@@ -72,9 +70,8 @@ enum Facts {
 
     /// The tagger knows a verb by where it stands: "Book" by itself may be a book.
     private static func isVerb(_ first: Word, in part: String) -> Bool {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass]), lead = "I'd like you to ", text = lead + first.folded + part[first.range.upperBound...]
-        tagger.string = text
-        return tagger.tag(at: text.index(text.startIndex, offsetBy: lead.count), unit: .word, scheme: .lexicalClass).0 == .verb
+        let lead = "I'd like you to ", text = lead + first.folded + part[first.range.upperBound...]
+        return Tagger.read(text, [.lexicalClass]) { $0.tag(at: text.index(text.startIndex, offsetBy: lead.count), unit: .word, scheme: .lexicalClass).0 } == .verb
     }
 
     /// A text of such parts, with those that aren't told covered, each run of them once: "I need Thursday evening free ▇▇▇."
@@ -124,20 +121,18 @@ enum Facts {
     static func terms(of words: [String], in texts: [String]) -> [[String]] {
         let own = Set(words.map(\.folded))
         return texts.flatMap { text in
-            let tagger = NLTagger(tagSchemes: [.lexicalClass]), all = text.words
-            tagger.string = text
-            return zip(all, all.dropFirst()).compactMap { word, next -> [String]? in
+            let all = text.words
+            return Tagger.read(text, [.lexicalClass]) { tagger in zip(all, all.dropFirst()).compactMap { word, next -> [String]? in
                 guard own.contains(word.folded), !own.contains(next.folded), !effects.contains(next.folded), text[word.range.upperBound..<next.range.lowerBound] == " ", tagger.tag(at: next.range.lowerBound, unit: .word, scheme: .lexicalClass).0 == .noun else { return nil }
                 return [word.text, next.text]
-            }
+            } }
         }
     }
 
     /// Whether a word says how something is, before an allergy.
     private static func isAdjective(_ word: String) -> Bool {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass]), text = "It's a \(word) allergy"
-        tagger.string = text
-        return tagger.tag(at: text.index(text.startIndex, offsetBy: 7), unit: .word, scheme: .lexicalClass).0 == .adjective
+        let text = "It's a \(word) allergy"
+        return Tagger.read(text, [.lexicalClass]) { $0.tag(at: text.index(text.startIndex, offsetBy: 7), unit: .word, scheme: .lexicalClass).0 } == .adjective
     }
 
     /// `facts`, of the `words` that could be, as a note about somebody's safety has them: in "allergic to walnuts" what

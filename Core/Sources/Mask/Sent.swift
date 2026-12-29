@@ -42,11 +42,13 @@ struct Sent {
         readings = Set(texts.map(Reading.init))
     }
 
-    /// Whether "[email]" was left over in it, which "user[email]=" isn't: there it's how a site calls a box.
-    func holds(name: String) -> Bool {
-        let left = Pattern(#"(?i)(?<![\p{L}\p{N}_\]])\["# + name.replacing(" ", with: "[ +]") + #"(?:[ +]as[ +][^\[\]\n]{1,40})?\]"#)
-        return texts.contains { !left.matches(in: $0).isEmpty }
+    /// Which of `names` were left over in it, "[email]", which "user[email]=" isn't: there it's how a site calls a box.
+    func held(of names: [String]) -> [String] {
+        let left = texts.flatMap { Self.bracket.matches(in: $0) }.map { $0[1]!.folded.replacing("+", with: " ") }
+        guard !left.isEmpty else { return [] }
+        return names.filter { name in left.contains { $0 == name || $0.hasPrefix(name + " as ") } }
     }
+    private static let bracket = Pattern(#"(?<![\p{L}\p{N}_\]])\[([^\[\]\n]{2,120})\]"#)
 
     /// Which of `made` are words of it, by themselves or one after the other.
     func says(_ made: [String]) -> [String] { made.filter { words.isSuperset(of: Table.key($0)) } }

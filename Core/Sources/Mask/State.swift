@@ -105,10 +105,12 @@ struct State: Sendable {
         // Where the person lives is one of the places on a page about it, so the others tell too.
         hidesPlaces = errand.details.keys.contains { $0.hasPrefix("address-") || $0.hasPrefix("street-") || $0.hasPrefix("postal-") }
         keep(errand.details)
-        quotes = Pattern(#"[“"]([^”"]+)[”"]|(?<!\w)‘([^’]+)’(?!\w)"#).matches(in: errand.ask).compactMap { $0[1] ?? $0[2] }.filter { $0.words.count > 3 }
+        quotes = Self.quoted.matches(in: errand.ask).compactMap { $0[1] ?? $0[2] }.filter { $0.words.count > 3 }
         for text in [errand.ask] + errand.notes { hear(text) }
         if let title = errand.details["honorific-prefix"] { learnKin(in: title) }
     }
+
+    private static let quoted = Pattern(#"[“"]([^”"]+)[”"]|(?<!\w)‘([^’]+)’(?!\w)"#)
 
     /// The vault's details stay home. Claude has them only by what they are, "[postcode]", in the errand as on every page.
     private mutating func keep(_ details: [String: String]) {
