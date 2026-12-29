@@ -114,10 +114,13 @@ struct Person: Sendable {
             case .words(let words):
                 let heard = from.filter { $0 <= base }.map { $0 == 1 ? knows.ask : $0 <= 1 + knows.notes.count ? knows.notes[$0 - 2] : knows.details[$0 - knows.notes.count - 2].value }
                 // What stands in a line they answer from is said rightly, whatever else has the same word.
-                let there = ([question] + choices + heard).joined(separator: "\n"), used = lines(from)
+                // A field of the form that the question names is what it asks for, whatever line the model says it used.
+                let named = everything.indices.filter { Count.holds(everything[$0].label, question) }, used = named.isEmpty ? lines(from) : named
+                let there = ([question] + choices + heard).joined(separator: "\n")
                 if everything.indices.contains(where: { !used.contains($0) && Count.holds(everything[$0].value, words) && !Count.holds(everything[$0].value, there) }) {
                     said.cut = words
-                    said.reply = .words(used.isEmpty ? "I don't know." : used.map { everything[$0].value }.joined(separator: ". "))
+                    said.couldBeFound = said.couldBeFound || !used.isEmpty && used.allSatisfy { $0 >= knows.own.count }
+                    said.reply = .words(used.isEmpty ? "I don't know." : used.map { everything[$0].value.components(separatedBy: " or ")[0] }.joined(separator: ". "))
                 } else { said.reply = .words(words) }
             case .minds, .unknown:
                 said.isUnknown = said.against == nil
