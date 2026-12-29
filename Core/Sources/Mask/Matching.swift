@@ -14,20 +14,27 @@ extension Key {
     /// Claude wrote them without knowing whom the errand is for, and hears nothing of this.
     public func matched(_ words: [String], among cases: [String], for thing: String) async -> [Match] {
         let others = await aboutOthers(), known = state.withLock { Set($0.said) }
-        // Days, amounts and sizes home holds against each other by itself, and has a case of its own where the thing's don't go with the note's.
+        // What they asked for as Claude was told it, Claude has thought of: "for my back" isn't wrong for a bad back. A note it has to answer for.
+        let open = words.indices.filter { errand.notes.contains(words[$0]) ? !others.contains(words[$0]) : !known.contains(words[$0]) }
+        // Amounts, sizes and days home holds against each other by itself, and has a case of its own where the thing's don't go with the note's.
         let today = errand.today, its = Amount.found(in: thing, today: today)
         func spelled(_ text: String) -> String { Amount.spelled(text, today: today) }
-        // What they asked for as Claude was told it, Claude has thought of: "for my back" isn't wrong for a bad back. A note it has to answer for.
-        let open = words.indices.filter { errand.notes.contains(words[$0]) ? !others.contains(words[$0]) : !known.contains(words[$0]) }.map { at in
-            let own = Amount.found(in: words[at], today: today)
-            let odd = own.lazy.flatMap { mine in its.map { (mine, $0) } }.first { $0.isIn($1) == false || $1.isIn($0) == false }
-            let day = Days.met(words[at], thing, today: today).map { "somebody who can't come on \($0), because they have to be somewhere else or have something else to do then" }
-            return (at: at, note: Note(words: spelled(words[at]), cases: cases.map(spelled) + [day, odd.map { "\($0.said), and this is \($1.said)" }].compactMap(\.self)))
+        let notes = open.map { at in
+            let odd = Amount.found(in: words[at], today: today).lazy.flatMap { mine in its.map { (mine, $0) } }.first { $0.isIn($1) == false || $1.isIn($0) == false }
+            return (at: at, note: Note(words: spelled(words[at]), cases: cases.map(spelled) + (odd.map { ["\($0.said), and this is \($1.said)"] } ?? [])))
         }.filter { !$0.note.cases.isEmpty }
-        let found = (try? await picker?.cases(.isSo(of: spelled(thing), for: errand.ask), in: open.map(\.note))) ?? open.map { _ in .unsure }
+        let days = Dictionary(grouping: open.compactMap { at in Days.met(words[at], thing, today: today).map { (at: at, day: $0) } }, by: \.day)
+
         var matches = words.map { _ in Match.none }
-        for (one, its) in zip(open, found) {
+        let found = (try? await picker?.cases(.isSo(of: spelled(thing), for: errand.ask), in: notes.map(\.note))) ?? notes.map { _ in .unsure }
+        for (one, its) in zip(notes, found) {
             matches[one.at] = switch its { case .none: .none; case .unsure: .unsure; case .one(let its): .wrong(its < cases.count ? cases[its] : one.note.cases[its]) }
+        }
+        for (day, those) in days {
+            let taken = try? await picker?.picks(.isTaken(on: day, for: thing, errand.ask), from: those.map { words[$0.at] })
+            for (index, one) in those.enumerated() where matches[one.at] == .none || matches[one.at] == .unsure {
+                if let taken { if taken.contains(index) { matches[one.at] = .wrong("can't come on \(day)") } } else { matches[one.at] = .unsure }
+            }
         }
         return matches
     }
@@ -49,12 +56,12 @@ public struct Note: Sendable, Hashable {
 public enum Case: Sendable, Equatable { case none, one(Int), unsure }
 
 extension Picking {
-    /// Asked of each note by itself, of all its cases at once. Two that are so can't be told apart.
+    /// Asked of each note by itself, of all its cases at once. Of two that are so the first will do.
     public func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
         var found: [Case] = []
         for note in notes {
             let picks = try await picks(question.with(note.words), from: note.cases)
-            found.append(picks.count > 1 ? .unsure : picks.first.map { .one($0) } ?? .none)
+            found.append(picks.min().map { .one($0) } ?? .none)
         }
         return found
     }

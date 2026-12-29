@@ -57,7 +57,7 @@ struct Scripted: Picking {
             case .isTheSites: sites.contains { things[index].contains($0) }
             case .isRelation: relations.contains { things[index].hasPrefix("\"\($0)\"") }
             case .matters: matters?.contains { things[index].contains($0.key) && question.context.contains($0.value) } ?? true
-            case .isSo, .isElses, .reaches: false
+            case .isSo, .isElses, .reaches, .isTaken: false
             case .harms: harms.contains { things[index].contains($0) }
             // A part of the body is always another one's like, and "None of these" is nobody's.
             case .isLike: parts.contains(things[index].folded) || isLike && !things[index].hasPrefix("None")

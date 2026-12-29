@@ -417,7 +417,11 @@ struct State: Sendable {
     var besides: [String] { facts.flatMap { [$0.real, Facts.plural($0.real)] } + table.pairs.filter { $0.kind == .name || $0.kind == .place && Regions.names.contains($0.real.folded) }.map(\.real) }
     /// Whether nothing is known yet of a word that's offered beside one. What Claude has been told stays as it is on every page, since
     /// the errand may hang on it: so there's nothing to say before that.
-    func isOpen(_ word: String) -> Bool { table.pair(Table.key(word)) == nil && !settledBeside.contains(word.folded) && !said.isEmpty && !said.contains { $0.has(word) } }
+    func isOpen(_ word: String) -> Bool {
+        // "For a weekend", and the list has "Weekends".
+        let last = word.words.last.map { $0.range.lowerBound } ?? word.startIndex, forms = [Facts.singular, Facts.plural].map { word[..<last] + $0(word[last...].lowercased()) } + [word]
+        return table.pair(Table.key(word)) == nil && !settledBeside.contains(word.folded) && !said.isEmpty && !said.contains { said in forms.contains { said.has($0) } }
+    }
     mutating func settle(_ word: String, beside other: String, isAlike: Bool) {
         settledBeside.insert(word.folded)
         guard isAlike else { return }

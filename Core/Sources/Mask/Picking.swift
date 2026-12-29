@@ -12,7 +12,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses, reaches }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses, reaches, isTaken }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -114,6 +114,10 @@ public struct Question: Sendable {
         Question(kind: .isSo, context: "Somebody asked their assistant: \(ask)\nThey're about to get this: \(thing)",
                  each: "Which one of these cases does their note say is so, for whoever this is for? None of them if the note is about somebody or something else, or says nothing of the kind.", least: 0.5)
     }
+    /// Whether a note about the same day keeps them from coming.
+    static func isTaken(on day: String, for thing: String, _ ask: String) -> Question {
+        Question(kind: .isTaken, context: "Somebody asked their assistant: \(ask)\nThey're about to get this: \(thing)", each: "Does this note say that they'll be somewhere else, or have something to do themselves, on \(day)?", least: 0.5)
+    }
     /// The same with the note it's asked of.
     func with(_ note: String) -> Question { Question(kind: kind, context: context + "\n" + Self.noted(note), each: each, least: least) }
     static func noted(_ note: String) -> String { "Earlier they had noted this: \(note)" }
@@ -184,7 +188,7 @@ public struct Clef: Picking {
         }
     }
 
-    /// One choice for each note among its cases, and "none of these". Unsure where the two are close.
+    /// One choice for each note among its cases, and "none of these". Unsure where it may be either.
     public func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
         let answers = try await asked(question.context, notes.map { note in
             ["type": "choice", "instructions": Question.noted(note.words) + "\n" + question.each,
@@ -192,10 +196,9 @@ public struct Clef: Picking {
         })
         return try zip(notes, answers).map { note, answer in
             guard let likely = answer["probabilities"] as? [String: NSNumber], let none = likely["none"]?.doubleValue, case let own = note.cases.indices.compactMap({ likely[Self.line($0)]?.doubleValue }), own.count == note.cases.count else { throw Failure(description: "the local model left a question out") }
-            // A danger that's missed costs more than a question: "none" has to stand well before the likeliest.
-            guard let most = own.max(), most > none - 0.3 else { return .none }
-            guard most > none else { return .unsure }
-            return .one(own.firstIndex(of: most)!)
+            // Where two cases fit they share what's likely, so it's "none" that says. A danger that's missed costs more than a question.
+            guard none < 0.65, let most = own.max() else { return .none }
+            return none < 0.5 ? .one(own.firstIndex(of: most)!) : .unsure
         }
     }
     /// Two digits, so that they're read in their order.

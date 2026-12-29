@@ -65,6 +65,16 @@ import Testing
         #expect(try await shown(key, offered, .choice) == ["[private 1]", "Advent", "[private 2]", "None of these"])
     }
 
+    /// One or many of it: the errand hangs on "a weekend", and the list of what they're free for has "Weekends" beside what's private.
+    @Test func whatIsToldStaysOpenAsAPluralToo() async throws {
+        for (ask, beside) in [("Borrow the drill for a weekend", "Weekends"), ("Find something for my early starts", "Early start"), ("Ask about parties", "Party")] {
+            let key = key(ask + ". I work night shifts.", Knowing(facts: ["night", "shift"]))
+            _ = try await key.told()
+            let its = try await shown(key, ["Night shifts", beside, "Dog walking"], .choice)
+            #expect(its[1] == beside && its[0].hasPrefix("[") && its[2].hasPrefix("["), "\(its)")
+        }
+    }
+
     /// So too beside a thing of two words, beside a plural, and beside a name.
     @Test func whatStandsBesideMoreThanAWordIsHiddenToo() async throws {
         for (word, beside) in [("Hearing aid", ["Glasses", "Walking stick"]), ("Nuts", ["Gluten", "Shellfish"]), ("Kasia", ["Long", "Dawn"])] {

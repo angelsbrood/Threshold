@@ -52,8 +52,10 @@ import Testing
                 #expect(first?["criteria"] as? [String: String] == ["line01": "wheelchair", "line02": "bad knees", "none": Question.noCase])
             }
         }
-        let some = [answer([("line01", 0.2), ("line02", 0.7), ("none", 0.1)]), answer([("line01", 0.05), ("line02", 0.05), ("none", 0.9)]), answer([("line01", 0.1), ("line02", 0.35), ("none", 0.55)]), answer([("line01", 0.5), ("none", 0.45)])]
+        let some = [answer([("line01", 0.2), ("line02", 0.7), ("none", 0.1)]), answer([("line01", 0.05), ("line02", 0.05), ("none", 0.9)]), answer([("line01", 0.1), ("line02", 0.35), ("none", 0.55)]), answer([("line01", 0.55), ("none", 0.45)])]
         #expect(try await clef(some).cases(.isSo(of: "Cottage", for: "Book it"), in: notes) == [.one(1), .none, .unsure, .one(0)])
+        // Two that both fit share it, and it's wrong for them all the same.
+        #expect(try await clef([answer([("line01", 0.28), ("line02", 0.3), ("none", 0.42)])]).cases(.isSo(of: "Cottage", for: "Book it"), in: Array(notes.prefix(1))) == [.one(1)])
         await #expect(throws: Clef.Failure.self) { try await clef(some.dropLast() + [answer([("none", 0.45)])]).cases(.isSo(of: "Cottage", for: "Book it"), in: notes) }
     }
 

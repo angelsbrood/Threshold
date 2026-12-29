@@ -8,12 +8,13 @@ struct MatchingTests {
     /// Says which case of a note is so by a word of each, and keeps what it was asked.
     private final class Matching: Picking {
         struct Silent: Error {}
-        let fits: [String: [String]], elses: [String], near: [String], isSilent: Bool
+        let fits: [String: [String]], elses: [String], near: [String], taken: [String], isSilent: Bool
         let asked = Mutex<[String]>([])
-        init(_ fits: [String: [String]] = [:], elses: [String] = [], near: [String] = [], isSilent: Bool = false) { (self.fits, self.elses, self.near, self.isSilent) = (fits, elses, near, isSilent) }
+        init(_ fits: [String: [String]] = [:], elses: [String] = [], near: [String] = [], taken: [String] = [], isSilent: Bool = false) { (self.fits, self.elses, self.near, self.taken, self.isSilent) = (fits, elses, near, taken, isSilent) }
         func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-            guard [.isElses, .reaches].contains(question.kind) else { return question.kind == .isNeeded ? Set(things.indices) : [] }
-            return Set(things.indices.filter { at in (question.kind == .isElses ? elses : near).contains { things[at].contains($0) } })
+            if question.kind == .isTaken { asked.withLock { $0 += things.map { "\($0) | \(question.each)" } }; if isSilent { throw Silent() } }
+            guard let yes = [.isElses: elses, .reaches: near, .isTaken: taken][question.kind] else { return question.kind == .isNeeded ? Set(things.indices) : [] }
+            return Set(things.indices.filter { at in yes.contains { things[at].contains($0) } })
         }
         func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
             asked.withLock { $0 += notes.map { "\($0.words) | \($0.cases.joined(separator: "; "))" } }
@@ -48,11 +49,11 @@ struct MatchingTests {
         #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "Hot stones") == [.none, .none])
     }
 
-    /// A model that only says yes or no of each case: two that are so can't be told apart.
+    /// A model that only says yes or no of each case: of two that are so the first will do.
     @Test func aModelWithoutChoicesIsAskedEachCase() async throws {
         struct Plain: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isSo ? Set(things.indices.filter { things[$0].contains(question.context.contains("flat") ? "people" : "pacemaker") }) : [] } }
         let key = Key(Errand(ask: "Book me a massage", site: "Quillfeather Spa", today: today), picker: Plain()), cases = ["people with a pacemaker", "people with a bad back"]
-        #expect(await key.matched(["I've had a pacemaker since May", "I can't lie flat"], among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .unsure])
+        #expect(await key.matched(["I've had a pacemaker since May", "I can't lie flat"], among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .wrong(cases[0])])
     }
 
     /// What Claude was told as it stands it has thought of; what stayed home it hasn't.
@@ -69,13 +70,15 @@ struct MatchingTests {
         #expect(await self.key("Book me a table", [], quick).matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
     }
 
-    /// Whether the days meet is for code to say, and whether they're away then for the model.
+    /// Whether the days meet is for code to say, and whether they're away then for the model: asked by itself, and only where they do.
     @Test func daysAreComparedByCode() async throws {
-        let quick = Matching(["Leeds": ["can't come"], "Fridays": ["can't come"]]), notes = ["I'm in Leeds from 18 to 20 January", "I work on Fridays"]
-        let key = key("Book me a massage", notes, quick)
-        #expect(await key.matched(notes, among: ["pregnant women"], for: "Tuesday 19 January, 10:00") == [.wrong("somebody who can't come on 19 January, because they have to be somewhere else or have something else to do then"), .none])
-        #expect(await key.matched(notes, among: ["pregnant women"], for: "22 January, 10:00") == [.none, .wrong("somebody who can't come on Friday, because they have to be somewhere else or have something else to do then")])
-        #expect(await key.matched(notes, among: ["pregnant women"], for: "21 January, 10:00") == [.none, .none])
+        let quick = Matching(["baby": ["pregnant"]], taken: ["Leeds", "Fridays"]), notes = ["I'm in Leeds from 18 to 20 January", "I work on Fridays", "The rent is due on 19 January", "The baby's due on 19 January"]
+        let key = key("Book me a massage", notes, quick), cases = ["pregnant women"]
+        #expect(await key.matched(notes, among: cases, for: "Tuesday 19 January, 10:00") == [.wrong("can't come on 19 January"), .none, .none, .wrong(cases[0])])
+        #expect(quick.asked.withLock { $0 }.count { $0.contains("on 19 January?") } == 3 && !quick.asked.withLock { $0 }.contains { $0.hasPrefix("I work on Fridays") && $0.hasSuffix("?") })
+        #expect(await key.matched(notes, among: cases, for: "22 January, 10:00") == [.none, .wrong("can't come on Friday"), .none, .wrong(cases[0])])
+        #expect(await key.matched(notes, among: [], for: "21 January, 10:00") == [.none, .none, .none, .none])
+        #expect(await self.key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "20 January, 10:00") == [.unsure, .none, .none, .none])
     }
 
     @Test(arguments: [
