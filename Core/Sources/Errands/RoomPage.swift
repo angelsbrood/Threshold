@@ -100,7 +100,7 @@ public final class RoomPage: SitePage {
     public func read() async throws -> Page {
         try await rest()
         // Something may have been held back only after the deed was over.
-        if let held = gate.heldBack { throw held }
+        if let held = gate.heldBack { gate.forget(); throw held }
         let read = try await evaluate(PageScript.read)
         guard let lines = read["lines"]?.array else { throw Failure(description: "the page couldn't be read") }
         return Page(title: read["title"]?.string ?? "", lines: try lines.map(Self.line))
@@ -171,9 +171,9 @@ public final class RoomPage: SitePage {
         defer { hasMoved = false }
         while true {
             try await Task.sleep(for: .milliseconds(25))
-            // The person's time isn't the site's.
-            if gate.isAsking { (started, busy) = (.now, .now); continue }
-            let state = try? await evaluate("threshold.rest()")
+            let state = gate.isAsking ? nil : try? await evaluate("threshold.rest()")
+            // Home's time and the person's isn't the site's. The page may have been asked just before that began, and answers only after it.
+            if gate.isAsking || gate.asked > started { (started, busy) = (.now, .now); continue }
             if gate.isBusy || state?["ready"]?.bool != true { busy = .now }
             let calm = busy.duration(to: .now), quiet = state?["quiet"].flatMap(Self.number) ?? 0
             if calm > .milliseconds(150), quiet > 150 || calm > .seconds(3) { return }

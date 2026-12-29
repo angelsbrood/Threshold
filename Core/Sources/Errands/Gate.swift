@@ -35,7 +35,9 @@ final class Gate {
     private(set) var heldBack: HeldBack?
     /// Asked before anything leaves, after the search. While it's thinking, or the person is, nothing at all leaves.
     private var mayLeave: MayLeave?
-    private(set) var isAsking = false
+    private(set) var isAsking = false { didSet { asked = .now } }
+    /// When that last began or ended.
+    private(set) var asked = ContinuousClock.now
     /// A decoy's own address, as the site wrote it: nothing of Claude's can be in it.
     private var decoy: String?
 
