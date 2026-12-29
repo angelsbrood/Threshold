@@ -14,11 +14,11 @@ struct State: Sendable {
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
     private var allFacts: [(real: String, made: String, isOffered: Bool)] = []
     var facts: [(real: String, made: String)] { allFacts.filter { !isDecoy || !$0.isOffered }.map { ($0.real, $0.made) } }
-    /// The notes about somebody's safety where Claude can't read what the danger is, or nil before anybody has said.
-    var unread: [String]?
-    /// The notes that weren't told, and by what a page asks what was told for it.
+    /// Of each note about somebody's safety, once it's been asked, whether Claude can't read what the danger is.
+    var isUnread: [String: Bool] = [:]
+    /// The notes that weren't told, nil before they've been read, and by what a page asks what was told for it.
     /// `read`: those of which the private words are known all the same.
-    var read: Set<String> = [], untold: [String] = [], answers: [String: [String]] = [:]
+    var read: Set<String> = [], untold: [String]?, answers: [String: [String]] = [:]
     /// More of the person's own words, as Claude is told them.
     mutating func say(_ words: String) -> String {
         said.append(shown(words, isOwn: true))

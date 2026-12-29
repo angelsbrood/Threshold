@@ -336,6 +336,19 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
         #expect(Facts.ordinary.flatMap(\.words).allSatisfy { Lexicon.isOrdinary($0) && !Facts.isPlural($0) && $0 == $0.lowercased() })
     }
 
+    /// An errand reads its first page while the notes are still being read: what a page needs of them is settled only after that.
+    @Test func aPageBeforeTheNotesAreReadSettlesNothing() async throws {
+        let notes = ["Bea is allergic to walnuts.", "We're paying by bank transfer.", "We're going through a divorce."]
+        let key = Key(Errand(ask: "Order a cake", notes: notes, site: "Thistle Cakes", today: .now), picker: Scripted(isPrivate: ["walnuts", "divorce"], guards: ["walnuts"], harms: ["Baklava"], plain: ["Baklava", "Plain", "Card", "Bank"], answers: ["bank transfer"]), draw: Seeded(1))
+        var lines = [Line(.link, "Baklava\n£5.00", place: 0), Line(.link, "Plain scone\n£4.00", place: 1), Line(.text, "Sorry about your divorce", place: 2)] + ["Card", "Bank transfer"].enumerated().map { Line(.choice, $1, place: 3 + $0) }
+        for index in 3...4 { lines[index].question = "Paying by" }
+        let page = Page(title: "", lines: lines)
+        _ = try await key.shown(page)
+        _ = try await key.told()
+        let shown = try await key.shown(page).lines.map(\.words)
+        #expect(shown[0].contains("(not with ") && !shown[1].contains("(not with ") && !shown[2].contains("divorce") && shown.last?.contains("We're paying by bank transfer") == true, "\(shown)")
+    }
+
     /// Where somebody is from is another people's name, both ways, and what's only called so stays.
     @Test(arguments: 0..<6) func whereSomebodyIsFromIsSwapped(seed: Int) async throws {
         func key(_ ask: String, _ peoples: [String], silentOn: Question.Kind? = nil) -> Key { Key(Errand(ask: ask, site: "Visa Help", today: .now), picker: Scripted(plain: ["Polish", "Danish"], peoples: peoples, silentOn: silentOn), draw: Seeded(seed)) }

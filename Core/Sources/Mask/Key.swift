@@ -42,9 +42,9 @@ public final class Key: Masking {
     public func told() async throws -> String {
         await settleNames()
         let heard = try await heard()
-        state.withLock { $0.guards = heard.guards }
         try await learnFacts(in: heard.text, notes: heard.notes, guards: heard.guards)
-        state.withLock { $0.untold = errand.notes.filter { !heard.notes.contains($0) } }
+        // Both together, and last: a page read in the meantime settles nothing about a note.
+        state.withLock { $0.guards = heard.guards; $0.untold = errand.notes.filter { !heard.notes.contains($0) } }
         return state.withLock { state in
             state.said = ([heard.ask] + heard.notes).map { state.shown($0, isOwn: true) }
             let details = State.told.compactMap { field, label in errand.details[field].map { "\(label): \(state.shown(field == "bday" ? State.spelled($0) : $0))" } }
@@ -87,7 +87,7 @@ public final class Key: Masking {
     /// The notes that weren't told, where one answers what `page` asks: then the part that does is told with it.
     private func learnAnswers(to page: Page) async {
         let asked = Self.questions(on: page), (untold, new) = state.withLock { state in (state.untold, asked.filter { state.answers[$0] == nil }) }
-        guard let picker, let careful, !untold.isEmpty, !new.isEmpty else { return }
+        guard let picker, let careful, let untold, !untold.isEmpty, !new.isEmpty else { return }
         let question = Question.answers(new, on: errand.site + ": " + errand.purpose)
         guard let picks = try? await picker.picks(question.sifting!, from: untold) else { return }
         var said: [String] = []
@@ -95,14 +95,14 @@ public final class Key: Masking {
             let parts = Facts.parts(of: note).map { String(note[$0]) }
             guard let its = try? await careful.picks(question, from: parts), !its.isEmpty, let told = try? await tell(Facts.told(parts.enumerated().map { ($1, its.contains($0)) })) else { continue }
             said.append(told)
-            state.withLock { $0.untold.removeAll { $0 == note } }
+            state.withLock { $0.untold?.removeAll { $0 == note } }
         }
         state.withLock { [said] state in for question in new { state.answers[question] = said } }
     }
 
     /// What's private in a note that stays home, where `page` has a word of it: it may repeat it, "Because you told us of your divorce".
     private func learnKept(on page: Page) async {
-        let own = page.texts.joined(separator: "\n"), notes = state.withLock { state in state.untold.filter { note in !state.read.contains(note) && Facts.words(in: note) { state.table.pair(real: $0) != nil }.contains { own.has($0) } } }
+        let own = page.texts.joined(separator: "\n"), notes = state.withLock { state in (state.untold ?? []).filter { note in !state.read.contains(note) && Facts.words(in: note) { state.table.pair(real: $0) != nil }.contains { own.has($0) } } }
         for note in notes {
             state.withLock { _ = $0.read.insert(note) }
             try? await learnFacts(in: note, notes: [note], guards: [])
@@ -112,16 +112,13 @@ public final class Key: Masking {
     /// Of the notes about somebody's safety those where Claude can't read what the danger is, since another word stands for it. Only
     /// of these home has to judge what's on offer.
     private func unread() async -> [String] {
-        if let known = state.withLock({ $0.unread }) { return known }
-        var unread: [String] = []
-        for note in state.withLock({ $0.guards }) {
+        for note in state.withLock({ state in state.guards.filter { state.isUnread[$0] == nil } }) {
             let (swapped, isCovered) = state.withLock { state in (state.facts.map(\.real).filter(note.has), state.shown(note, isOwn: true).contains(covered)) }
-            if swapped.isEmpty, !isCovered { continue }
-            let isRead = isCovered ? false : (try? await careful?.picks(.isDanger(in: note), from: swapped))?.isEmpty == true
-            if !isRead { unread.append(note) }
+            var isRead = !isCovered
+            if isRead, !swapped.isEmpty { isRead = (try? await careful?.picks(.isDanger(in: note), from: swapped))?.isEmpty == true }
+            state.withLock { [isRead] in $0.isUnread[note] = !isRead }
         }
-        state.withLock { [unread] in $0.unread = unread }
-        return unread
+        return state.withLock { state in state.guards.filter { state.isUnread[$0] == true } }
     }
 
     public func shown(_ page: Page) async throws -> Page { try await shown(page, isDecoy: false) }
