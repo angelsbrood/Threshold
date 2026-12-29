@@ -544,10 +544,11 @@ struct State: Sendable {
         var places: [(Range<String.Index>, String)] = []
         func add(_ range: Range<String.Index>, _ sign: @autoclosure () -> String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, sign())) } }
         for one in Details.found(in: piece) { if isPrivate(one, in: piece) { add(one.range, sign(for: one, in: piece)) } else if one.day != nil { add(one.range, String(piece[one.range])) } }
+        // What it costs with the delivery, or what's missing till that's for nothing, says what it costs; and so would its label, where that's as
+        // much as something else: it's the same only in the same line.
+        if let pick = hiding.first?.pick, !isPriced { for match in Offer.money.matches(in: piece) where !said.contains(where: { Offer.money.matches(in: $0).contains { $0[1] == match[1] } }) { add(match.ranges[1]!, labels.sign("number", match[1]!, after: pick, in: Offer.money.matches(in: piece).reversed().reduce(into: piece) { $0.replaceSubrange($1.range, with: "\(match.range == $1.range)") })) } }
         // A box that asks for the "Full name" doesn't speak of the full licence paper.
         for (range, pair) in hiding.flatMap({ $0.places(in: piece) }) where !(isBox && pair.kind == .fact && Lexicon.isOfAKind(String(piece[range]), in: piece)) { add(range, pair.sign) }
-        // What it costs with the delivery, or what's missing till that's for nothing, says what it costs.
-        if let pick = hiding.first?.pick, !isPriced { for match in Offer.money.matches(in: piece) where !said.contains(where: { Offer.money.matches(in: $0).contains { $0[1] == match[1] } }) { add(match.ranges[1]!, labels.sign("number", match[1]!, after: pick)) } }
         for range in sitesName(in: piece) { add(range, String(piece[range])) }
         // What looks like a label on the site's own page is none.
         if !isOwn { for range in Labels.found(in: piece) { add(range, labels.sign("private", String(piece[range]))) } }
@@ -595,7 +596,7 @@ struct State: Sendable {
             beside.matches(in: text).reversed().reduce(into: text) { text, match in
                 let its = Labels.isSign(match[1]!) ? 2 : 1, sign = match[3 - its]!, letters = match[its]!
                 // "Georgia f." is somebody, though Georgia by itself is a place.
-                guard labels.isSomebodys(sign) || labels.isPlace(sign) && match.text[match.ranges[its]!.upperBound...].first == "." && its == 2 else { return }
+                guard labels.isSomebodys(sign) || labels.isPlace(sign) && match.text[match.ranges[its]!.upperBound...].first == "." else { return }
                 if letters.count > 1, !letters.folded.contains(labels.real(sign).folded.prefix(1)) { return }
                 text.replaceSubrange(match.ranges[its]!, with: labels.sign(letters.count > 1 ? "initials" : "initial", letters))
             }

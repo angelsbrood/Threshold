@@ -112,14 +112,14 @@ struct OfferTests {
             return Page(title: head.title, lines: head.lines + choices + [Line(.box, "How many", place: 50), Line(.button, "Add to order", place: 51)])
         }
         func after(_ dish: Dish, _ heat: String) -> [Page] {
-            // To the penny: what the dish costs with the delivery, and what's missing to twenty pounds.
+            // To the penny: what the dish costs with the delivery, and what's missing to £18.90, which for two of them is what the other costs.
             func sum(_ more: Int) -> String { let all = Int(dish.price.filter(\.isNumber))! + more, pence = abs(all); return (all < 0 ? "-" : "") + "\(pence / 100).\(String(format: "%02d", pence % 100))" }
             let first = dish.name.words[0].text, item = dish.about.contains("tomato") ? "tomato" : dish.about.words.first { $0.text.count > 6 }!.text
             return [
                 page("Order · \(isAt)", [(.heading, "Your order"), (.text, "\(dish.name) · \(heat) | ×1 | £\(dish.price)"), (.text, "Total | £\(dish.price)"), (.button, "Remove \(dish.name)"), (.link, "Go on")]),
                 page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "In all \(dish.price)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"),
                                           (.text, "Tarka dal goes well with it. £8.50"), (.button, "Pay £\(dish.price)")]),
-                page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-2000).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
+                page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-1890).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
                 page("Thank you", [(.text, "Your \(dish.name.lowercased()) is on its way."), (.text, "\(dish.name)\n\(dish.about)\n£\(dish.price)")]),
             ]
         }
