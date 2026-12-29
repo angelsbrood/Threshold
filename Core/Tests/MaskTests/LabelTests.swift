@@ -276,4 +276,51 @@ import Testing
         _ = try await open.told()
         #expect(try await open.shown(Page(title: "Who is it for?", lines: [Line(.choice, "Hettie Marlowe", place: 0)])).lines.count == 1)
     }
+
+    // MARK: - Small rules, each by itself
+
+    @Test func aWordWithAFactInItIsHiddenToo() async throws {
+        let key = key("Book something for my knee", Knowing(facts: ["knee"]))
+        _ = try await key.told()
+        #expect(try await shown(key, ["Kneecap pain", "Kneeling mat", "Kneading class"]) == ["[private 2] pain", "[private 3] mat", "Kneading class"])
+    }
+
+    @Test func namesThatAreWordsToo() async throws {
+        let key = key("Write to the team", Knowing(names: ["müller", "muller", "hettie", "price", "brook", "daubenton"]))
+        // Without its marks it's a word, and it's a word elsewhere on the page.
+        #expect(try await shown(key, ["Dana Müller", "The price is $4", "Hettie Price", "H. Brook"]).allSatisfy { !$0.contains("Müller") && !$0.contains("Hettie Price") && !$0.contains("Brook") })
+        // One that opens a line may be a name, and is asked about.
+        #expect(try await shown(self.key("Write to the team", Knowing(names: ["grace"])), ["Grace is late", "Grace"]) == ["[name 1] is late", "[name 1]"])
+    }
+
+    @Test func aListOfCountriesIsNobodys() async throws {
+        let countries = ["Georgia", "Germany", "Ghana", "Greece", "Jordan", "Chad"], key = key("Where can it be sent?", details: ["name": "Hettie Marlowe"], Knowing(names: ["georgia", "jordan", "chad"]))
+        #expect(try await shown(key, countries, .choice) == countries)
+        #expect(try await shown(key, ["Jordan has written to you"]) == ["[place 1] has written to you"])
+    }
+
+    @Test func aCodeIsInCapitals() async throws {
+        let key = key("Move my visit", details: Self.details.merging(["address-level1": "Maine", "address-level2": "Portland"]) { $1 })
+        #expect(try await shown(key, ["Portland, ME 04101", "Call me", "Remind me 2 days before"]) == ["[town], [state or region as form 2] [other postcode 1]", "Call me", "Remind me 2 days before"])
+    }
+
+    @Test func thePostcodeIsCalledWhatItIs() async throws {
+        #expect(try await shown(key("Move my visit"), ["LS6 2AB", "ls6 2ab", "LS62AB"]).allSatisfy { $0.hasPrefix("[postcode") })
+    }
+
+    /// Two notes answer what a page asks, and both are told.
+    @Test func allThatAnswerAreTold() async throws {
+        let key = key("Book me a check-up", notes: ["I sleep badly. That's since May.", "I take the bus. I can't come before ten."], Knowing(answers: ["sleep", "before ten"]))
+        _ = try await key.told()
+        let shown = try await key.shown(Page(title: "Before you come", lines: [Line(.box, "How do you sleep, and when can you come?", number: 1, place: 0)])).lines.last!.words
+        #expect(shown.contains("I sleep badly") && shown.contains("before ten") && !shown.contains("the bus") && !shown.contains("since May"), "\(shown)")
+    }
+
+    /// "Cold" was the weather in the ask, and is an illness in what's said later.
+    @Test func aWordMayMeanSomethingElseLater() async throws {
+        struct Later: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isPrivate ? Set(things.indices.filter { things[$0] == "cold" && question.context.contains("caught") }) : question.kind == .isNeeded ? Set(things.indices) : [] } }
+        let key = Key(Errand(ask: "Find a jacket for cold days", site: "Outfitters", today: .now), picker: Later())
+        #expect(try await key.told().contains("cold days"))
+        #expect(try await key.told("I've caught a cold").contains("caught a [private 1]"))
+    }
 }
