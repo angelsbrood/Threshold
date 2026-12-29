@@ -10,6 +10,7 @@ let package = Package(
     products: [
         .library(name: "Mask", targets: ["Mask"]),
         .library(name: "Errands", targets: ["Errands"]),
+        .library(name: "Scenes", targets: ["Scenes"]),
     ],
     dependencies: [
         .package(path: "../ThresholdKit"),
@@ -29,8 +30,11 @@ let package = Package(
             .product(name: "Providers", package: "ThresholdKit"),
             .product(name: "MCP", package: "swift-sdk"),
         ]),
+        // The scenario machine: people nobody is, and checks of the mask that share nothing with it.
+        .target(name: "Scenes", dependencies: ["Mask"]),
         // Run with: swift test --package-path Core --scratch-path <a cache of your own>
         .testTarget(name: "MaskTests", dependencies: ["Mask"]),
         .testTarget(name: "ErrandsTests", dependencies: ["Errands", "Mask"]),
+        .testTarget(name: "ScenesTests", dependencies: ["Scenes", "Mask"]),
     ]
 )

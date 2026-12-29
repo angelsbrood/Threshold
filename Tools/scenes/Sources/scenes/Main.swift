@@ -1,0 +1,127 @@
+import ArgumentParser
+import Foundation
+import Mask
+import Scenes
+
+@main struct Main: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "scenes", abstract: "Invented households, errands and sites, and checks of the mask that don't trust the key.", subcommands: [KeyAlone.self, Probe.self])
+}
+
+/// Many households over many pages through the key alone: no Claude, no website, nothing sent.
+struct KeyAlone: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "key", abstract: "Runs invented households through the key alone and says what got out.")
+
+    enum Model: String, ExpressibleByArgument, CaseIterable {
+        /// None, one that knows the truth, one that's wrong now and then, and the real one.
+        case none, knowing, erring, clef
+    }
+
+    @Option(help: "Who answers the key's questions: none, knowing, erring or clef.") var model = Model.knowing
+    @Option(help: "The first household's number.") var from: UInt64
+    @Option(help: "How many households.") var count = 100
+    @Option(help: "How many pages each sees.") var pages = 8
+    @Option(help: "Kept real pages of demo sites, one folder for each, to put a household's lines into; every other page is one.") var kept: String?
+    @Option(help: "How often in a hundred the erring one is wrong.") var misses = 5
+    @Option(help: "Where the finds go, as JSON.") var out: String?
+    @Option(help: "How many finds of each kind are printed.") var show = 3
+
+    func run() async throws {
+        let keptPages = try kept.map(Self.pages) ?? []
+        var tally = Tally()
+        let clock = ContinuousClock(), start = clock.now
+        try await withThrowingTaskGroup(of: Tally.self) { group in
+            let seeds = Array(from..<from + UInt64(count)), wide = model == .clef ? 1 : 6
+            var next = 0
+            while next < min(wide, seeds.count) { let seed = seeds[next]; group.addTask { try await one(seed, keptPages) }; next += 1 }
+            while let some = try await group.next() {
+                tally += some
+                if next < seeds.count { let seed = seeds[next]; group.addTask { try await one(seed, keptPages) }; next += 1 }
+            }
+        }
+        print("\(model.rawValue), households \(from)..<\(from + UInt64(count)), \(clock.now - start)")
+        print("\(tally.pairs) household-and-page pairs, \(tally.lines) lines, \(tally.secretsPlaced) real details placed, \(tally.typed) times something written back, \(tally.refused) of them refused")
+        print("covered \(tally.covered) texts, \(tally.coveredNeedlessly) of them with nothing private; \(tally.ownChanged) of the site's own changed")
+        print("traits: " + tally.traits.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        for check in Find.Check.allCases {
+            let finds = tally.finds.filter { $0.check == check }
+            guard !finds.isEmpty else { print("\(check.rawValue): 0"); continue }
+            print("\(check.rawValue)\(check.isLeak ? " (LEAK)" : ""): \(finds.count) in \(Set(finds.map(\.seed)).count) households; " + Dictionary(grouping: finds) { $0.kind?.rawValue ?? "-" }.map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
+            for find in finds.sorted(by: { $0.real.count < $1.real.count }).prefix(show) { print("    [\(find.seed)] \(find.secret) | \(find.real.replacing("\n", with: " / ").prefix(160)) -> \(find.shown.replacing("\n", with: " / ").prefix(160))") }
+        }
+        for row in Likeness.rows(tally.likeness) where row.isMore { print("ALIKE \(row.kind), \(row.what): \(String(format: "%.1f%% of %d, by chance %.1f%%", row.share * 100, row.count, row.chance * 100))") }
+        if let out { try JSONEncoder().encode(tally).write(to: URL(filePath: out)) }
+    }
+
+    private func one(_ seed: UInt64, _ keptPages: [Page]) async throws -> Tally {
+        let home = Household(seed)
+        var dice = Dice(seed &* 31 &+ 5)
+        let asked = Asked(of: home, &dice)
+        let leaves = (0..<pages).map { index in
+            index % 2 == 1 && !keptPages.isEmpty ? Leaf(of: home, &dice, count: 4, among: keptPages.randomElement(using: &dice)!, called: "kept") : Leaf(of: home, &dice)
+        }
+        let picker: (any Picking)? = switch model {
+        case .none: nil
+        case .knowing: Knowing(home, asked, on: leaves)
+        case .erring: Knowing(home, asked, on: leaves, misses: misses)
+        case .clef: Clef { try Self.password() }
+        }
+        let key = Key(asked.errand(of: home), picker: picker, draw: Dice(seed &+ 77))
+        return await Trial(home, asked, on: leaves).run(key, asking: picker as? Knowing)
+    }
+
+    static func pages(in folder: String) throws -> [Page] {
+        let files = FileManager.default.enumerator(at: URL(filePath: folder), includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        return try files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }.map { try JSONDecoder().decode(Page.self, from: Data(contentsOf: $0)) }
+    }
+
+    /// Threshold's own for oMLX, read from the keychain when it's needed and never printed.
+    static func password() throws -> String {
+        let security = Process(), pipe = Pipe()
+        security.executableURL = URL(filePath: "/usr/bin/security")
+        security.arguments = ["find-generic-password", "-s", "moon.Threshold.omlx", "-a", "threshold", "-w"]
+        security.standardOutput = pipe
+        try security.run()
+        let key = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        security.waitUntilExit()
+        guard !key.isEmpty else { throw ValidationError("there's no key for oMLX in the keychain") }
+        return key
+    }
+}
+
+/// The smallest page that shows something: a few lines through the key, with whoever answers its questions.
+struct Probe: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Shows what the key makes of a few made-up lines.")
+    @Option(help: "What the person asks.") var ask = "What time do they open on Saturday?"
+    @Option(help: "A note; may be given again.") var note: [String] = []
+    @Option(help: "A detail as field=value; may be given again.") var detail: [String] = []
+    @Option(help: "A line of a page; may be given again.") var line: [String] = []
+    @Option(help: "Words the stand-in calls a name or private, with commas between. Without it, no model answers.") var yes: String?
+    @Flag(help: "Clef answers.") var clef = false
+    @Option var site = "Saltbarn Market"
+    @Option var seed: UInt64 = 5
+
+    struct Yes: Picking {
+        var words: Set<String>
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            if [.isName, .isPrivate, .givesAway].contains(question.kind) { print("ASKED \(question.kind): " + things.map { $0.replacing("\n", with: " / ") }.joined(separator: " | ").prefix(300)) }
+            return Set(things.indices.filter { index in
+                switch question.kind {
+                case .isName: words.contains(things[index].split(separator: "\"").first.map { $0.lowercased() } ?? "") || !words.isDisjoint(with: (things[index].split(separator: "\"").first ?? "").lowercased().split(separator: " ").map(String.init))
+                case .isPrivate: words.contains(things[index].lowercased())
+                case .bears, .isNeeded, .isLike: true
+                default: false
+                }
+            })
+        }
+    }
+
+    func run() async throws {
+        let details = Dictionary(detail.compactMap { one in one.firstIndex(of: "=").map { (String(one[..<$0]), String(one[one.index(after: $0)...])) } }, uniquingKeysWith: { one, _ in one })
+        let picker: (any Picking)? = clef ? Clef { try KeyAlone.password() } : yes.map { Yes(words: Set($0.lowercased().split(separator: ",").map(String.init))) }
+        let key = Key(Errand(ask: ask, notes: note, details: details, site: site, today: Date(timeIntervalSince1970: 1_798_700_000)), picker: picker, draw: Dice(seed))
+        print("TOLD  " + (try await key.told()).replacing("\n", with: "\n      "))
+        guard !line.isEmpty else { return }
+        let page = Page(title: site, lines: line.enumerated().map { Line(.text, $1.replacing("\\n", with: "\n"), place: $0) }), shown = try await key.shown(page)
+        for one in shown.lines { print((one.words == page.lines[one.place].words ? "SAME  " : "SHOWN ") + page.lines[one.place].words.replacing("\n", with: " / ") + "  ->  " + one.words.replacing("\n", with: " / ")) }
+    }
+}
