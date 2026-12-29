@@ -114,7 +114,7 @@ struct Table: Sendable {
     static func isJoined(_ words: ArraySlice<Word>, in text: String) -> Bool {
         zip(words, words.dropFirst()).allSatisfy { one, next in
             let between = text[one.range.upperBound..<next.range.lowerBound]
-            return between.count <= 3 && between.allSatisfy { $0 != "\n" && ($0.isWhitespace || "-‐‑._+/".contains($0)) }
+            return between.count <= 3 && between.allSatisfy { $0 != "\n" && ($0.isWhitespace || "-‐‑._+/&".contains($0)) }
         }
     }
 

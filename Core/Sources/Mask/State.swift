@@ -7,6 +7,8 @@ struct State: Sendable {
     private var letters = Table()
     private(set) var details: Details
     private let home: Home
+    /// The names of the person's country, where Claude may know it.
+    private let theirs: [String]?
     /// The person's texts that go as they are, each with the one that stands for it.
     private var texts = Table()
     /// The facts, exchanged each with another; and words that give one away and can't be exchanged.
@@ -60,6 +62,7 @@ struct State: Sendable {
         thisYear = Calendar(identifier: .gregorian).component(.year, from: errand.today)
         var spoken: Set<String> = []
         for text in [errand.ask, errand.site, errand.purpose] + errand.notes + errand.details.values { spoken.formUnion(text.words.map(\.folded)) }
+        theirs = Regions.own(errand.details)
         home = Home.drawn(insteadOf: errand.details, by: &self.draw) { spoken.contains($0) }
         details = Details(month: Calendar(identifier: .gregorian).component(.month, from: errand.today), home: home)
         asked = Set(Day.found(in: errand.ask).map { Day(year: nil, month: $0.day.month, day: $0.day.day).key })
@@ -85,6 +88,7 @@ struct State: Sendable {
     /// The person's own words: a name in them is somebody's, wherever it stands.
     mutating func hear(_ text: String) {
         note([text])
+        for country in Regions.whole(in: text) { add(People.Name(words: country, isPlace: true)) }
         learnNames(in: text, isAsk: true)
         learnKin(in: text)
     }
@@ -276,6 +280,11 @@ struct State: Sendable {
         }
         switch field {
         case "country", "country-name":
+            // Each stands for itself, so that nothing else does, and nobody takes it for a name.
+            if let theirs { return theirs.forEach { name in
+                let pair = Pair(kind: .place, real: name, made: name, marks: [])
+                if name == theirs[1] { letters.add(pair) } else { table.add(pair) }
+            } }
             guard let real = Regions.country(value) else { return table.add(Pair(kind: .place, real: value, made: home.country[0], marks: [])) }
             // "England" is how the vault says it, so that's what comes back.
             let name = real.contains { $0.folded == value.folded } ? real[0] : value

@@ -282,9 +282,18 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
                 return try await Scripted(isPrivate: ["epilepsy", "knee"], clues: ["runners"], harms: ["Strobe"], isSilent: isSilent && [.givesAway, .harms].contains(question.kind)).picks(question, from: things)
             }
         }
+        /// What stands for a fact isn't mentioned to it: it takes any odd word for a sign of that.
+        final class Quick: Picking {
+            let model: Scripted, asked = Mutex<[Question.Kind: String]>([:])
+            init(model: Scripted) { self.model = model }
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+                asked.withLock { $0[question.kind] = question.context + question.each }
+                return try await model.picks(question, from: things)
+            }
+        }
         let lines = ["Knee class for runners\n$9.00", "Strobe class\n$9.00", "Evening class\n$9.00"] + (0..<40).map { "Class \($0) in the hall\n$9.00" }
         for isSilent in [false, true] {
-            let careful = Careful(isSilent: isSilent), quick = Scripted(isPrivate: ["epilepsy", "knee", "class"], clues: ["runners", "Evening"], bears: ["epilepsy"], guards: ["epilepsy"], harms: ["Strobe", "Evening"])
+            let careful = Careful(isSilent: isSilent), quick = Quick(model: Scripted(isPrivate: ["epilepsy", "knee", "class"], clues: ["runners", "Evening"], bears: ["epilepsy"], guards: ["epilepsy"], harms: ["Strobe", "Evening"]))
             let key = Key(errandForKnee(["Will has epilepsy."]), picker: quick, careful: careful, draw: Seeded(1))
             _ = try await key.told()
             let shown = try await key.shown(Page(title: "", lines: lines.enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words), read = careful.read.withLock { $0 }
@@ -295,6 +304,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
             let few = try await key.shown(Page(title: "", lines: ["Strobe night\n$9.00", "Quiet night\n$9.00"].enumerated().map { Line(.link, $1, place: $0) })).lines.map(\.words)
             #expect(careful.read.withLock { $0[.harms]!.contains("Quiet night, $9.00") } && few[0].contains("(not with ") && few[1] == "Quiet night\n$9.00", "\(few)")
             #expect(read[.harms] == ["Evening class, $9.00", "Strobe class, $9.00"] && read[.givesAway]?.allSatisfy { ["runners", "Evening"].contains(where: $0.contains) } == true, "\(read)")
+            #expect(quick.asked.withLock { $0[.givesAway]!.has("knee") && !$0[.givesAway]!.contains("it now says") && $0[.harms]!.contains("Will has epilepsy.") })
             #expect(shown[1].contains("(not with ") && shown[2].contains("(not with ") == isSilent && !shown[0].has("runners") && shown[5] == "Class 2 in the hall\n$9.00", "\(shown.prefix(6))")
         }
     }

@@ -153,7 +153,7 @@ struct Person {
     }
 
     /// Claude has to reason about an address: its country, region, town, postcode and phone number are of one place, and none
-    /// is the person's. Typed as told, each comes out as the vault has it, however the vault writes it.
+    /// is the person's but the country, where there's a made-up home in it. Typed as told, each comes out as the vault has it, however the vault writes it.
     @Test(arguments: 0..<60) func aMadeUpAddressHoldsTogether(seed: Int) async throws {
         let homes = [
             ["tel": "07700 900314", "address-level2": "Saltmere", "address-level1": "Cheshire", "postal-code": "SK9 4QT", "country": "GB", "country-name": "United Kingdom"],
@@ -169,7 +169,7 @@ struct Person {
             return made.count == form.count && zip(made, form).allSatisfy { one, sign in sign == "#" ? one.isNumber : sign == "@" ? one.isLetter : one == sign }
         }
         let near = Home.all.filter { home in
-            guard given["town"].map({ $0 == home.town }) ?? true, given["state or region"].map(home.region.contains) ?? true, given["country"].map(home.country.contains) ?? true else { return false }
+            guard given["town"].map({ $0 == home.town }) ?? true, given["state or region"].map(home.region.contains) ?? true, given["country"].map { Regions.country($0)! == home.country } ?? true else { return false }
             return fits(given["postcode"], home.postcode) && fits(given["phone"], home.phone)
         }
         #expect(near.count > 0, "\(given)")
@@ -179,14 +179,53 @@ struct Person {
             #expect(try await key.real(made, for: nil) == real, "\(label): \(made)")
         } }
         let country = try #require(given["country"] ?? near.first?.country[0]), its: [String] = ["country", "country-name"].compactMap { details[$0] }
-        #expect(its.isEmpty || !its.contains(country))
+        let isTold = !its.isEmpty && ["GB", "US", "CA"].contains(Regions.country(its[0])![1]) && its != ["Scotland"]
+        #expect(isTold ? Regions.country(country)! == Regions.country(its[0])! : !its.contains(country))
         if !its.isEmpty { #expect(its.contains(try await key.real(country, for: nil))) }
         let page = try await key.shown(Page(title: "", lines: [Line(.text, "Delivery to \(details["address-level2"] ?? "you"), \(details["postal-code"]!)", place: 0), Line(.text, "Within the UK", place: 1), Line(.text, "Ships to the USA only", place: 2)])).lines.map(\.words)
         #expect(!page[0].holds(details["postal-code"]!) && page[0].contains(given["postcode"]!), "\(page)")
         // Whoever is told they live there reads so, and nobody else.
         for (line, code) in [(page[1], "GB"), (page[2], "US")] {
             let isTheirs = its.contains { Regions.country($0)?[1] == code }
+            if isTold { #expect(["Within the UK", "Ships to the USA only"].contains(line) || !isTheirs, "\(line)"); continue }
             #expect(!line.contains(covered) && (its.isEmpty || line.has(near[0].country[0]) == isTheirs), "\(page) \(given)")
+        }
+    }
+
+    /// Claude may know the country the person lives in, by any of its names, and no other: not where somebody else lives or
+    /// where the person did, nor what's finer than a country.
+    @Test(arguments: [("GB", "the UK", "Scotland"), ("United States", "the USA", "Ohio"), ("Canada", "Canada", "Ontario")], 0..<8) func onlyTheirOwnCountryIsTold(home: (says: String, called: String, finer: String), seed: Int) async throws {
+        let errand = Errand(ask: "Send a kettle to \(home.called). My brother Jonas lives in Norway.", notes: ["I grew up in Portugal.", "Mum moved to \(home.finer)."], details: ["country": home.says, "tel": "07700 900314"], site: "Fenwright Kettles", today: .now)
+        let key = Key(errand, picker: Scripted(bears: ["Portugal", "moved"]), draw: Seeded(seed)), told = try await key.told()
+        #expect(told.contains("Send a kettle to \(home.called).") && told.contains("country: \(home.says)"), "\(told)")
+        for other in ["Norway", "Portugal", home.finer] { #expect(!told.has(other), "\(told)") }
+        #expect(try await key.real(told, for: nil).contains("Jonas lives in Norway"), "\(told)")
+        let page = Page(title: "", lines: ["Albania", "Canada", "France", "Norway", "Portugal", "United Kingdom", "United States"].enumerated().map { Line(.choice, $1, place: $0) }), shown = try await key.shown(page).lines.map(\.words)
+        for one in ["Canada", "United Kingdom", "United States"] where Regions.country(one) == Regions.country(home.says) { #expect(shown.contains(one), "\(shown)") }
+        #expect(!shown.contains { $0.contains(covered) } && Set(shown).count == 7, "\(shown)")
+        #expect(key.madeUp(in: "country=\(home.says)").isEmpty)
+    }
+
+    /// However somebody else's country is written, it's hidden and comes back. Of "Cocos (Keeling) Islands" a word still shows.
+    @Test func anothersCountryIsHidden() async throws {
+        let written = ["Trinidad and Tobago", "Trinidad & Tobago", "Côte d'Ivoire", "Northern Ireland", "the Czech Republic", "the Netherlands", "Holland", "Ivory Coast", "Myanmar", "Hong Kong", "the UAE", "South Korea", "Val d’Isère", "L’Aquila"]
+        for (index, country) in (Regions.countries.map { $0[0] }.filter { !["GB", "CC"].contains(Regions.country($0)![1]) } + written).enumerated() {
+            let ask = "Send a kettle to my brother Jonas in \(country)", key = Key(Errand(ask: ask, details: ["country": "GB"], site: "Fenwright Kettles", today: .now), picker: Scripted(), draw: Seeded(index)), told = try await key.told()
+            #expect(!country.words.contains { $0.text.count > 3 && !["Islands", "South", "North", "Northern", "Island", "Southern"].contains($0.text) && told.has($0.text) } && !told.contains(covered), "\(country): \(told)")
+            let back = try await key.real(told, for: nil)
+            #expect(back.folded.replacing(" & ", with: " and ").hasPrefix(ask.folded.replacing(" & ", with: " and ")), "\(told) \(back)")
+        }
+    }
+
+    /// The made-up home is far from the real one, though in the same country.
+    @Test(arguments: 0..<60) func aMadeUpHomeIsNotNextDoor(seed: Int) {
+        var draw = Seeded(seed)
+        let real = Home.all[seed % Home.all.count], details = ["country": real.country[1], "address-level2": real.town, "tel": real.phone.replacing("#", with: "7"), "postal-code": real.postcode.replacing("#", with: "3").replacing("@", with: "H")]
+        for field in details.keys where field != "country" {
+            let home = Home.drawn(insteadOf: details.filter { ["country", field].contains($0.key) }, by: &draw) { _ in false }
+            #expect(home.country == real.country && (field != "address-level2" || home.town != real.town), "\(field) \(home)")
+            #expect(home.phone.prefix(5) != real.phone.prefix(5) || field != "tel")
+            #expect(home.postcode.prefix(2) != real.postcode.prefix(2) || field != "postal-code")
         }
     }
 

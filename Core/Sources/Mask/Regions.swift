@@ -28,16 +28,35 @@ enum Regions {
     }
 
     /// What else a country is called, by its code.
-    static let alsoCalled = ["GB": ["UK", "Great Britain", "England", "Scotland", "Wales"], "US": ["USA", "United States of America"]]
+    static let alsoCalled = ["GB": ["UK", "Great Britain"] + nations, "US": ["USA", "United States of America"]]
+    private static let nations = ["England", "Scotland", "Wales"]
+
+    /// Those countries in `text` whose names have several words or signs of their own, and mightn't be known for one word by
+    /// word: "Côte d'Ivoire", "American Samoa".
+    static func whole(in text: String) -> [String] {
+        let text = text.replacing("'", with: "’").replacing(" and ", with: " & ")
+        return odd.filter(text.contains)
+    }
+    private static let odd = (countries.map { $0[0] } + alsoCalled.values.joined()).filter { !$0.allSatisfy { $0.isLetter && $0.isASCII } }
 
     /// The country `value` names: its name and its code.
     static func country(_ value: String) -> [String]? { countries.first { ($0 + (alsoCalled[$0[1]] ?? [])).contains { $0.folded == value.folded } } }
+
+    /// Every name of the country the person lives in, its own and its code first, where Claude may know it: that one, and
+    /// nothing finer, so not "Scotland". Nil too where there's no made-up home in it.
+    static func own(_ details: [String: String]) -> [String]? {
+        let said = ["country", "country-name"].compactMap { details[$0] }
+        guard let country = said.first.flatMap(country), Home.all.contains(where: { $0.country == country }) else { return nil }
+        let names = country + (alsoCalled[country[1]] ?? []).filter { !nations.contains($0) }
+        return said.allSatisfy { said in names.contains { $0.folded == said.folded } } ? names : nil
+    }
 
     /// The names of `value` in `list`, each with another entry's, whose code isn't a word a page has anyway.
     /// Nil when it isn't on it.
     static func exchanged(_ value: String, among list: [[String]], by draw: inout some RandomNumberGenerator) -> [(String, String)]? {
         guard let real = list.first(where: { ($0 + (alsoCalled[$0[1]] ?? [])).contains { $0.folded == value.folded } }) else { return nil }
-        let other = list.filter { $0 != real && !["OK", "HI", "IN", "OR", "ME", "NO", "IT", "IS", "AT", "BE", "SO", "TO", "AM", "PM"].contains($0[1]) }.randomElement(using: &draw)!
+        // Not "American Samoa" for "Samoa", nor one that's written in more ways than one: "Ceuta & Melilla", "Côte d’Ivoire".
+        let other = list.filter { $0 != real && Set($0[0].words.map(\.folded)).isDisjoint(with: real[0].words.map(\.folded)) && $0[0].allSatisfy { $0.isLetter || $0 == " " } && !["OK", "HI", "IN", "OR", "ME", "NO", "IT", "IS", "AT", "BE", "SO", "TO", "AM", "PM"].contains($0[1]) }.randomElement(using: &draw)!
         return Array(zip(real, other))
     }
 }
@@ -79,12 +98,20 @@ struct Home: Sendable {
         return Home(country: Regions.country(parts[0])!, region: [parts[1], parts[2]], town: parts[3], postcode: parts[4], phone: parts[5])
     }
 
-    /// One that isn't in the country, the region or the town of `details`, whose codes aren't theirs either, and that nobody speaks of.
+    /// One in the person's own country where Claude may know that, and else in another; never in the region or the town of
+    /// `details`, nor with the start of their postcode or phone number, nor one that somebody speaks of.
     static func drawn(insteadOf details: [String: String], by draw: inout some RandomNumberGenerator, isTaken: (String) -> Bool) -> Home {
-        let country = (details["country"] ?? details["country-name"]).flatMap(Regions.country), region = details["address-level1"].map { value in Regions.states.first { $0.contains { $0.folded == value.folded } } ?? [value] }
-        let real = Set(((country ?? []) + (region ?? [])).map(\.folded))
-        return all.filter { home in real.isDisjoint(with: (home.country + home.region).map(\.folded)) && !(home.town.words + home.region[0].words).contains { isTaken($0.folded) } }.randomElement(using: &draw) ?? all.filter { real.isDisjoint(with: ($0.country + $0.region).map(\.folded)) }.randomElement(using: &draw)!
+        let own = Regions.own(details), country = (details["country"] ?? details["country-name"]).flatMap(Regions.country)
+        let theirs = ["address-level1", "address-level2"].compactMap { details[$0]?.folded }, start = details["postal-code"].map(Self.start), area = details["tel"].map(Self.area)
+        let far = all.filter { home in
+            (own.map { $0[0] == home.country[0] } ?? (home.country != country)) && theirs.allSatisfy { !(home.region + [home.town]).map(\.folded).contains($0) }
+                && Self.start(home.postcode) != start && Self.area(home.phone.replacing("#", with: "0")) != area
+        }
+        return far.filter { !($0.town.words + $0.region[0].words).contains { isTaken($0.folded) } }.randomElement(using: &draw) ?? far.randomElement(using: &draw)!
     }
+    /// What tells where a postcode is, "NR" or "45", and a phone number, "937".
+    private static func start(_ postcode: String) -> String { postcode.first?.isLetter == true ? String(postcode.folded.prefix(while: \.isLetter)) : String(postcode.prefix(2)) }
+    private static func area(_ phone: String) -> String { String(phone.filter(\.isNumber).suffix(10).prefix(3)) }
 
     /// Another phone number and postcode of its own, `after` so many that were taken: from its own town, then from others of
     /// the country, and where a page has more than those have, from anywhere.

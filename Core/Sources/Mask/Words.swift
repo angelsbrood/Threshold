@@ -8,7 +8,8 @@ struct Word: Sendable {
     let text: String
     let folded: String
     let range: Range<String.Index>
-    var isCapitalized: Bool { text.first?.isUppercase == true }
+    /// "d’Isère" is too.
+    var isCapitalized: Bool { text.first?.isUppercase == true || text.dropFirst().first.map("'’".contains) == true && text.dropFirst(2).first?.isUppercase == true }
     var isUpper: Bool { text.count > 1 && text == text.uppercased() && text != text.lowercased() }
     var isLetters: Bool { text.first?.isLetter == true }
 }
