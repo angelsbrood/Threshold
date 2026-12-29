@@ -9,7 +9,7 @@ public struct Put: Sendable {
     /// Ticked or chosen, where it's either.
     var isOn = false
 
-    init(_ kind: Line.Kind, _ words: Words, question: Words? = nil, holds: Words? = nil, asks: [String] = [], group: Int? = nil, hints: Secret? = nil) {
+    public init(_ kind: Line.Kind, _ words: Words, question: Words? = nil, holds: Words? = nil, asks: [String] = [], group: Int? = nil, hints: Secret? = nil) {
         (self.kind, self.words, self.question, self.holds, self.asks, self.group, self.hints) = (kind, words, question, holds, asks, group, hints)
     }
 
@@ -27,7 +27,7 @@ public struct Leaf: Sendable {
     var text: String { ([title] + puts.flatMap(\.all)).map(\.text).joined(separator: "\n") }
     public var page: Page { Page(title: title.text, lines: puts.enumerated().map { $1.line(at: $0) }) }
 
-    init(_ name: String, _ title: Words, _ puts: [Put]) { (self.name, self.title, self.puts) = (name, title, puts) }
+    public init(_ name: String, _ title: Words, _ puts: [Put]) { (self.name, self.title, self.puts) = (name, title, puts) }
 
     /// A page made of `count` pieces, among the lines of `kept` where there is one.
     public init(of home: Household, _ dice: inout Dice, count: Int = 7, among kept: Page? = nil, called name: String = "invented") {

@@ -36,12 +36,12 @@ public struct Tally: Sendable, Codable {
     public var pairs = 0, lines = 0, secretsPlaced = 0, covered = 0, coveredNeedlessly = 0, ownChanged = 0, typed = 0, refused = 0
     /// Questions the stand-in for the model didn't know: with any, the round says nothing of a key whose model would.
     public var unknown: [String: Int] = [:]
-    public var traits: [String: Int] = [:], finds: [Find] = [], likeness: [Likeness.Pair] = []
+    public var traits: [String: Int] = [:], finds: [Find] = []
     public init() {}
     public static func += (one: inout Tally, other: Tally) {
         one.pairs += other.pairs; one.lines += other.lines; one.secretsPlaced += other.secretsPlaced; one.covered += other.covered; one.coveredNeedlessly += other.coveredNeedlessly
         one.ownChanged += other.ownChanged; one.typed += other.typed; one.refused += other.refused
-        one.unknown.merge(other.unknown, uniquingKeysWith: +); one.traits.merge(other.traits, uniquingKeysWith: +); one.finds += other.finds; one.likeness += other.likeness
+        one.unknown.merge(other.unknown, uniquingKeysWith: +); one.traits.merge(other.traits, uniquingKeysWith: +); one.finds += other.finds
     }
 }
 
@@ -141,7 +141,6 @@ public struct Trial: Sendable {
         for one in ledger.oneForTwo { find(.oneForTwo, .name, one.real, one.real, one.made.joined(separator: " | "), "all") }
         for one in ledger.alsoItself { find(.alsoItself, .name, one.made, one.real, one.line, "all") }
         await type(told ?? "", mask, ledger, &tally)
-        tally.likeness = Likeness.pairs(home, ledger)
         return tally
     }
 
@@ -173,7 +172,7 @@ public struct Trial: Sendable {
 
     /// What the key says with a page of what they've noted, in a line of its own that the site hasn't got.
     static func noted(_ line: Line) -> String? {
-        guard line.kind == .text, line.words.hasPrefix("The person has noted, "), let start = line.words.firstRange(of: ": ") else { return nil }
+        guard line.kind == .text, line.words.hasPrefix("The person has noted"), let start = line.words.firstRange(of: ": ") else { return nil }
         return String(line.words[start.upperBound...])
     }
 

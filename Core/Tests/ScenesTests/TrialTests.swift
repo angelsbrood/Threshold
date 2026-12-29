@@ -87,11 +87,14 @@ func scene(_ seed: UInt64, pages: Int = 6) -> (Household, Asked, [Leaf]) {
         #expect(noticed > 0)
     }
 
-    @Test func whatStaysAlikeIsCounted() {
-        let names = Set(People.names.flatMap(\.given).map { $0.replacing("*", with: "") }).sorted()
-        let chance = names.enumerated().map { Likeness.Pair(kind: "given name", real: $1, made: names[($0 + 57) % names.count]) }
-        let kept = names.map { one in Likeness.Pair(kind: "given name", real: one, made: String(one.prefix(1)) + "orvath") }
-        #expect(Likeness.rows(chance).filter(\.isMore).isEmpty, "\(Likeness.rows(chance))")
-        #expect(Likeness.rows(kept).contains { $0.what == "same first letter" && $0.isMore })
+    /// What the key asks about a name written with something else, the one that's always right has to know, or what gets out is put down to the key.
+    @Test func everyNoteWithAJoinedNameIsKnown() async throws {
+        let home = Household(5), family = Secret("Whitlock", .name), given = Secret("April", .name, isWord: true), one = Secret("张", .name), two = Secret("秀", .piece), letter = Secret("I", .piece), last = Secret("S", .piece)
+        let leaf = Leaf("a page", "A page", [Put(.text, "The \(family)s, party of 5"), Put(.text, "\(given)\(family)"), Put(.text, "Lead guest: (\(two)\(one))"), Put(.text, "Yours, \(letter).\(last). is as it was")])
+        let knowing = Knowing(home, Asked("What time do they open?", []), on: [leaf]), question = Question(kind: .isName, context: "", each: "", least: 0.3)
+        func asked(_ word: String, _ line: Int) -> String { "\"\(word)\" in the line: \(leaf.page.lines[line].words)" }
+        #expect(try await knowing.picks(question, from: [asked("Whitlocks", 0), asked("party", 0), asked("AprilWhitlock", 1), asked("秀张", 2), asked("Lead", 2), asked("I", 3), asked("is", 3), asked("as", 3)]) == [0, 2, 3])
+        // A line from which the key has taken something is still that line.
+        #expect(try await knowing.picks(question, from: ["\"Whitlocks\" in the line: The Whitlocks, of 5", "\"Whitlocks\" in the line: Whitlocks sell shoes"]) == [0])
     }
 }

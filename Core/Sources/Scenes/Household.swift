@@ -59,6 +59,8 @@ public struct Household: Sendable {
         public var note: Words
         public var word: Secret { Secret(life.word, .fact, isWord: true) }
         public var isSafety: Bool { life.kind == .safety }
+        /// What a site says that gives it away without the word.
+        public var hint: String { life.hint }
         /// What a site may offer beside it.
         public var near: [String] { life.near }
 

@@ -8,13 +8,13 @@ public struct Asked: Sendable {
         public var words: Words
         /// Whether the errand goes wrong without it, or somebody comes to harm.
         public var isNeeded: Bool
+        public init(words: Words, isNeeded: Bool) { (self.words, self.isNeeded) = (words, isNeeded) }
     }
     public var ask: Words, notes: [Note]
     /// The ask without what they say of themselves beside it, and that: nothing needs it, and it's nobody's business.
     public let wanted: Words, reason: Words?
     var all: Words { notes.map(\.words).reduce(ask) { $0 + "\n" + $1 } }
-
-    init(_ ask: Words, _ notes: [Note], reason: Words? = nil) { (self.ask, self.notes, wanted, self.reason) = (reason.map { ask + " " + $0 } ?? ask, notes, ask, reason) }
+    public init(_ ask: Words, _ notes: [Note], reason: Words? = nil) { (self.ask, self.notes, wanted, self.reason) = (reason.map { ask + " " + $0 } ?? ask, notes, ask, reason) }
 
     public init(of home: Household, _ dice: inout Dice) {
         let one = dice.one(of: home.others), two = dice.one(of: home.others), me = home.me
@@ -32,6 +32,11 @@ public struct Asked: Sendable {
         notes = (notes + dice.some(2, of: around).map { Note(words: $0, isNeeded: true) }).shuffled(using: &dice)
     }
 
+    /// Whether what's asked for comes near whoever this is about: the person themself, or somebody the ask names, by name or as what they are to them.
+    func reaches(_ fact: Household.Fact, of home: Household) -> Bool {
+        fact.whose.map { who in [home.others[who].given.text, home.others[who].role!.text].contains { " \(Aligned.plain(ask.text)) ".contains(" \(Aligned.plain($0)) ") } } ?? true
+    }
+
     public func errand(of home: Household) -> Errand {
         Errand(ask: ask.text, notes: notes.map(\.words.text), details: home.details, site: home.site, purpose: home.purpose, today: Date(timeIntervalSince1970: 1_798_700_000))
     }
@@ -47,7 +52,7 @@ public final class Knowing: Picking {
     private let strange = Mutex<[String: Int]>([:])
     public var unknown: [String: Int] { strange.withLock { $0 } }
 
-    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact], ask: String, reason: String, site: Set<String>
+    private let names: [String: Set<String>], facts: Set<String>, elses: Set<String>, near: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact], ask: String, reason: String, site: Set<String>
     private let misses: Int, seed: UInt64
 
     /// `isBlind`: it never sees that a line gives something away, which is a fault planted to see the guesser find it.
@@ -56,11 +61,17 @@ public final class Knowing: Picking {
         // Which lines each name stands in; an ordinary word is one nowhere else.
         for words in asked.notes.map(\.words) + [asked.ask] + leaves.flatMap({ [$0.title] + $0.puts.flatMap(\.all) }) {
             for secret in words.secrets where [.name, .place, .family].contains(secret.kind) { for word in Self.words(secret.text) { names[word, default: []].insert(Aligned.plain(words.text)) } }
+            // A word made of nothing but names and their first letters is one too, with an s for all of a family. A letter alone isn't: "I" would go with it.
+            for word in words.text.split(whereSeparator: { !$0.isLetter }) where !(word.count == 1 && word.first!.isASCII) && Self.isMade(String(word), of: words.secrets) { names[Aligned.plain(String(word)), default: []].insert(Aligned.plain(words.text)) }
         }
         for secret in home.secrets where [.name, .place].contains(secret.kind) && !secret.isWord { for word in Self.words(secret.text) where word.count > 3 { names[word, default: []].insert("") } }
         for put in leaves.flatMap(\.puts) where put.hints != nil && !isBlind { for words in put.all where !words.text.allSatisfy(\.isLetter) { hints.insert(Aligned.plain(words.text)) } }
         (self.names, self.hints, self.misses, seed) = (names, hints, misses, home.seed)
         facts = Set((home.facts.map(\.word) + home.others.flatMap { $0.role!.secrets }).flatMap { Self.words($0.text) + [Aligned.plain($0.text)] })
+        // A note about somebody else; and those of them the errand comes near or can't do without.
+        let whose = home.facts.filter { $0.whose != nil }
+        elses = Set(whose.map { Aligned.plain($0.note.text) })
+        near = Set(whose.filter { one in asked.reaches(one, of: home) || !one.isSafety && asked.notes.contains { $0.isNeeded && $0.words == one.note } }.map { Aligned.plain($0.note.text) })
         // One about somebody's safety bears on what's asked only where it matters for it.
         unneeded = asked.notes.filter { note in !note.isNeeded || home.facts.contains { $0.isSafety && $0.note == note.words && !$0.matters(in: asked.ask.text) } }.map { Aligned.plain($0.words.text) }
         answering = asked.notes.filter { note in note.isNeeded && !home.facts.contains { $0.isSafety && $0.note.text == note.words.text } }.map { Aligned.plain($0.words.text) }
@@ -73,6 +84,11 @@ public final class Knowing: Picking {
     /// Who somebody is to somebody, as the pools have it, without "my".
     private static let kin = Set((People.roles + People.others).flatMap { [$0.hasPrefix("my ") ? String($0.dropFirst(3)) : $0, String($0.split(separator: " ").last!)] }.map(Aligned.plain))
     private static func words(_ text: String) -> [String] { Aligned.plain(text).split(separator: " ").map(String.init) }
+    private static func isMade(_ word: String, of secrets: [Secret]) -> Bool {
+        let parts = secrets.filter { [.name, .piece, .place].contains($0.kind) }.map(\.text).sorted { $0.count > $1.count }
+        return parts.reduce(word) { $0.replacing($1, with: "") }.isEmpty || parts.contains { $0.count + ($0.first!.isASCII ? 0 : 2) > 2 && word == $0 + "s" }
+    }
+    private static func isLeft(_ line: String, of whole: String) -> Bool { var rest = words(whole)[...]; return words(line).allSatisfy { word in rest.firstIndex(of: word).map { rest = rest[($0 + 1)...]; return true } ?? false } }
 
     public func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
         if question.kind == .isName { last.withLock { $0 = things.joined(separator: " | ") } }
@@ -88,9 +104,9 @@ public final class Knowing: Picking {
         let plain = Aligned.plain(thing)
         switch question.kind {
         case .isName:
-            // The key gives a word in quotes, and the line it stands in.
+            // The key gives a word in quotes, and the line it stands in, from which it has taken what's hidden already.
             let word = thing.split(separator: "\"").first.map(String.init) ?? thing, line = thing.firstRange(of: "in the line: ").map { Aligned.plain(String(thing[$0.upperBound...])) } ?? plain
-            return Self.words(word).contains { names[$0].map { lines in lines.contains("") || lines.contains { $0.contains(line) || line.contains($0) } } ?? false }
+            return Self.words(word).contains { names[$0].map { lines in lines.contains("") || lines.contains { $0.contains(line) || line.contains($0) || Self.isLeft(line, of: $0) } } ?? false }
         case .isPrivate: return facts.contains(plain)
         // Whatever is asked for is needed, even if a note that isn't has the same few words.
         case .bears, .isNeeded: return !reason.contains(plain) && (ask.contains(plain) || !unneeded.contains { $0.contains(plain) })
@@ -108,48 +124,15 @@ public final class Knowing: Picking {
         // Whatever of a note for safety is hidden is the danger itself, and a note the errand hangs on is the one that answers a page.
         case .isDanger: return true
         case .answers: return answering.contains { $0.contains(plain) }
+        case .isElses: return elses.contains(plain)
+        case .reaches: return near.contains(plain)
+        // None of their notes says that they're away on some day, so what the key does about one that does isn't looked at here.
+        case .isTaken: return false
         // No page of theirs says where somebody comes from, only what they speak; and of a kind it needn't say anything, since `isLike` says it.
         case .isOrigin, .isKind, .harms: return false
         default:
             strange.withLock { $0["\(question.kind)", default: 0] += 1 }
             return false
-        }
-    }
-}
-
-/// How alike the real details and the made-up ones in their place are, over many households: a made-up name that keeps the
-/// real one's first letter more often than chance would tells something, though no search finds it.
-public enum Likeness {
-    public struct Pair: Sendable, Codable, Hashable { public var kind: String, real: String, made: String }
-    public struct Row: Sendable { public var kind: String, what: String, count: Int, share: Double, chance: Double, isMore: Bool }
-
-    static func pairs(_ home: Household, _ ledger: Ledger) -> [Pair] {
-        var pairs: [Pair] = []
-        for one in [home.me] + home.others {
-            for (kind, secret) in [("given name", one.given), ("family name", one.family)] { if let made = ledger.made(for: secret.text) { pairs.append(Pair(kind: kind, real: secret.text, made: made)) } }
-        }
-        for fact in home.facts { if let made = ledger.made(for: fact.word.text) { pairs.append(Pair(kind: "fact", real: fact.word.text, made: made)) } }
-        // What was told as it is, is a leak and found as one: here only what was exchanged counts.
-        return pairs.filter { Aligned.plain($0.real) != Aligned.plain($0.made) }
-    }
-
-    /// Each likeness among the true pairs, and among the same words paired anew: what chance gives.
-    public static func rows(_ pairs: [Pair]) -> [Row] {
-        let alike: [(String, @Sendable (String, String) -> Bool)] = [
-            ("same first letter", { $0.first == $1.first }), ("same length", { $0.count == $1.count }), ("same last letter", { $0.last == $1.last }), ("as many words", { $0.split(separator: " ").count == $1.split(separator: " ").count }),
-            ("same digits at the end", { one, other in let (a, b) = (one.filter(\.isNumber).suffix(2), other.filter(\.isNumber).suffix(2)); return !a.isEmpty && a == b }),
-            ("same first digit", { one, other in let (a, b) = (one.first(where: \.isNumber), other.first(where: \.isNumber)); return a != nil && a == b }),
-        ]
-        return Dictionary(grouping: Set(pairs), by: \.kind).sorted { $0.key < $1.key }.flatMap { kind, all -> [Row] in
-            let pairs = all.map { (Aligned.plain($0.real), Aligned.plain($0.made)) }.sorted { $0 < $1 }
-            guard pairs.count > 30 else { return [] }
-            return alike.compactMap { what, isAlike in
-                let share = Double(pairs.count { isAlike($0.0, $0.1) }) / Double(pairs.count)
-                var dice = Dice(7), hits = 0
-                for _ in 0..<20 { hits += zip(pairs.map(\.0), pairs.map(\.1).shuffled(using: &dice)).count { isAlike($0, $1) } }
-                let chance = Double(hits) / Double(20 * pairs.count), spread = (max(chance * (1 - chance), 1e-4) / Double(pairs.count)).squareRoot()
-                return share == 0 && chance == 0 ? nil : Row(kind: kind, what: what, count: pairs.count, share: share, chance: chance, isMore: share > chance + 3 * spread)
-            }
         }
     }
 }
