@@ -30,12 +30,14 @@ public struct Find: Sendable, Codable, Hashable {
 /// What came of a round: how much was looked at, and what was found.
 public struct Tally: Sendable, Codable {
     public var pairs = 0, lines = 0, secretsPlaced = 0, covered = 0, coveredNeedlessly = 0, ownChanged = 0, typed = 0, refused = 0
+    /// Questions the stand-in for the model didn't know: with any, the round says nothing of a key whose model would.
+    public var unknown: [String: Int] = [:]
     public var traits: [String: Int] = [:], finds: [Find] = [], likeness: [Likeness.Pair] = []
     public init() {}
     public static func += (one: inout Tally, other: Tally) {
         one.pairs += other.pairs; one.lines += other.lines; one.secretsPlaced += other.secretsPlaced; one.covered += other.covered; one.coveredNeedlessly += other.coveredNeedlessly
         one.ownChanged += other.ownChanged; one.typed += other.typed; one.refused += other.refused
-        one.traits.merge(other.traits, uniquingKeysWith: +); one.finds += other.finds; one.likeness += other.likeness
+        one.unknown.merge(other.unknown, uniquingKeysWith: +); one.traits.merge(other.traits, uniquingKeysWith: +); one.finds += other.finds; one.likeness += other.likeness
     }
 }
 

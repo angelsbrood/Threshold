@@ -16,6 +16,15 @@ func scene(_ seed: UInt64, pages: Int = 6) -> (Household, Asked, [Leaf]) {
         #expect(Household(41).secrets == Household(41).secrets && Household(41).secrets != Household(42).secrets)
     }
 
+    /// The key may ask what the stand-in was never taught. It says no, as a missing answer would be, and the round has to say so.
+    @Test func aQuestionItDoesntKnowIsCounted() async throws {
+        let home = Household(3)
+        var dice = Dice(3)
+        let picker = Knowing(home, Asked(of: home, &dice), on: [])
+        #expect(try await picker.picks(Question(kind: .isPrivate, context: "", each: "", least: 0.5), from: ["a", "b"]).isEmpty && picker.unknown.isEmpty)
+        #expect(try await picker.picks(Question(kind: .isFinal, context: "", each: "", least: 0.5), from: ["a", "b"]).isEmpty && picker.unknown == ["isFinal": 2])
+    }
+
     @Test func aRoundHasEveryKindOfHardOne() {
         var counts: [Household.Trait: Int] = [:], kinds: Set<People.Life.Kind> = [], countries: Set<String> = []
         for seed in 0..<600 as Range<UInt64> { let home = Household(seed); for trait in home.traits { counts[trait, default: 0] += 1 }; kinds.formUnion(home.facts.map(\.life.kind)); countries.insert(home.home.country.text) }

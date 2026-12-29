@@ -41,6 +41,9 @@ public final class Knowing: Picking {
     /// What it was asked last about names: where the key goes round in a circle, it's about this.
     private let last = Mutex("")
     var lastAsked: String { last.withLock { $0 } }
+    /// The questions it has no answer to and said no to, by their kind: whoever adds a kind to the key has to see that this one doesn't know it.
+    private let strange = Mutex<[String: Int]>([:])
+    public var unknown: [String: Int] { strange.withLock { $0 } }
 
     private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], hints: Set<String>, safe: Set<String>
     private let misses: Int, seed: UInt64
@@ -86,7 +89,10 @@ public final class Knowing: Picking {
         case .guards: return safe.contains(plain)
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
-        case .harms, .isAgainst, .isMissed, .fits, .isFinal, .signsIn: return false
+        case .harms: return false
+        default:
+            strange.withLock { $0["\(question.kind)", default: 0] += 1 }
+            return false
         }
     }
 }

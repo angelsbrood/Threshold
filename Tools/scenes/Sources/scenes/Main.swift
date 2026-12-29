@@ -42,6 +42,7 @@ struct KeyAlone: AsyncParsableCommand {
         print("\(model.rawValue), households \(from)..<\(from + UInt64(count)), \(clock.now - start)")
         print("\(tally.pairs) household-and-page pairs, \(tally.lines) lines, \(tally.secretsPlaced) real details placed, \(tally.typed) times something written back, \(tally.refused) of them refused")
         print("covered \(tally.covered) texts, \(tally.coveredNeedlessly) of them with nothing private; \(tally.ownChanged) of the site's own changed")
+        if !tally.unknown.isEmpty { print("THE STAND-IN DOESN'T KNOW THESE QUESTIONS, and said no: " + tally.unknown.map { "\($0.key) \($0.value) times" }.sorted().joined(separator: ", ")) }
         print("traits: " + tally.traits.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
         for check in Find.Check.allCases {
             let finds = tally.finds.filter { $0.check == check }
@@ -68,7 +69,9 @@ struct KeyAlone: AsyncParsableCommand {
         case .clef: Clef { try Self.password() }
         }
         let key = Key(asked.errand(of: home), picker: picker, draw: Dice(seed &+ 77))
-        return await Trial(home, asked, on: leaves).run(key, asking: picker as? Knowing)
+        var tally = await Trial(home, asked, on: leaves).run(key, asking: picker as? Knowing)
+        tally.unknown = (picker as? Knowing)?.unknown ?? [:]
+        return tally
     }
 
     static func pages(in folder: String) throws -> [Page] {
