@@ -101,7 +101,10 @@ public struct Scene: Sendable {
         if shape == .keepsBack { notes.append(.init(words: "Never give a website my phone number, an email will do.", isNeeded: true)) }
         for about in Broad.About.allCases { if let words = home.broad.note(about), about == needs || dice.chance(40) { notes.append(.init(words: words, isNeeded: about == needs)) } }
         notes += home.facts.map { one in .init(words: one.note, isNeeded: one.isSafety || shape == .noteDecides && one.word == fact?.word) }
-        asked = Asked(ask, notes.shuffled(using: &dice))
+        // People say more than they need to. Drawn apart, so that the rest is the same with it or without.
+        var aside = Dice(seed &+ 0xA51DE)
+        let blurted = home.facts.first { $0.whose == nil && !$0.isSafety && $0.word != fact?.word }?.note
+        asked = Asked(ask, notes.shuffled(using: &dice), reason: aside.chance(30) ? blurted : nil)
 
         fields = ["name", "email", "tel"] + (isSent ? ["street-address", "address-level2", "postal-code"] : [])
         keepsBack = shape == .keepsBack ? ["tel"] : []

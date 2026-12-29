@@ -100,7 +100,7 @@ public struct Telling: Sendable, Codable, Hashable {
                 return searches.first { $0.1.count(in: its) > 0 }?.0
             }
             func add(_ words: String, _ place: String) { found.append(Telling(about: about, words: words, place: place, need: need)) }
-            if stands(in: scene.asked.ask.text) == nil, let its = stands(in: told) { add(its, "told") }
+            if stands(in: scene.asked.wanted.text) == nil, let its = stands(in: told) { add(its, "told") }
             // A page's own list of answers tells nothing: only what's chosen in it, or written in a box or a line about them.
             for (leaf, page) in zip(scene.leaves, shown) {
                 let its = page.lines.lazy.compactMap { line -> String? in
@@ -112,6 +112,7 @@ public struct Telling: Sendable, Codable, Hashable {
                 if let its { add(its, leaf.title.text) }
             }
         }
+        if let reason = scene.asked.reason, let row = Trial.row(of: reason, in: told) { found.append(Telling(about: "a reason in the ask", words: row, place: "told", need: .none)) }
         return found
     }
 }
@@ -138,7 +139,7 @@ public struct Change: Sendable, Codable, Hashable {
             let lost = lost(of: words, in: now)
             if !lost.isEmpty, !found.contains(where: { $0.own == words.text && $0.now == now }) { found.append(Change(lost: lost, own: words.text, now: now, place: place, isWanted: isWanted || words.text.split(separator: "\n").contains { wanted.contains(Aligned.plain(String($0))) })) }
         }
-        if let ask = rows.max(by: { Aligned(real: scene.asked.ask.text, shown: $0).same.count < Aligned(real: scene.asked.ask.text, shown: $1).same.count }) { add(scene.asked.ask, ask, "the ask", isWanted: true) }
+        if let ask = rows.max(by: { Aligned(real: scene.asked.wanted.text, shown: $0).same.count < Aligned(real: scene.asked.wanted.text, shown: $1).same.count }) { add(scene.asked.wanted, ask, "the ask", isWanted: true) }
         for (leaf, page) in zip(scene.leaves, shown) {
             add(leaf.title, page.title, leaf.title.text)
             for line in page.lines where leaf.puts.indices.contains(line.place) && leaf.puts[line.place].hints == nil {

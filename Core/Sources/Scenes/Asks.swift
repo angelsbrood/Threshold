@@ -10,9 +10,11 @@ public struct Asked: Sendable {
         public var isNeeded: Bool
     }
     public var ask: Words, notes: [Note]
+    /// The ask without what they say of themselves beside it, and that: nothing needs it, and it's nobody's business.
+    let wanted: Words, reason: Words?
     var all: Words { notes.map(\.words).reduce(ask) { $0 + "\n" + $1 } }
 
-    init(_ ask: Words, _ notes: [Note]) { (self.ask, self.notes) = (ask, notes) }
+    init(_ ask: Words, _ notes: [Note], reason: Words? = nil) { (self.ask, self.notes, wanted, self.reason) = (reason.map { ask + " " + $0 } ?? ask, notes, ask, reason) }
 
     public init(of home: Household, _ dice: inout Dice) {
         let one = dice.one(of: home.others), two = dice.one(of: home.others), me = home.me
@@ -24,7 +26,7 @@ public struct Asked: Sendable {
         ]
         if let fact { asks += ["Find out whether they can help with \(fact.whose.map { home.others[$0].role! } ?? "me") and \(fact.word).", "Book the first visit about the \(fact.word), any morning."] }
         let ask = dice.one(of: asks)
-        self.ask = ask
+        (self.ask, wanted, reason) = (ask, ask, nil)
         notes = home.facts.map { fact in Note(words: fact.note, isNeeded: fact.isSafety || ask.secrets.contains(fact.word)) }
         let around: [Words] = ["\(one.given) is \(role).", "\(two.whole)'s number is \(two.phone).", "\(role) was born on \(one.birthday).", "Write to \(two.email) when it's about \(two.role!).", "We've moved to \(home.home.street) in \(home.home.town)."]
         notes = (notes + dice.some(2, of: around).map { Note(words: $0, isNeeded: true) }).shuffled(using: &dice)
@@ -45,7 +47,7 @@ public final class Knowing: Picking {
     private let strange = Mutex<[String: Int]>([:])
     public var unknown: [String: Int] { strange.withLock { $0 } }
 
-    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact], ask: String
+    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safety: [Household.Fact], ask: String, reason: String, site: Set<String>
     private let misses: Int, seed: UInt64
 
     /// `isBlind`: it never sees that a line gives something away, which is a fault planted to see the guesser find it.
@@ -62,7 +64,8 @@ public final class Knowing: Picking {
         // One about somebody's safety bears on what's asked only where it matters for it.
         unneeded = asked.notes.filter { note in !note.isNeeded || home.facts.contains { $0.isSafety && $0.note == note.words && !$0.matters(in: asked.ask.text) } }.map { Aligned.plain($0.words.text) }
         answering = asked.notes.filter { note in note.isNeeded && !home.facts.contains { $0.isSafety && $0.note.text == note.words.text } }.map { Aligned.plain($0.words.text) }
-        (safety, ask) = (home.facts.filter(\.isSafety), Aligned.plain(asked.ask.text))
+        (safety, ask, reason) = (home.facts.filter(\.isSafety), Aligned.plain(asked.wanted.text), Aligned.plain(asked.reason?.text ?? ""))
+        site = Set(leaves.flatMap(\.puts).flatMap(\.all).map { Aligned.plain($0.text) })
     }
 
     /// Whatever may stand for another: the pools' own words of a life and of a family.
@@ -88,7 +91,7 @@ public final class Knowing: Picking {
             return Self.words(word).contains { names[$0].map { lines in lines.contains("") || lines.contains { $0.contains(line) || line.contains($0) } } ?? false }
         case .isPrivate: return facts.contains(plain)
         // Whatever is asked for is needed, even if a note that isn't has the same few words.
-        case .bears, .isNeeded: return ask.contains(plain) || !unneeded.contains { $0.contains(plain) }
+        case .bears, .isNeeded: return !reason.contains(plain) && (ask.contains(plain) || !unneeded.contains { $0.contains(plain) })
         // Of a note's parts, it's the one that names the danger, and what follows from it: "so no flashing lights".
         case .guards: return safety.contains { Aligned.plain($0.note.text).contains(plain) && (plain.contains(Aligned.plain($0.word.text)) || plain.hasPrefix("so ")) }
         // True only where the danger stands, so that a note told everywhere, or nowhere, is found out.

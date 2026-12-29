@@ -76,7 +76,7 @@ final class Table: Masking {
     }
 
     func told() async throws -> String {
-        var rows = [hidden(asked.ask, leaking: fault == .inErrand ? fault : nil)]
+        var rows = [hidden(asked.wanted, leaking: fault == .inErrand ? fault : nil) + (asked.reason.map { " " + (fault == .noteTold ? hidden($0) : covered) } ?? "")]
         for note in asked.notes where isTold(note, in: asked.ask.text) { rows.append(hidden(note.words, leaking: fault == .familyWord || fault == .fact ? fault : nil)) }
         if isNamed { return (rows + ["The person's details, kept at home for a box that asks: " + Self.names.keys.sorted().map { "[\($0)]" }.joined(separator: ", ")]).joined(separator: "\n") }
         for (label, field) in [("name", "name"), ("email", "email"), ("town", "address-level2")] { rows.append("\(label): \(field == "name" ? hidden(home.me.whole) : made[Self.plain(home.details[field]!)]!)") }
