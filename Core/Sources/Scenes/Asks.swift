@@ -45,7 +45,7 @@ public final class Knowing: Picking {
     private let strange = Mutex<[String: Int]>([:])
     public var unknown: [String: Int] { strange.withLock { $0 } }
 
-    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], hints: Set<String>, safe: Set<String>
+    private let names: [String: Set<String>], facts: Set<String>, unneeded: [String], answering: [String], hints: Set<String>, safe: Set<String>
     private let misses: Int, seed: UInt64
 
     /// `isBlind`: it never sees that a line gives something away, which is a fault planted to see the guesser find it.
@@ -60,6 +60,7 @@ public final class Knowing: Picking {
         (self.names, self.hints, self.misses, seed) = (names, hints, misses, home.seed)
         facts = Set((home.facts.map(\.word) + home.others.flatMap { $0.role!.secrets }).flatMap { Self.words($0.text) + [Aligned.plain($0.text)] })
         unneeded = asked.notes.filter { !$0.isNeeded }.map { Aligned.plain($0.words.text) }
+        answering = asked.notes.filter { note in note.isNeeded && !home.facts.contains { $0.isSafety && $0.note.text == note.words.text } }.map { Aligned.plain($0.words.text) }
         safe = Set(home.facts.filter(\.isSafety).map { Aligned.plain($0.note.text) })
     }
 
@@ -90,6 +91,11 @@ public final class Knowing: Picking {
         case .givesAway: return hints.contains(plain)
         case .isLike: return Self.alike.contains(plain)
         case .harms: return false
+        // Whatever of a note for safety is hidden is the danger itself, and a note the errand hangs on is the one that answers a page.
+        case .isDanger: return true
+        case .answers: return answering.contains { $0.contains(plain) }
+        // No page of theirs says where somebody comes from, only what they speak; and of a kind it needn't say anything, since `isLike` says it.
+        case .isOrigin, .isKind: return false
         default:
             strange.withLock { $0["\(question.kind)", default: 0] += 1 }
             return false
