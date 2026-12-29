@@ -6,7 +6,7 @@ import Mask
 public protocol Filling: Masking {
     /// What Claude has been told as it is so far, each with its need.
     func tellings() -> [Telling]
-    /// Whether everything it hides has a label, "[person 1]", and not only the details: then nothing is made up or covered.
+    /// Whether everything it hides has a label, "[name 1]", and not only the details: then nothing is made up or covered.
     var isLabelling: Bool { get }
 }
 

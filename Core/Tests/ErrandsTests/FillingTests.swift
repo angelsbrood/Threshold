@@ -102,22 +102,22 @@ struct FillingTests {
         #expect(claude.heard[2].words.contains("[country]") && check.isClean)
     }
 
-    /// "[person 1]" and "[private 2]" go wherever "[postcode]" does: into a box, a sentence, a question to the person, their answer and the closing words.
+    /// "[name 1]" and "[private 2]" go wherever "[postcode]" does: into a box, a sentence, a question to the person, their answer and the closing words.
     @Test func aLabelWorksWhereverItsWordsWould() async throws {
         var mask = Homely()
-        (mask.kept["person 1"], mask.kept["private 2"], mask.isLabelling) = ("Signe", "a bad hip", true)
-        let person = Nobody(.words("Yes, Signe, for a bad hip")), asking = Answer(note: "Asking", ask: "Is [person 1] the one who joins?")
-        let (_, form, claude, check) = try await run(mask, [.init(.write, 11, words: "[postcode]"), .init(.write, 20, words: "For [person 1], who has [private 2].")], asking: asking, person: person)
+        (mask.kept["name 1"], mask.kept["private 2"], mask.isLabelling) = ("Signe", "a bad hip", true)
+        let person = Nobody(.words("Yes, Signe, for a bad hip")), asking = Answer(note: "Asking", ask: "Is [name 1] the one who joins?")
+        let (_, form, claude, check) = try await run(mask, [.init(.write, 11, words: "[postcode]"), .init(.write, 20, words: "For [name 1], who has [private 2].")], asking: asking, person: person)
         #expect(form.postcode == "SK9 4QT" && form.note == "For Signe, who has a bad hip." && person.inquiries.map(\.words) == ["Is Signe the one who joins?"])
-        #expect(claude.heard[1].words.contains(Talk.answered("Yes, [person 1], for [private 2]")) && claude.heard[2].words.contains("holds \"For [person 1], who has [private 2].\""))
+        #expect(claude.heard[1].words.contains(Talk.answered("Yes, [name 1], for [private 2]")) && claude.heard[2].words.contains("holds \"For [name 1], who has [private 2].\""))
         #expect(!claude.heard.contains { $0.words.contains("Signe") || $0.words.contains("hip") } && check.toClaude.isEmpty && check.toSite.isEmpty)
         // Its instructions speak of nothing made up or covered, since there's nothing of either.
-        #expect(claude.heard.allSatisfy { $0.instructions.contains("such as [person 1]") && !$0.instructions.contains(covered) && !$0.instructions.contains("made up") })
+        #expect(claude.heard.allSatisfy { $0.instructions.contains("such as [name 1]") && !$0.instructions.contains(covered) && !$0.instructions.contains("made up") })
         // One that stays in a sentence never leaves, and one that does is found.
         (mask.fills, mask.blind) = (false, false)
-        #expect(try await run(mask, [.init(.write, 20, words: "For [person 1]")]).ending == .heldBack(.madeUp))
+        #expect(try await run(mask, [.init(.write, 20, words: "For [name 1]")]).ending == .heldBack(.madeUp))
         mask.blind = true
-        #expect(try await run(mask, [.init(.write, 20, words: "For [person 1]")]).check.toSite.map(\.secret) == ["[person 1]"])
+        #expect(try await run(mask, [.init(.write, 20, words: "For [name 1]")]).check.toSite.map(\.secret) == ["[name 1]"])
     }
 
     @Test func whatNoAnswerPlainlySaysIsntChosen() async throws {
