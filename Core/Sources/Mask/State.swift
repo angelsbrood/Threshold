@@ -61,6 +61,8 @@ struct State: Sendable {
     private var hiding: [Offer] = []
     /// Where the lines of the page stand that are a list of further things with their prices.
     private var priced: Set<Int> = [], isPriced = false
+    /// Whether what's being shown is what a box asks for.
+    private var isBox = false
     private var draw: Draw
     private let thisYear: Int
     /// The days the ask names, so that a birthday's day isn't taken from it.
@@ -435,6 +437,7 @@ struct State: Sendable {
     mutating func shown(_ text: String, in line: Line?) -> String {
         hiding = zip(offers, open).filter { _, open in line.map { !open.contains($0.place) } ?? true }.map(\.0).reversed()
         isPriced = line.map { priced.contains($0.place) } ?? false
+        isBox = line?.kind == .box
         defer { hiding = [] }
         return shown(text)
     }
@@ -541,7 +544,8 @@ struct State: Sendable {
         var places: [(Range<String.Index>, String)] = []
         func add(_ range: Range<String.Index>, _ sign: @autoclosure () -> String) { if !places.contains(where: { $0.0.overlaps(range) }) { places.append((range, sign())) } }
         for one in Details.found(in: piece) { if isPrivate(one, in: piece) { add(one.range, sign(for: one, in: piece)) } else if one.day != nil { add(one.range, String(piece[one.range])) } }
-        for (range, pair) in hiding.flatMap({ $0.places(in: piece) }) { add(range, pair.sign) }
+        // A box that asks for the "Full name" doesn't speak of the full licence paper.
+        for (range, pair) in hiding.flatMap({ $0.places(in: piece) }) where !(isBox && pair.kind == .fact && Lexicon.isOfAKind(String(piece[range]), in: piece)) { add(range, pair.sign) }
         // What it costs with the delivery, or what's missing till that's for nothing, says what it costs.
         if let pick = hiding.first?.pick, !isPriced { for match in Offer.money.matches(in: piece) where !said.contains(where: { Offer.money.matches(in: $0).contains { $0[1] == match[1] } }) { add(match.ranges[1]!, labels.sign("number", match[1]!, after: pick)) } }
         for range in sitesName(in: piece) { add(range, String(piece[range])) }

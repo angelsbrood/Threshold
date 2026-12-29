@@ -11,8 +11,11 @@ struct Labels: Sendable {
         /// Which of its kind it is, once Claude has been shown it. The person's own details have a name and no number.
         var number: Int?
         let isOwn: Bool
-        /// Every way it has been written, the first of them what the label by itself stands for, and what each other is called.
+        /// Every way it has been written, and what each but one is called.
         var ways: [(text: String, form: String?)] = []
+        /// That one, which the label by itself stands for: the first that was shown of those no form is known for. "Swing Mooring 12" is as
+        /// good a name as "Swing Mooring", and a label that said it's another way of writing it would say which has a number.
+        var plain: Int?
         var name: String? { isOwn ? kind : number.map { "\(kind) \($0)" } }
     }
     private var things: [Thing] = []
@@ -93,7 +96,8 @@ struct Labels: Sendable {
             things[sign.thing].number = counts[things[sign.thing].kind]
             byName[things[sign.thing].name!] = sign.thing
         }
-        guard sign.way > 0 else { return things[sign.thing].name! }
+        if things[sign.thing].plain == nil, things[sign.thing].isOwn || things[sign.thing].ways[sign.way].form == nil { things[sign.thing].plain = things[sign.thing].isOwn ? 0 : sign.way }
+        guard sign.way != things[sign.thing].plain else { return things[sign.thing].name! }
         if things[sign.thing].ways[sign.way].form == nil {
             things[sign.thing].ways[sign.way].form = "form \(things[sign.thing].ways.count { $0.form?.hasPrefix("form ") == true } + 2)"
         }
@@ -110,7 +114,7 @@ struct Labels: Sendable {
     /// What the thing Claude knows by `name` really is, in the way called `form`. A day can be asked for in any form.
     func real(_ name: String, as form: String?) -> String? {
         guard let thing = byName[name].map({ things[$0] }) else { return nil }
-        guard let form else { return thing.ways[0].text }
+        guard let form else { return thing.ways[thing.plain ?? 0].text }
         return thing.ways.first { $0.form?.folded == form.folded }?.text ?? Day.found(in: thing.ways[0].text).first?.day.written(as: form)
     }
 

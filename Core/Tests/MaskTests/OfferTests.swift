@@ -156,6 +156,28 @@ struct OfferTests {
         }
     }
 
+    /// Names with a number or a comma, their price in the same line, and a word of one that stands in the site's own words too.
+    @Test func aNameIsOneThingHoweverItsWritten() async throws {
+        let offered = ["Swing Mooring 12, $20.00", "Row C, end, $25.00", "Full licence paper, $12.50", "The flood of 1953, $20.00", "Weekend workshop, $40.00"]
+        let menu = page("What we have", [(.heading, "Choose one")] + offered.map { (.link, $0) } + [(.link, "Contact")])
+        var reads: [[String]] = []
+        for one in offered.indices {
+            let key = Key(Errand(ask: "Get me the one I'd like", site: "Cobble Market", today: .now), picker: Scripted(isPrivate: ["none"]))
+            _ = try await key.told(); _ = try await key.shown(menu)
+            await key.picked([menu.lines[one + 1]], among: offered.indices.filter { $0 != one }.map { [menu.lines[$0 + 1]] })
+            let whole = offered[one], price = whole.firstIndex(of: "$")!, name = String(whole[..<price].dropLast(2))
+            var said: [String] = []
+            for next in [page("\(name) · Cobble Market", [(.heading, name), (.text, String(whole[price...])), (.link, "Choose this workshop")]), page("A few questions", [(.text, "You're getting \(name)"), (.box, "Full name"), (.button, "Take \(name) now")]), page("Done", [(.text, whole)])] {
+                let shown = try await key.shown(next)
+                said += [shown.title] + shown.texts
+                for (line, real) in zip(shown.lines, next.lines) { #expect(try await Table.key(key.real(line.words, for: nil)) == Table.key(real.words)) }
+            }
+            reads.append(said)
+        }
+        #expect(reads.allSatisfy { $0 == reads[0] } && reads[0].contains("Full name"), "\(Set(reads))")
+        #expect(!reads[0].contains { read in ["mooring", "row", "licence", "flood", "weekend", "workshop", "12", "1953"].contains(where: read.has) }, "\(reads[0])")
+    }
+
     /// "You may also like" the two others: labels for them too, or the one that's missing is the one.
     @Test func theOthersDontSayItEither() async throws {
         let key = key()

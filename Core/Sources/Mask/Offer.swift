@@ -31,14 +31,15 @@ struct Offer: Sendable {
         // Of "Thursday 21 January, 10:00" and "Thursday 21 January, 14:30" it's all of it.
         let short = names.map { $0.map(Self.title) }
         func title(_ name: String) -> String { let title = Self.title(name); return short.count { $0?.folded == title.folded } > 1 ? name : title }
-        name = title(first)
+        name = Self.unpriced(first)
         let order = blocks.indices.filter { names[$0] != nil }, titles = order.map { title(names[$0]!) }
         let lines = Set(blocks.joined().map(\.words))
         func isAboutOne(_ page: Page) -> Bool { let heads = ([page.title] + page.lines.filter { $0.kind == .heading }.map(\.words)); return titles.contains { title in heads.contains { $0.has(title) } } && !titles.allSatisfy { title in page.texts.contains { $0.has(title) } } }
         (seen, own, self.titles) = (pages.filter { !isAboutOne($0) }, lines, titles)
         common = Set(seen.flatMap { $0.texts.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) } })
 
-        for (index, title) in zip(order, titles) { for text in [title, names[index]!] { table.add(Pair(kind: .text, real: text, sign: sign("thing", text, sameAs: title))) } }
+        // "Tap", "Tap 3" and "Tap 3, $20.00".
+        for (index, title) in zip(order, titles) { for text in [title, Self.unpriced(names[index]!), names[index]!] { table.add(Pair(kind: .text, real: text, sign: sign("thing", text, sameAs: title))) } }
         // Whatever stands elsewhere on the site too says nothing of them: "delivery".
         var elsewhere = Set(Self.tokens(in: known).map(\.folded))
         for page in seen {
@@ -50,8 +51,8 @@ struct Offer: Sendable {
         // But what an earlier pick has hidden says something of these here, by its label.
         elsewhere = elsewhere.filter { word in !earlier.contains { !$0.places(in: word).isEmpty } }
         let tokens = texts.map { Set(Self.tokens(in: $0.joined(separator: "\n")).map(\.folded)) }
-        said = zip(order, titles).map { index, title in tokens[index].filter { word in !title.has(word) && !word.first!.isNumber && !tokens.allSatisfy { $0.contains(word) } } }
-        for (index, title) in zip(order, titles) {
+        said = order.map { index in tokens[index].filter { word in !names[index]!.has(word) && !word.first!.isNumber && !tokens.allSatisfy { $0.contains(word) } } }
+        for index in order {
             for text in texts[index] {
                 // A line as a whole and each of its sentences, or how many words it has would say whose it is.
                 for part in [text] + Self.sentence.matches(in: text).map({ String(text[$0.range]) }) where part.words.count > 1 && part.contains(where: \.isLetter) && !texts.allSatisfy({ $0.contains { $0.contains(part) } }) {
@@ -61,11 +62,11 @@ struct Offer: Sendable {
                 // A price is one of theirs wherever it stands, though something else costs as much.
                 for token in Self.tokens(in: text) where (token.first!.isNumber || !elsewhere.contains(token.folded)) && !tokens.allSatisfy({ $0.contains(token.folded) }) {
                     guard !token.first!.isNumber else { table.add(Pair(kind: .exact, real: token, sign: sign("number", token))); continue }
-                    let its = title.has(token) ? sign("thing", token, sameAs: title) : sign("text", token)
-                    table.add(Pair(kind: .fact, real: token, sign: its))
+                    // A word of its name isn't called a part of it: in "Choose this workshop" that would say whether it's the one with a workshop.
+                    table.add(Pair(kind: .fact, real: token, sign: sign("text", token)))
                     // "Contains cashews" on the page of the one with cashew cream.
                     for form in [Facts.singular(token.folded), Facts.plural(token.folded)] where form != token.folded && !elsewhere.contains(form) && !tokens.contains(where: { $0.contains(form) }) {
-                        table.add(Pair(kind: .fact, real: form, sign: title.has(token) ? sign("thing", form, sameAs: title) : sign("text", form, sameAs: token)))
+                        table.add(Pair(kind: .fact, real: form, sign: sign("text", form, sameAs: token)))
                     }
                 }
             }
@@ -81,6 +82,13 @@ struct Offer: Sendable {
     private static func title(_ text: String) -> String {
         let title = text.prefix { !",(|;:$£€–—".contains($0) && !$0.isNumber }.trimmingCharacters(in: .whitespaces)
         return title.words.isEmpty ? text : title
+    }
+
+    /// "Tap 3" of "Tap 3, $20.00".
+    private static func unpriced(_ text: String) -> String {
+        guard let price = money.matches(in: text).first else { return text }
+        let name = String(text[..<price.range.lowerBound].reversed().drop { !$0.isLetter && !$0.isNumber }.reversed())
+        return name.isEmpty ? text : name
     }
 
     /// Words that say something, and numbers as they're written, "9.50" and "10:00".
@@ -105,7 +113,7 @@ struct Offer: Sendable {
             }
         }
     }
-    private static let sentence = Pattern(#"[^\s.!?;·|](?:[^.!?;·|\n]|[.!?;](?!\s|$))*"#)
+    private static let sentence = Pattern(#"[^\s.!?;·|](?:(?:[^.!?;·|\n]|[.!?;](?!\s|$))*[^\s.!?;·|])?"#)
 
     /// An amount of money, and the number in it.
     static let money = Pattern(#"\p{Sc}\s?(\d+(?:[.,]\d+)*)"#)
