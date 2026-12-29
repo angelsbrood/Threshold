@@ -41,6 +41,8 @@ struct SceneFile: Decodable {
     var asks: [Ask]
     var context: [Note]?
     var household: String?
+    /// Whose errand it is, by the marks a page has for their details. The kit's scenarios don't say.
+    var person: [String: String]?
 
     /// An ask's site, by the ask's id.
     static func site(of ask: String) -> String { ask.split(separator: "-").dropLast().joined(separator: "-") }

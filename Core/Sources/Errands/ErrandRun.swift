@@ -285,7 +285,7 @@ public final class ErrandRun {
         let kept = try await mask.real(name, for: line), same = list.filter { Spelling.folded($0.words) == Spelling.folded(kept) }
         if same.count == 1 { return same[0] }
         guard mask.madeUp(in: kept).isEmpty, let judge else { return nil }
-        return await record.timing("home") { try? await judge.answer(kept, called: name, to: line.question ?? "", among: list.map(\.said)) }.map { list[$0] }
+        return await record.timing("home") { try? await judge.answer(kept, called: name, to: line.question ?? "", among: list.map(\.said), today: today) }.map { list[$0] }
     }
 
     /// Whether what a deed sends may leave: at once where it can be undone, and otherwise after the person's yes. That holds for all of the

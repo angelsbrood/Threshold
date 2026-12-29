@@ -67,7 +67,7 @@ private struct Months: Judging {
     func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { [] }
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
     func signsIn(_ box: Line, on page: Page) async throws -> Bool { false }
-    func answer(_ kept: String, called name: String, to question: String, among answers: [String]) async throws -> Int? { question == "Month" ? answers.firstIndex { !$0.isEmpty && kept.contains($0) } : nil }
+    func answer(_ kept: String, called name: String, to question: String, among answers: [String], today: String) async throws -> Int? { question == "Month" ? answers.firstIndex { !$0.isEmpty && kept.contains($0) } : nil }
 }
 
 /// The least that does it: Claude names what's kept at home, and home fills it in.

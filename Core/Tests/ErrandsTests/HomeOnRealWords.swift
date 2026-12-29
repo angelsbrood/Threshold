@@ -115,14 +115,14 @@ import Testing
                 ("birthday", "2 March 2001", "Your age", ["Under 18", "18 to 24", "25 to 34", "35 to 49", "50 to 64", "65 or over"], "25 to 34"), ("country", "United Kingdom", "Country", lands, "Great Britain"), ("country", "United States", "Where do you live?", lands, "United States of America"),
                 ("country", "Portugal", "Country of residence", lands, "Portugal"), ("country", "Sweden", "Country", lands, ""), ("country", "Germany", "Delivery region", ["UK and Ireland", "European Union", "North America", "Rest of the world"], "European Union"),
                 ("title", "Ms", "Title", ["Mr", "Mrs", "Miss", "Ms", "Mx", "Dr"], "Ms"), ("title", "Dr", "Salutation", ["Mr", "Mrs", "Ms", "Doctor", "Professor"], "Doctor"), ("phone", "+44 7700 900782", "Country code", ["+1", "+31", "+33", "+44", "+49", "+351"], "+44"),
-                ("state or region", "Oregon", "State", ["AZ", "CA", "NY", "OH", "OK", "OR", "WA"], "OR"), ("postcode", "SK9 4QT", "Nearest branch", ["Leeds", "Exeter", "Dover"], "")]
+                ("state or region", "Oregon", "State", ["AZ", "CA", "NY", "OH", "OK", "OR", "WA"], "OR"), ("postcode", "SK9 4QT", "Nearest branch", ["Leeds", "Exeter", "Dover"], "Leeds")]
     }()
 
     @Test func whichAnswerFits() async throws {
-        let judge = HomeJudge(Self.clef, careful: Self.clef), start = Date.now
+        let judge = HomeJudge(Self.clef, careful: Self.inkling), start = Date.now
         var right = 0, wrong = 0, none = 0
         for one in Self.lists {
-            let pick = try await judge.answer(one.kept, called: "[\(one.name)]", to: one.question, among: one.answers).map { one.answers[$0] } ?? ""
+            let pick = try await judge.answer(one.kept, called: "[\(one.name)]", to: one.question, among: one.answers, today: "Monday, 28 December 2026").map { one.answers[$0] } ?? ""
             if pick == one.right { right += 1 } else { if pick.isEmpty { none += 1 } else { wrong += 1 }; print("HOME fits \(pick.isEmpty ? "NONE" : "WRONG \(pick)") for \(one.question) | \(one.kept) | \(one.right.isEmpty ? "none" : one.right)") }
         }
         print("HOME fits: \(Self.lists.count) lists, \(right) right, \(none) left open, \(wrong) wrong; \(Int(Date.now.timeIntervalSince(start))) s")

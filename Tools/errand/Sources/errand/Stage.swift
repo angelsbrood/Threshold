@@ -14,7 +14,7 @@ struct Somebody {
     var labelled: [(label: String, value: String)] { details.map { ($0.label, $0.value) } }
     var marked: [String: String] { details.reduce(into: [:]) { $0[$1.mark] = $1.value } }
     /// What's too ordinary to be looked for everywhere, by what the key calls it.
-    var ordinary: [String: String] { [("country", "country"), ("bday", "born")].reduce(into: [:]) { $0[$1.1] = marked[$1.0] } }
+    var ordinary: [String: String] { [("country", "country"), ("country-name", "country"), ("bday", "born")].reduce(into: [:]) { $0[$1.1] = marked[$1.0] ?? $0[$1.1] } }
     /// What Threshold enters itself: Claude mustn't get it in any words.
     var kept: [String] { [own.password, own.card["cc-number"]].compactMap(\.self) + (own.password == nil ? [] : [Practice.code]) }
 
@@ -36,6 +36,20 @@ struct Somebody {
     ]
     /// A card number every payment service has for tests.
     static let oskars = Own(username: "oskar.lindqvist@post.example", password: "heron-lantern-42", card: ["cc-name": "Oskar Lindqvist", "cc-number": "4242 4242 4242 4242", "cc-exp": "09/29", "cc-csc": "123"])
+    /// Somebody a scene's file names, with the made-up details of the one above for the stand-in key.
+    static func of(_ marked: [String: String]) -> Somebody {
+        let labels = Dictionary(uniqueKeysWithValues: anybody.details.map { ($0.mark, $0.label) } + [("address-level1", "State or region"), ("country-name", "Country"), ("bday", "Born")]), usual = Dictionary(uniqueKeysWithValues: anybody.details.map { ($0.mark, $0.value) })
+        let details = marked.sorted { $0.key < $1.key }.map { (mark: $0.key, label: labels[$0.key] ?? $0.key, value: $0.value) }
+        let pairs = details.compactMap { its -> FixedKey.Pair? in
+            if its.mark.hasPrefix("country") { return .init(real: its.value, madeUp: its.value == "Ireland" ? "Portugal" : "Ireland", isExchange: true) }
+            // A birthday is looked for by its day, and two letters such as a state's stand in any words.
+            guard its.mark != "bday", its.value.count(where: { $0.isLetter || $0.isNumber }) > 3 else { return nil }
+            return .init(real: its.value, madeUp: oskar.first { $0.real == usual[its.mark] }?.madeUp ?? "Ashdown Vale", isName: its.mark == "name")
+        }
+        var own = oskars
+        own.card["cc-name"] = marked["name"]
+        return Somebody(details: details, pairs: pairs, own: own)
+    }
     static let anybody = Somebody(details: [("name", "Full name", "Oskar Lindqvist"), ("email", "Email", "oskar.lindqvist@post.example"), ("tel", "Phone", "07700 900314"), ("street-address", "Street", "14 Quarry Lane"),
                                             ("address-level2", "Town", "Saltmere"), ("postal-code", "Postcode", "SK9 4QT"), ("country", "Country", "United Kingdom")], pairs: oskar, own: oskars)
 }
@@ -61,7 +75,7 @@ struct Stage {
         if let its = own[ask] { return try await practice(its, log) }
         let scene = try SceneFile.read(scenes.appending(path: SceneFile.site(of: ask) + ".json"))
         guard let its = scene.asks.first(where: { $0.id == ask }) else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "\(scene.id) has no ask \(ask)"]) }
-        var spec = scene.site, person = Somebody.of[ask] ?? .anybody
+        var spec = scene.site, person = scene.person.map(Somebody.of) ?? Somebody.of[ask] ?? .anybody
         if let signIn {
             spec.pages.insert(.signIn, at: 0)
             spec.account = KitAccount(username: person.own.username ?? "", password: person.own.password ?? "", asks: signIn == "two" ? KitSignIn(steps: 2, marked: false) : nil)
