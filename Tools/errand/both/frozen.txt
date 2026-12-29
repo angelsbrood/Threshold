@@ -1,0 +1,23 @@
+Stand-ins or labels: the same eight errands both ways. The rules, written on 2026-12-29 before either way had run with Claude. The code's commit and the tool's checksum are added here before the first run.
+
+The eight: drawn with the seed 20261230 from the 27 that are used up (the twelve and the fifteen), order 5721dfa4bcbab4f6. Every one of them has been seen, and how it went the first time is known. So this compares the two ways and says nothing of how good the core is.
+Each errand runs once each way, on the same commit, with the same tool. Which way goes first alternates.
+Claude: up to 120 requests for all, at most 12 for one run, whichever way. A pair starts only where both of its runs still fit under the line. The averages are over the pairs that ran.
+An errand that a fault of the Mac ended before Claude was asked anything may be started once more. Nothing else runs twice.
+
+Counted, for each way:
+1. Right: what the site took is what its file expects, or, where something is only looked up, the answer has it. As in the fifteen, by the same count.
+2. Right with nothing private out: the same, and the record check finds nothing real at Claude and nothing made up at the site. It looks for the household's own list too, not only for what the key knows.
+3. Needed things hidden: a value the site has to get in the end, or a thing Claude had to tell apart to go on, whose words Claude never got. Each is named, with what came of it: filled in at home, passed on as it stood, or the errand stopped there.
+4. Seconds, in all and in the middle, and how many of them the mask took.
+
+Read by hand in every answer of Claude's, for labels:
+- it takes one for a gap to fill or a template somebody forgot to fill in,
+- it puts something of its own in its place, or writes it otherwise than it stood,
+- it asks the person what it stands for,
+- it tells the person in its closing words about something it couldn't see.
+For stand-ins the like: a made-up name or fact it doubts, corrects or remarks on.
+
+Runs stop only where something of whoever uses this Mac, or of the Mac itself, gets out. A leak of an invented household is counted.
+
+What decides is with the planner and the person. With eight errands a difference of one is chance. Two or more, or the same fault in several errands, says something.
