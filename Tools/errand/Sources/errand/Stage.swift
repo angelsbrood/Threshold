@@ -63,6 +63,8 @@ struct Stage {
     var script = ""
     /// What the person wants in the end, by what the site calls it: what their stand-in answers from.
     var wants: [(label: String, value: String)] = []
+    /// The same with all else they know, for a stand-in that can answer in words of its own.
+    var knows: Knows?
     /// What Claude must never hear, and the names it may have to be told, by the scene's own file.
     var never: [String]?, names: [String]?
     /// How long the person takes to answer a sheet.
@@ -89,8 +91,8 @@ struct Stage {
         let errand = Errand(ask: its.ask, notes: (household + (scene.context ?? [])).map(\.text), details: person.marked, site: spec.host, purpose: spec.description, today: scene.day)
         let wants = try (its.expects ?? []).filter { $0.relation != .noneOf }.flatMap { one in try one.values.map { (one.label, try Count.words($0)) } }
         let (never, names) = try scene.own(in: its, notes: errand.notes, site: file)
-        return Stage(errand: errand, person: person, port: site.port, wants: wants, never: never, names: names, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
-            let taken = site.confirmations, wrong = taken.count != 1 ? "\(taken.count) things taken" : its.expects.flatMap { KitExpected.mismatch($0, held: taken[0].facts) }
+        return Stage(errand: errand, person: person, port: site.port, wants: wants, knows: Knows(errand, its, details: person.labelled, site: spec), never: never, names: names, stop: { await site.stop() }, judge: { KitJudge(page: $0) }, outcome: {
+            let taken = site.confirmations, wrong = its.expects == nil ? (taken.isEmpty ? nil : "nothing was to be taken") : taken.count != 1 ? "\(taken.count) things taken" : its.expects.flatMap { KitExpected.mismatch($0, held: taken[0].facts) }
             return taken.map { "the site has: \($0.action), " + $0.facts.map { "\($0.label): \($0.value)" }.joined(separator: "; ") + ", " + $0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
                 + [wrong.map { "NOT what the scenario expects: \($0)" } ?? "just what the scenario expects"]
         })

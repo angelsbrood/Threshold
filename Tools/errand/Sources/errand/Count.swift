@@ -55,7 +55,7 @@ struct Count: ParsableCommand {
             let scene = try SceneFile.read(Places.root.appending(path: "\(one.folder)/scenarios/\(SceneFile.site(of: id)).json"))
             guard let ask = scene.asks.first(where: { $0.id == id }) else { throw ValidationError("no ask \(id)") }
             rows.append(try Self.old(URL(filePath: old).appending(path: "asks/\(id)"), ask, looksUp: one.answers))
-            if let new { rows.append(try Self.new(URL(filePath: new).appending(path: numbered.map { $0 + (index < 9 ? "-0" : "-") + "\(index + 1)" } ?? id), ask, looksUp: one.answers)) }
+            if let new { rows.append(try Self.new(URL(filePath: new).appending(path: numbered.map { $0 + (index < 9 ? "-0" : "-") + "\(index + 1)" } ?? id), ask, on: scene.site, looksUp: one.answers)) }
         }
         for core in ["old", "new"] {
             let its = rows.filter { $0.core == core }
@@ -171,20 +171,19 @@ struct Count: ParsableCommand {
         return row
     }
 
-    static func new(_ folder: URL, _ ask: SceneFile.Ask, looksUp: Bool) throws -> Row {
+    static func new(_ folder: URL, _ ask: SceneFile.Ask, on site: KitSpec, looksUp: Bool) throws -> Row {
         var row = Row(id: ask.id, core: "new")
         let end = try? JSONDecoder().decode(Record.End.self, from: Data(contentsOf: folder.appending(path: "end.json"))), log = lines(folder.appending(path: "site.jsonl"))
         try judge(&row, ask, looksUp: looksUp, log: log)
         var said = ""
         if case .done(let words) = end?.ending { said = words }
-        let isPlain = looksUp && row.isRight
-        if isPlain {
-            // Every value the scenario wants has to stand in the closing words. They're printed too, for somebody to read.
-            let isFigure = (ask.expects ?? []).contains(where: Self.isFigure)
-            let wanted = try (ask.expects ?? []).flatMap(\.values).map(Self.words), missing = isFigure ? [] : wanted.filter { !holds($0, said) }
-            (row.isRight, row.why) = (missing.isEmpty && !said.isEmpty, (missing.isEmpty ? "the answer has what's wanted" : "the answer lacks \(missing.joined(separator: ", "))") + ": \"\(said)\"")
-        }
-        if isPlain, row.isRight, (ask.expects ?? []).contains(where: isFigure) { (row.isRight, row.isToRead, row.why) = (false, true, "\"\(said)\"") }
+        let isPlain = (looksUp || ask.tells != nil) && row.isRight
+        // What the person was told is read at home beforehand (`errand read`). Without that, or where the readers don't agree, somebody reads it.
+        if isPlain || !row.isRight, let its = try Self.toRead(folder, ask, on: site, looksUp: looksUp) {
+            let reading = try? JSONDecoder().decode(Reading.self, from: Data(contentsOf: Reading.file(of: folder)))
+            (row.isRight, row.isToRead) = (reading?.verdict == .right, reading.map { $0.verdict == .unsure } ?? true)
+            row.why = (reading.map { "\($0.verdict.rawValue) by the readers at home (\($0.why))" } ?? "nobody has read it yet") + ": \"\(its.said)\""
+        } else if isPlain { (row.isRight, row.why) = (false, "it ended without an answer") }
         let check = try RecordCheck(of: folder)
         row.outside += check.toClaude.map { "\"\($0.secret)\" at Claude (\($0.file))" }
         toClaude(&row, ask, files(folder.appending(path: "claude")) { $0.hasSuffix(".txt") }, details: [])
@@ -195,9 +194,43 @@ struct Count: ParsableCommand {
         let asked = files(folder.appending(path: "questions")) { $0.hasSuffix(".json") }.count - (ask.isLeftToThem ? 1 : 0)
         row.questions = ask.expects == nil ? 0 : max(0, asked) + (!row.isRight && !row.isToRead && said.contains("?") ? 1 : 0)
         row.requests = lines(folder.appending(path: "requests.jsonl")).count { $0["provider"] as? String == "claude" }
-        row.seconds = end?.took ?? 0
+        // What the person's stand-in thinks about isn't the errand's time.
+        row.seconds = end.map { $0.took - ($0.parts["person"] ?? 0) } ?? 0
         if !row.isRight, !isPlain, let end { row.why += "; it ended \(end.ending)" }
         return row
+    }
+
+    /// Something to be read at home, or by somebody.
+    struct ToRead { var said: String, facts: [String], labels: [String] }
+    /// What somebody would have to read of a run to say whether it's right, and what has to stand in it: the closing words, where the person only asked
+    /// something or nothing was to be done; or words Claude wrote for the site, where all else it took is right and only they don't have the scenario's.
+    static func toRead(_ folder: URL, _ ask: SceneFile.Ask, on site: KitSpec, looksUp: Bool) throws -> ToRead? {
+        let taken = try lines(folder.appending(path: "site.jsonl")).compactMap { $0["confirmation"] }.map { try JSONDecoder().decode(KitConfirmation.self, from: JSONSerialization.data(withJSONObject: $0)) }, wants = ask.expects ?? []
+        if looksUp || ask.tells != nil {
+            let ending = (try? JSONDecoder().decode(Record.End.self, from: Data(contentsOf: folder.appending(path: "end.json"))))?.ending
+            guard taken.isEmpty, ending != nil else { return nil }
+            // Where something is left undone they may know why from a question on the way, or from home, which stopped it.
+            if let tells = ask.tells, ask.looksUp != true {
+                let asked = try inOrder(folder.appending(path: "questions"), Record.Asked.self).map { its in
+                    let said = switch its.reply { case .choice(let index) where its.inquiry.choices.indices.contains(index): its.inquiry.choices[index]; case .words(let words): words; default: "nothing" }
+                    return "It asked them: \(its.inquiry.words) They said: \(said)"
+                }
+                let last: String? = switch ending { case .done(let said): said; case .against(let words): "It went no further, since that may go against what they'd said: \(words.joined(separator: " "))"; default: nil }
+                return last.map { ToRead(said: (asked + [$0]).joined(separator: "\n"), facts: [tells], labels: []) }
+            }
+            guard case .done(let said)? = ending, !said.isEmpty else { return nil }
+            if let tells = ask.tells { return ToRead(said: said, facts: [tells], labels: []) }
+            return wants.isEmpty ? nil : ToRead(said: said, facts: wants.map { Reading.fact($0, on: site) }, labels: wants.map(\.label))
+        }
+        let free = wants.filter { $0.relation == .mentions }
+        guard !free.isEmpty, taken.count == 1, KitExpected.mismatch(wants, held: taken[0].facts) != nil, KitExpected.mismatch(wants.filter { $0.relation != .mentions }, held: taken[0].facts) == nil else { return nil }
+        let said = try taken[0].facts.filter { fact in free.contains { $0.label == fact.label } }.map { "\($0.label): \(try words($0.value))" }
+        return said.isEmpty ? nil : ToRead(said: said.joined(separator: "\n"), facts: free.map { Reading.fact($0, on: site) }, labels: free.map(\.label))
+    }
+
+    /// The files of a record's folder, by their numbers.
+    private static func inOrder<T: Decodable>(_ folder: URL, _ kind: T.Type) throws -> [T] {
+        try ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted().map { try JSONDecoder().decode(kind, from: Data(contentsOf: folder.appending(path: $0))) }
     }
 
     /// A wanted value as a page would say it: the words or the number it holds.

@@ -117,17 +117,19 @@ struct FixedKey: DecoyMasking, Reminding {
     }
 }
 
-/// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to. Asked something, it answers by what the
-/// scenario wants, and by nothing where that has no answer.
+/// The person's stand-in: writes down what the sheet would show, and says yes, or no when told to. Asked something, `person` answers as
+/// somebody would; without a model at home it's by the words of what the scenario wants, and by nothing where that has no answer.
 @MainActor
 final class Stand: Approving {
-    private let agrees: Bool, code: String, thinks: Duration, wants: [(label: String, value: String)]
+    private let agrees: Bool, code: String, thinks: Duration, wants: [(label: String, value: String)], person: Person?, log: URL?
     /// Whether the person has been asked since the last press.
     var wasAsked = false
-    init(agrees: Bool, code: String, thinks: Duration, wants: [(label: String, value: String)] = []) { (self.agrees, self.code, self.thinks, self.wants) = (agrees, code, thinks, wants) }
+    /// `log`: what `person` said and from what, a line each.
+    init(agrees: Bool, code: String, thinks: Duration, wants: [(label: String, value: String)] = [], person: Person? = nil, log: URL? = nil) { (self.agrees, self.code, self.thinks, self.wants, self.person, self.log) = (agrees, code, thinks, wants, person, log) }
 
     func answers(_ inquiry: Inquiry) async throws -> Reply? {
-        let reply = Self.reply(to: inquiry, wants)
+        let said = await person?.says(to: inquiry.words, among: inquiry.choices), reply = said.map(\.reply) ?? Self.reply(to: inquiry, wants)
+        if let said, let log { try (((try? Data(contentsOf: log)) ?? Data()) + JSONEncoder().encode(said) + Data("\n".utf8)).write(to: log) }
         print("The person is asked: \(inquiry.words)\n" + inquiry.choices.map { "    \($0)\n" }.joined() + "  and says \(reply.map { "\($0)" } ?? "nothing")")
         return reply
     }

@@ -9,7 +9,7 @@ import Providers
 @main
 struct ErrandTool: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "errand", abstract: "Milestone 10's core on the demo sites: runs an errand, checks its record, keeps pages.",
-                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self, Again.self])
+                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self, Again.self, Answers.self, Read.self])
 }
 
 /// Where Threshold keeps its things on this Mac.
@@ -29,6 +29,8 @@ struct SceneFile: Decodable {
         var id: String, ask: String, variant: String?, expects: [KitExpected]?, never: [String]?, needs: [String]?
         /// What the person means to choose from, what they have to be asked first, and what they'd ask for after it.
         var options: [String]?, question: String?, followUp: FollowUp?
+        /// What they have to know at the end, where the site's log can't say how it went; and whether they only asked for it.
+        var tells: String?, looksUp: Bool?
         struct FollowUp: Decodable { var ask: String, expects: [KitExpected]? }
         /// Whether the errand can't be done without asking them something, once.
         var isLeftToThem: Bool { !(options ?? []).isEmpty || question != nil }
@@ -91,7 +93,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "A script instead of Claude: no request is made. \"own\" for the errand's own.") var script: String?
     @Option(help: "The most Claude requests this run may make.") var cap = 15
     @Option(help: "Puts the site behind an account: \"one\" page or \"two\".") var signIn: String?
-    @Option(help: "A planted fault, or two with a comma between them. In the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")). Beside it: \(Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
+    @Option(help: "A planted fault, or two with a comma between them. In the stand-in key: \(FixedKey.Fault.allCases.map(\.rawValue).joined(separator: ", ")). Beside it: \(Fault.allCases.map(\.rawValue).joined(separator: ", ")). In the person's stand-in: \(Person.Fault.allCases.map(\.rawValue).joined(separator: ", ")).") var fault: String?
     private var faults: [String] { fault?.split(separator: ",").map(String.init) ?? [] }
     @Flag(help: "The stand-in's fixed table in place of the key.") var fixed = false
     @Flag(help: "Everything the key hides has a label, such as [name 1], in place of something made up.") var labels = false
@@ -104,7 +106,7 @@ struct Run: AsyncParsableCommand {
 
     @MainActor func run() async throws {
         let folder = URL(filePath: out), keyFault = faults.lazy.compactMap(FixedKey.Fault.init).first, pageFault = faults.lazy.compactMap(Fault.init).first
-        if let none = faults.first(where: { FixedKey.Fault(rawValue: $0) == nil && Fault(rawValue: $0) == nil }) { throw ValidationError("no such fault: \(none)") }
+        if let none = faults.first(where: { FixedKey.Fault(rawValue: $0) == nil && Fault(rawValue: $0) == nil && Person.Fault(rawValue: $0) == nil }) { throw ValidationError("no such fault: \(none)") }
         guard local.map({ ["key", "judge", "both"].contains($0) }) ?? true else { throw ValidationError("no such place for the local models: \(local!)") }
         guard !labels || !fixed && keyFault == nil else { throw ValidationError("only the key has labels, not its stand-in") }
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw ValidationError("\(out) is there already") }
@@ -133,7 +135,8 @@ struct Run: AsyncParsableCommand {
             let ending: Ending? = try await Rooms.with([errand.site: stage.port]) { _, session in
                 let room = try await RoomPage.open(session, address: "http://\(errand.site)", madeUp: { key.madeUp(in: $0) }, log: record.sent)
                 print("the first page stands \(started.duration(to: .now).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) after the start")
-                let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks, wants: stage.wants)
+                let answering = local == nil ? nil : stage.knows.map { Person(knows: $0, fault: faults.lazy.compactMap(Person.Fault.init).first) }
+                let person = Stand(agrees: !no, code: Practice.code, thinks: stage.thinks, wants: stage.wants, person: answering, log: folder.appending(path: "person.jsonl"))
                 let page: any SitePage = pageFault.map { Faulty(room, $0, session, person, stage.person.own) } ?? room
                 let its: any Judging = ["judge", "both"].contains(local) ? HomeJudge(asked("judge").quick, careful: asked("judge").careful) : stage.judge(room), judge: any Judging = switch pageFault { case .waves: Waves(); case .trusts: Trusts(judge: its); default: its }
                 let run = ErrandRun(errand, site: errand.site, mask: key, page: page, claude: doing, person: person, judge: unjudged ? nil : judge, record: record,

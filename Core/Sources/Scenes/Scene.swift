@@ -44,7 +44,7 @@ public struct Scene: Sendable {
     public let leaves: [Leaf]
     let site: [String: any Sendable], follows: String?
     /// Which of the four is theirs, and each one's price and first day.
-    let chosen: Int, prices: [Int], days: [Int]
+    public let chosen: Int, prices: [Int], days: [Int]
 
     public var id: String { "\(trade.domain)-\(seed)" }
     static let day = "2026-12-31"

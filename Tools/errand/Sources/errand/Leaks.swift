@@ -11,9 +11,10 @@ struct Leaks: ParsableCommand {
 
     func run() throws {
         let folder = URL(filePath: record), id = try ask.map(Count.Drawn.named) ?? folder.lastPathComponent
-        guard let ask = try SceneFile.read(URL(filePath: scenes).appending(path: SceneFile.site(of: id) + ".json")).asks.first(where: { $0.id == id }) else { throw ValidationError("no ask \(id)") }
+        let scene = try SceneFile.read(URL(filePath: scenes).appending(path: SceneFile.site(of: id) + ".json"))
+        guard let ask = scene.asks.first(where: { $0.id == id }) else { throw ValidationError("no ask \(id)") }
         guard FileManager.default.fileExists(atPath: folder.appending(path: "claude/001-asked.txt").path) else { print("Claude was asked nothing"); return }
-        let row = try Count.new(folder, ask, looksUp: false), atClaude = row.outside.filter { $0.contains(" at Claude ") }, madeUp = row.madeUpAtSite ?? 0
+        let row = try Count.new(folder, ask, on: scene.site, looksUp: false), atClaude = row.outside.filter { $0.contains(" at Claude ") }, madeUp = row.madeUpAtSite ?? 0
         for find in row.outside { print("  \(find)") }
         for name in row.named { print("  a name out of the notes, to be read: \"\(name)\"") }
         // What the errand turns on may be told where it isn't private, so that's for somebody to read, and stops nothing.
