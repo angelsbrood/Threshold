@@ -329,7 +329,8 @@ public final class ErrandRun {
             if own.kind == .link, !isPlainRead { line.kind = .button }
             let its = (line == own ? finals : nil) ?? Finals { [judge = self.judge, line] in try await judge?.final([line], on: real) }
             // Nobody can say: then whatever sends something is asked about.
-            if !isForGood, (try? await self.isFinal(own, its)) ?? (line.kind == .button || !isPlainRead) == false { isFree.insert(isPlainRead); return true }
+            let isFinal = isForGood ? true : (try? await self.isFinal(own, its)) ?? (line.kind == .button || !isPlainRead)
+            if !isFinal { isFree.insert(isPlainRead); return true }
             let agrees = (try? await self.agrees(to: own, on: real)) ?? false
             isAgreed = agrees
             return agrees

@@ -42,6 +42,25 @@ private final class Messenger: SitePage {
     }
 }
 
+/// One link, that opens a page or sends something; and a judge to whom every button is a last one, and no link.
+@MainActor
+private final class Club: SitePage {
+    let isPlain: Bool
+    var isLeft = false
+    init(isPlain: Bool) { self.isPlain = isPlain }
+    func read() async throws -> Page { Page(title: "Club", lines: isLeft ? [Line(.text, "You've left.", place: 0)] : [Line(.link, "Leave the club", place: 0)]) }
+    func act(_ deed: Deed, mayLeave: MayLeave?) async throws {
+        guard deed == .press(place: 0), !isLeft else { throw Snag.gone }
+        if let mayLeave, await !mayLeave(isPlain) { throw HeldBack(.declined) }
+        isLeft = true
+    }
+}
+private struct Buttons: Judging {
+    func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { Set(lines.filter { $0.kind == .button }.map(\.place)) }
+    func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
+    func signsIn(_ box: Line, on page: Page) async throws -> Bool { false }
+}
+
 /// The same, but whatever it sends it's only asked about once somebody looks at it again.
 @MainActor
 private final class Late: SitePage {
@@ -294,6 +313,16 @@ struct ErrandRunTests {
         #expect(try await run(Swap(), answers(false), judge: Judge(isBlind: true)).3.sheets.map(\.press) == ["Review", "Send"])
         let read = Answer(["note": "", "steps": [["do": "press", "number": 3, "undo": false], ["do": "press", "number": 4, "undo": "false"], ["do": "press", "number": 5, "undo": true], ["do": "press", "number": 6]]])
         #expect(read.steps.map(\.canUndo) == [false, false, true, nil])
+    }
+
+    /// A link mostly opens a page, and is judged as one. One that sends something is judged again, as a button is.
+    @Test func aLinkThatSendsIsJudgedAsAButton() async throws {
+        for (isPlain, presses) in [(true, []), (false, ["Leave the club"])] {
+            let record = try Record(folder), page = Club(isPlain: isPlain), person = Yes(), errand = Errand(ask: "Leave it", site: "Club", today: Date())
+            let claude = Script([Answer(steps: [.init(.press, 11)], note: "Left"), Answer(note: "", done: "Done.")])
+            let ending = try await ErrandRun(errand, site: "club.test", mask: Swap(), page: page, claude: claude, person: person, judge: Buttons(), record: record).run()
+            #expect(ending == .done("Done.") && page.isLeft && person.sheets.map(\.press) == presses, "\(isPlain) \(ending) \(claude.heard)")
+        }
     }
 
     /// A page may send only a while after its press, and be held up when the deed seemed over: Claude hears of that as of any other.

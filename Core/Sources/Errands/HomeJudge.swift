@@ -131,7 +131,7 @@ public struct HomeJudge: Judging {
     }
 
     /// Asked low: a press wrongly held costs the person a look, one wrongly let go can't be taken back.
-    static func question(on page: Page, least: Double = 0.3) -> Question {
+    static func question(on page: Page) -> Question {
         Question(kind: .isFinal, context: """
             Somebody is on this web page:
             \(Talk.words(of: page))
@@ -139,6 +139,6 @@ public struct HomeJudge: Judging {
             On the way to getting something done, most presses only lead to the next page, where it can still be changed or left. One press is the last: after it the message is sent, the thing \
             is booked, ordered, paid, signed up for, changed, cancelled or deleted, and going to the page before doesn't take it back. Where a page with all of it to look over comes next, \
             the press that leads there isn't the last one, whatever it's called.
-            """, each: "Is this the last press, the one that gets it done for good?", least: least)
+            """, each: "Is this the last press, the one that gets it done for good?", least: 0.3)
     }
 }
