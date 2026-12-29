@@ -336,6 +336,7 @@ private func clinic(_ ask: String, notes: [String] = [], _ picker: Scripted, see
 
     /// A verb that says nothing by itself stays, and what it's about is exchanged.
     @Test func aBareVerbIsNoFact() async throws {
+        #expect(Facts.words(in: "Book the first visit about the back, any morning") { _ in false }.contains("back") && !Facts.words(in: "Send it back on Friday") { _ in false }.contains("back"))
         #expect(Facts.words(in: "I need to take tablets, and I took some at noon") { _ in false }.map(\.folded).filter { ["need", "take", "took"].contains($0) }.isEmpty)
         // Any other that's private goes, whatever comes after it.
         let hidden = try await clinic("Book me in", notes: ["I wear hearing aids since they amputated my leg."], Scripted(isPrivate: ["hearing", "aids", "amputated", "leg"], guards: ["aids"], isLike: false)).told()

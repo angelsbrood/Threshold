@@ -17,10 +17,12 @@ enum Facts {
     /// The words of a text that may say something of a person: its nouns, adjectives and verbs, without what
     /// has its own entry already.
     static func words(in text: String, isKnown: ([String]) -> Bool) -> [String] {
-        var words: [String] = []
+        var words: [String] = [], before: NLTag?
         Tagger.read(text, [.lexicalClass, .lemma]) { tagger in tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace, .omitPunctuation]) { tag, range in
             let word = String(text[range])
-            if let tag, [.noun, .adjective, .verb, .otherWord].contains(tag), word.count > 2, !word.contains(where: \.isNumber), !isKnown([word.folded]), !Lexicon.isDay(word.folded), tag != .verb || !Lexicon.saysNothing(tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word), !words.contains(where: { $0.folded == word.folded }) { words.append(word) }
+            defer { before = tag }
+            // "Operations on the back", whatever else "back" is.
+            if let tag, [.noun, .adjective, .verb, .otherWord].contains(tag) || before == .determiner && [.adverb, .particle, .preposition].contains(tag), word.count > 2, !word.contains(where: \.isNumber), !isKnown([word.folded]), !Lexicon.isDay(word.folded), tag != .verb || !Lexicon.saysNothing(tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word), !words.contains(where: { $0.folded == word.folded }) { words.append(word) }
             return true
         } }
         return words
