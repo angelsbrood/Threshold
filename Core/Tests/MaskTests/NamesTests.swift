@@ -315,6 +315,13 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
         #expect(Array(shown[4...]) == shown[4...].sorted { $0.folded < $1.folded } && shown[0] == "Name" && shown[2...3] == ["Total", "$12.00"] && !shown.contains { names.contains($0) }, "\(shown)")
     }
 
+    /// But a name with what's said under it and what may be done there is no list, whatever the alphabet says.
+    @Test(arguments: 0..<12) func aNameAndWhatIsSaidOfItStayTogether(seed: Int) async throws {
+        let page = Page(title: "", lines: [Line(.heading, "Agnieszka", place: 0), Line(.text, "Bohdan called at noon", place: 1), Line(.link, "Priya", place: 2)])
+        let shown = try await Key(Errand(ask: "Order a kettle", site: "Fenwright Kettles", today: .now), picker: Scripted(), draw: Seeded(seed)).shown(page).lines
+        #expect(shown.map(\.place) == [0, 1, 2] && shown.allSatisfy { $0.words.hasPrefix("[name ") }, "\(shown.map(\.words))")
+    }
+
     /// No list has all names, so each word with a capital is asked about, and once: "Mere" is a word like any other. After a small word it's
     /// asked about in that line, whatever it was elsewhere.
     @Test func everyWordWithACapitalIsAskedAboutOnce() async throws {
