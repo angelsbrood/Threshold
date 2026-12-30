@@ -164,7 +164,7 @@ public func askedAgain(_ request: URLRequest, after pauses: [Duration] = [2, 4, 
 
 /// Clef, the local model that answers yes or no with how likely it is: one request to oMLX on this Mac, a
 /// question for each thing. Nothing of it is written down, here or there.
-public struct Clef: Picking {
+public struct Clef: Weighing {
     public struct Failure: Error, CustomStringConvertible { public let description: String }
 
     private static let endpoint = URL(string: "http://127.0.0.1:8000/v1/systemone")!
@@ -200,15 +200,22 @@ public struct Clef: Picking {
 
     /// One choice for each note among its cases, and "none of these". Unsure where it may be either.
     public func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
+        try await likely(question, in: notes).map { likely in
+            // Where two cases fit they share what's likely, so it's "none" that says. A danger that's missed costs more than a question.
+            guard let none = likely.last, none < 0.65, case let own = likely.dropLast(), let most = own.max() else { return .none }
+            return none < 0.5 ? .one(own.firstIndex(of: most)!) : .unsure
+        }
+    }
+
+    public func likely(_ question: Question, in notes: [Note]) async throws -> [[Double]] {
         let answers = try await asked(question.context, notes.map { note in
             ["type": "choice", "instructions": Question.noted(note.words) + "\n" + question.each,
              "criteria": Dictionary(uniqueKeysWithValues: note.cases.enumerated().map { (Self.line($0), $1) } + [("none", Question.noCase)])]
         })
         return try zip(notes, answers).map { note, answer in
-            guard let likely = answer["probabilities"] as? [String: NSNumber], let none = likely["none"]?.doubleValue, case let own = note.cases.indices.compactMap({ likely[Self.line($0)]?.doubleValue }), own.count == note.cases.count else { throw Failure(description: "the local model left a question out") }
-            // Where two cases fit they share what's likely, so it's "none" that says. A danger that's missed costs more than a question.
-            guard none < 0.65, let most = own.max() else { return .none }
-            return none < 0.5 ? .one(own.firstIndex(of: most)!) : .unsure
+            let its = answer["probabilities"] as? [String: NSNumber], likely = (note.cases.indices.map(Self.line) + ["none"]).compactMap { its?[$0]?.doubleValue }
+            guard likely.count == note.cases.count + 1 else { throw Failure(description: "the local model left a question out") }
+            return likely
         }
     }
     /// Two digits, so that they're read in their order.

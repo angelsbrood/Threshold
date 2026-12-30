@@ -5,14 +5,17 @@ public enum Match: Sendable, Equatable {
     /// It says that this case is so.
     case wrong(String)
     case none
-    /// Only the person can say.
+    /// It was looked at, and only the person can say.
     case unsure
+
+    var isWrong: Bool { if case .wrong = self { true } else { false } }
 }
 
 extension Key {
     /// For each of `words`, the ask, an answer or a note, which of `cases` it says is so: each somebody that `thing` would be wrong for.
-    /// Claude wrote them without knowing whom the errand is for, and hears nothing of this.
-    public func matched(_ words: [String], among cases: [String], for thing: String) async -> [Match] {
+    /// Claude wrote them without knowing whom the errand is for, and hears nothing of this. Throws where home couldn't look: "unsure" is only said
+    /// of a note that was.
+    public func matched(_ words: [String], among cases: [String], for thing: String) async throws -> [Match] {
         let others = await aboutOthers(), known = state.withLock { Set($0.said) }
         // What they asked for as Claude was told it, Claude has thought of: "for my back" isn't wrong for a bad back. A note it has to answer for.
         let open = words.indices.filter { errand.notes.contains(words[$0]) ? !others.contains(words[$0]) : !known.contains(words[$0]) }
@@ -25,24 +28,29 @@ extension Key {
         }.filter { !$0.note.cases.isEmpty }
         let days = Dictionary(grouping: open.compactMap { at in Days.met(words[at], thing, today: today).map { (at: at, day: $0) } }, by: \.day)
 
-        var matches = words.map { _ in Match.none }
-        let found = (try? await picker?.cases(.isSo(of: spelled(thing), for: errand.ask), in: notes.map(\.note))) ?? notes.map { _ in .unsure }
-        for (one, its) in zip(notes, found) {
-            matches[one.at] = switch its { case .none: .none; case .unsure: .unsure; case .one(let its): .wrong(its < cases.count ? cases[its] : one.note.cases[its]) }
-        }
-        for (day, those) in days {
-            let taken = try? await picker?.picks(.isTaken(on: day, for: thing, errand.ask), from: those.map { words[$0.at] })
-            for (index, one) in those.enumerated() where matches[one.at] == .none || matches[one.at] == .unsure {
-                if let taken { if taken.contains(index) { matches[one.at] = .wrong("can't come on \(day)") } } else { matches[one.at] = .unsure }
+        var matches = words.map { _ in Match.none }, failure: (any Error)?
+        guard !notes.isEmpty || !days.isEmpty else { return matches }
+        guard let judge else { throw Refusal.cantReadNotes }
+        do {
+            for (one, its) in zip(notes, notes.isEmpty ? [] : try await judge.cases(.isSo(of: spelled(thing), for: errand.ask), in: notes.map(\.note))) {
+                matches[one.at] = switch its { case .none: .none; case .unsure: .unsure; case .one(let its): .wrong(its < cases.count ? cases[its] : one.note.cases[its]) }
             }
+        } catch { failure = error }
+        for (day, those) in days {
+            do {
+                let taken = try await judge.picks(.isTaken(on: day, for: thing, errand.ask), from: those.map { words[$0.at] })
+                for (index, one) in those.enumerated() where taken.contains(index) && !matches[one.at].isWrong { matches[one.at] = .wrong("can't come on \(day)") }
+            } catch { failure = error }
         }
+        // Where one note speaks against it, it's wrong whatever the others would have said.
+        if let failure, !matches.contains(where: \.isWrong) { throw failure }
         return matches
     }
 
     /// The notes about somebody the errand has nothing to do with, "my daughter is on the pill": whose a note is is asked of it alone, and
     /// then once whether the errand could reach them. Where nobody can say, there's none.
     func aboutOthers() async -> Set<String> {
-        guard let picker, let others = try? await picker.picks(.isElses, from: errand.notes).sorted().map({ errand.notes[$0] }), let near = try? await picker.picks(.reaches(errand.ask), from: others) else { return [] }
+        guard let judge, let others = try? await judge.picks(.isElses, from: errand.notes).sorted().map({ errand.notes[$0] }), let near = try? await judge.picks(.reaches(errand.ask), from: others) else { return [] }
         return Set(others.indices.filter { !near.contains($0) }.map { others[$0] })
     }
 }

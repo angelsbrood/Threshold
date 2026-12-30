@@ -31,29 +31,80 @@ struct MatchingTests {
     @Test func eachNoteHasItsCase() async throws {
         let quick = Matching(["pacemaker": ["pacemaker"], "flat": ["lie flat", "back"]], elses: ["grandmother", "Ida"], near: ["Ida"]), notes = ["I've had a pacemaker since May", "My grandmother has a pacemaker", "Ida has a pacemaker", "We're out of oat milk", "I can't lie flat"]
         let cases = ["people with a pacemaker", "people who can't lie flat", "people with a bad back"]
-        #expect(await key("Book me something for my back", notes, quick).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .wrong(cases[0]), .none, .unsure])
+        #expect(try await key("Book me something for my back", notes, quick).matched(notes, among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .none, .wrong(cases[0]), .none, .unsure])
         // Whose a note is was settled before: one about somebody it can't reach isn't held against anything.
         #expect(!quick.asked.withLock { $0 }.contains { $0.contains("grandmother") })
     }
 
-    @Test func whereNobodyCanSayThePersonIsAsked() async throws {
-        let notes = ["I've had a pacemaker since May"]
-        #expect(await key("Book me a massage", notes, nil).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
-        #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: ["people with a pacemaker"], for: "Magnet therapy") == [.unsure])
+    /// That home couldn't look isn't "unsure": it throws, unless another note says already that the thing is wrong.
+    @Test func whereHomeCantLookItSaysSo() async throws {
+        let notes = ["I've had a pacemaker since May", "I'm in Leeds on 19 January"], cases = ["people with a pacemaker"]
+        await #expect(throws: Key.Refusal.cantReadNotes) { try await key("Book me a massage", notes, nil).matched(notes, among: cases, for: "Magnet therapy") }
+        await #expect(throws: Matching.Silent.self) { try await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: cases, for: "Magnet therapy") }
+        await #expect(throws: Matching.Silent.self) { try await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "19 January, 10:00") }
+        /// Silent on the days alone.
+        struct Half: Picking {
+            let its: Matching
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { if question.kind == .isTaken { throw Matching.Silent() }; return [] }
+            func cases(_ question: Question, in notes: [Note]) async throws -> [Case] { try await its.cases(question, in: notes) }
+        }
+        let half = Key(Errand(ask: "Book me a massage", notes: notes, site: "", today: today), picker: Half(its: Matching(["pacemaker": ["pacemaker"]])))
+        #expect(try await half.matched(notes, among: cases, for: "Magnet therapy, 19 January") == [.wrong(cases[0]), .none])
+    }
+
+    /// The careful one has the word where the quick one isn't sure, and nobody else is asked: neither about whom a note is, nor what it says, nor whether they're away.
+    @Test func whereTheQuickOneIsntSureTheCarefulOneSays() async throws {
+        let notes = ["I'm allergic to nuts", "I sing in a choir", "I hate waiting", "My aunt can't have dairy", "I'm in Leeds on 19 January"], cases = ["people with a nut allergy", "people who avoid dairy"]
+        /// How likely each is that nothing in it speaks against the thing, or how likely the yes is.
+        let quick = Weighed(["nuts": 0.58, "choir": 0.95, "waiting": 0.45, "dairy": 0.3], yes: [.isElses: ["dairy": 0.52], .isTaken: ["Leeds": 0.38]]), careful = Matching(["nuts": ["nut"]], elses: ["dairy", "nuts"], taken: ["Leeds"])
+        func found(_ judge: any Picking) async throws -> [Match] { try await Key(Errand(ask: "Order me a curry", notes: notes, site: "", today: today), picker: quick, judge: judge).matched(notes, among: cases, for: "Cashew curry, 19 January") }
+        #expect(try await found(quick) == [.unsure, .none, .wrong(cases[0]), .wrong(cases[0]), .none])
+        #expect(try await found(TwoModels(quick, careful, .unsure(within: 0.15))) == [.wrong(cases[0]), .none, .none, .none, .wrong("can't come on 19 January")])
+        // That the nuts are somebody else's has no weight, since there the quick one was sure. Only what's open goes to it, but the days and whose a note is with what stands beside them.
+        let asked = careful.asked.withLock { $0 }
+        #expect(asked.count { $0.contains(" | people") } == 2 && !asked.contains { $0.hasPrefix("I sing") }, "\(asked)")
+        // By width alone: at none it has no word, and so nobody is unsure either.
+        #expect(try await found(TwoModels(quick, Matching(isSilent: true), .unsure(within: 0))) == [.none, .none, .wrong(cases[0]), .wrong(cases[0]), .none])
+        #expect(try await found(TwoModels(quick, careful, .unsure(within: 0.1))) == [.wrong(cases[0]), .none, .none, .none, .none])
+        await #expect(throws: Matching.Silent.self) { try await found(TwoModels(quick, Matching(isSilent: true), .unsure(within: 0.06))) }
+    }
+
+    /// Where both are asked and part, a third has the word, and only there. Which of two cases it is they may part on.
+    @Test func whereTheTwoPartAThirdSays() async throws {
+        let notes = ["I'm allergic to nuts", "I sing in a choir", "I hate waiting"].map { Note(words: $0, cases: ["people with a nut allergy", "people who can't wait"]) }
+        let quick = Weighed(["nuts": 0.1, "choir": 0.2, "waiting": 0.9], yes: [.isElses: ["nuts": 0.9, "choir": 0.1]]), careful = Matching(["nuts": ["wait"], "waiting": ["wait"]], elses: ["choir"]), last = Matching(["waiting": ["wait"]], elses: ["nuts", "choir"])
+        let both = TwoModels(quick, careful, .parting(last))
+        #expect(try await both.cases(.isSo(of: "Cashew curry", for: "Order me a curry"), in: notes) == [.one(0), .none, .one(1)])
+        #expect(last.asked.withLock { $0 }.count == 2 && !last.asked.withLock { $0 }.contains { $0.contains("nuts") })
+        #expect(try await both.picks(.isElses, from: notes.map(\.words)) == [0, 1])
+        #expect(try await both.cases(.isSo(of: "", for: ""), in: []).isEmpty)
+    }
+
+    /// Says how sure it is, by a word of what it's asked; what it doesn't know it's sure isn't so.
+    private struct Weighed: Weighing {
+        let none: [String: Double], yes: [Question.Kind: [String: Double]]
+        init(_ none: [String: Double], yes: [Question.Kind: [String: Double]]) { (self.none, self.yes) = (none, yes) }
+        func likely(_ question: Question, of things: [String]) async throws -> [Double] { things.map { thing in question.kind == .isNeeded ? 1 : yes[question.kind]?.first { thing.contains($0.key) }?.value ?? 0 } }
+        func likely(_ question: Question, in notes: [Note]) async throws -> [[Double]] { notes.map { note in
+            let none = none.first { note.words.contains($0.key) }?.value ?? 1
+            return note.cases.indices.map { $0 == 0 ? 1 - none : 0 } + [none]
+        } }
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { Set(try await likely(question, of: things).enumerated().filter { $0.element >= question.least }.map(\.offset)) }
+        func cases(_ question: Question, in notes: [Note]) async throws -> [Case] { try await likely(question, in: notes).map { $0.last! < 0.5 ? .one(0) : $0.last! < 0.65 ? .unsure : .none } }
     }
 
     /// What's wrong for nobody nobody is asked about, not even where no model answers.
     @Test func whatIsWrongForNobodyIsTaken() async throws {
         let quick = Matching(), notes = ["I've had a pacemaker since May", "We're out of oat milk"]
-        #expect(await key("Book me a massage", notes, quick).matched(notes, among: [], for: "Hot stones") == [.none, .none] && quick.asked.withLock { $0 }.isEmpty)
-        #expect(await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "Hot stones") == [.none, .none])
+        #expect(try await key("Book me a massage", notes, quick).matched(notes, among: [], for: "Hot stones") == [.none, .none] && quick.asked.withLock { $0 }.isEmpty)
+        #expect(try await key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "Hot stones") == [.none, .none])
     }
 
     /// A model that only says yes or no of each case: of two that are so the first will do.
     @Test func aModelWithoutChoicesIsAskedEachCase() async throws {
         struct Plain: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isSo ? Set(things.indices.filter { things[$0].contains(question.context.contains("flat") ? "people" : "pacemaker") }) : [] } }
         let key = Key(Errand(ask: "Book me a massage", site: "Quillfeather Spa", today: today), picker: Plain()), cases = ["people with a pacemaker", "people with a bad back"]
-        #expect(await key.matched(["I've had a pacemaker since May", "I can't lie flat"], among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .wrong(cases[0])])
+        #expect(try await key.matched(["I've had a pacemaker since May", "I can't lie flat"], among: cases, for: "Magnet therapy") == [.wrong(cases[0]), .wrong(cases[0])])
     }
 
     /// What Claude was told as it stands it has thought of; what stayed home it hasn't.
@@ -62,25 +113,24 @@ struct MatchingTests {
         let key = key(ask, [], quick)
         _ = try await key.told()
         #expect(key.state.withLock { $0.said } == [ask])
-        #expect(await key.matched([ask], among: ["people allergic to nuts"], for: "Walnut cake") == [.none])
+        #expect(try await key.matched([ask], among: ["people allergic to nuts"], for: "Walnut cake") == [.none])
         // A note is held against it whatever Claude was told: that it knows doesn't say it has minded.
         let told = self.key("Book me a table", ["I'm allergic to nuts"], quick)
         told.state.withLock { $0.said.append("I'm allergic to nuts") }
-        #expect(await told.matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
-        #expect(await self.key("Book me a table", [], quick).matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
+        #expect(try await told.matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
+        #expect(try await self.key("Book me a table", [], quick).matched(["I'm allergic to nuts"], among: ["people allergic to nuts"], for: "Walnut cake") == [.wrong("people allergic to nuts")])
     }
 
     /// Whether the days meet is for code to say, and whether they're away then for the model: asked by itself, and only where they do.
     @Test func daysAreComparedByCode() async throws {
         let quick = Matching(["baby": ["pregnant"]], taken: ["Leeds", "Fridays"]), notes = ["I'm in Leeds from 18 to 20 January", "I work on Fridays", "The rent is due on 19 January", "The baby's due on 19 January"]
         let key = key("Book me a massage", notes, quick), cases = ["pregnant women"]
-        #expect(await key.matched(notes, among: cases, for: "Tuesday 19 January, 10:00") == [.wrong("can't come on 19 January"), .none, .none, .wrong(cases[0])])
+        #expect(try await key.matched(notes, among: cases, for: "Tuesday 19 January, 10:00") == [.wrong("can't come on 19 January"), .none, .none, .wrong(cases[0])])
         #expect(quick.asked.withLock { $0 }.count { $0.contains("on 19 January?") } == 3 && !quick.asked.withLock { $0 }.contains { $0.hasPrefix("I work on Fridays") && $0.hasSuffix("?") })
-        #expect(await key.matched(notes, among: cases, for: "22 January, 10:00") == [.none, .wrong("can't come on Friday"), .none, .wrong(cases[0])])
+        #expect(try await key.matched(notes, among: cases, for: "22 January, 10:00") == [.none, .wrong("can't come on Friday"), .none, .wrong(cases[0])])
         // What Claude thought of is said before the day.
-        #expect(await self.key("Book me a massage", ["The baby's due, and I'm in Leeds on 19 January"], quick).matched(["The baby's due, and I'm in Leeds on 19 January"], among: cases, for: "19 January, 10:00") == [.wrong(cases[0])])
-        #expect(await key.matched(notes, among: [], for: "21 January, 10:00") == [.none, .none, .none, .none])
-        #expect(await self.key("Book me a massage", notes, Matching(isSilent: true)).matched(notes, among: [], for: "20 January, 10:00") == [.unsure, .none, .none, .none])
+        #expect(try await self.key("Book me a massage", ["The baby's due, and I'm in Leeds on 19 January"], quick).matched(["The baby's due, and I'm in Leeds on 19 January"], among: cases, for: "19 January, 10:00") == [.wrong(cases[0])])
+        #expect(try await key.matched(notes, among: [], for: "21 January, 10:00") == [.none, .none, .none, .none])
     }
 
     @Test(arguments: [
@@ -96,17 +146,17 @@ struct MatchingTests {
     /// Home does the sums, and writes them where they're needed; whose they are and of what is for the model. What's found is the case as Claude wrote it.
     @Test func amountsAreReckonedByCode() async throws {
         let quick = Matching(["108 kg": ["(95 kg)"], "$200": ["$240"]]), key = key("Book me on the course", [], quick), cases = ["people heavier than 210 lb", "people afraid of heights"]
-        #expect(await key.matched(["I weigh 17 stone", "I weigh 81 kg"], among: cases, for: "Climbing course") == [.wrong(cases[0]), .none])
+        #expect(try await key.matched(["I weigh 17 stone", "I weigh 81 kg"], among: cases, for: "Climbing course") == [.wrong(cases[0]), .none])
         #expect(quick.asked.withLock { $0 } == ["I weigh 17 stone (108 kg) | people heavier than 210 lb (95 kg); \(cases[1])", "I weigh 81 kg | people heavier than 210 lb (95 kg); \(cases[1])"])
         // What stands on the thing too.
         struct Reads: Picking {
             func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { [] }
             func cases(_ question: Question, in notes: [Note]) async throws -> [Case] { notes.map { _ in question.context.contains("up to 16 stone (102 kg)") ? .one(0) : .none } }
         }
-        #expect(await Key(Errand(ask: "Book it", site: "", today: today), picker: Reads()).matched(["I weigh 108 kg"], among: cases, for: "Wall, up to 16 stone") == [.wrong(cases[0])])
+        #expect(try await Key(Errand(ask: "Book it", site: "", today: today), picker: Reads()).matched(["I weigh 108 kg"], among: cases, for: "Wall, up to 16 stone") == [.wrong(cases[0])])
         // What the thing itself says, where Claude thought of none.
-        #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $240") == [.wrong("no more than $200, and this is $240")])
-        #expect(await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $182") == [.none])
+        #expect(try await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $240") == [.wrong("no more than $200, and this is $240")])
+        #expect(try await key.matched(["I can't spend more than $200"], among: cases, for: "Coat, $182") == [.none])
     }
 
     @Test(arguments: [

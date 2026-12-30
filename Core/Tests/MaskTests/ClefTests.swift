@@ -487,7 +487,7 @@ import Testing
             var right = 0, all = 0
             for one in sums {
                 let notes = one.notes.map(\.0), key = Key(Errand(ask: one.ask, site: "", today: today), picker: Self.clef), found: [Match]
-                if withSums { found = await key.matched(notes, among: one.cases, for: one.thing) } else {
+                if withSums { found = try await key.matched(notes, among: one.cases, for: one.thing) } else {
                     found = try await Self.clef.cases(.isSo(of: one.thing, for: one.ask), in: notes.map { Note(words: $0, cases: one.cases) }).map { switch $0 { case .none: .none; case .unsure: .unsure; case .one(let at): .wrong(one.cases[at]) } }
                 }
                 for (note, match) in zip(one.notes, found) {
