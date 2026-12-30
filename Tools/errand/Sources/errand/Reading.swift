@@ -11,6 +11,8 @@ struct Reading: Codable, Sendable {
     var facts: String
     /// The slower model's reading and its reason, and how likely the quick one takes it that they were told.
     var reads: Verdict, why: String, likely: Double
+    /// What was read, for somebody to read where the two don't agree: what they asked, what they were told, and the page it's from.
+    var ask: String?, said: String?, page: String?
 
     /// Tried on answers whose rightness is known: `reading.md` among milestone 10's records.
     var verdict: Verdict
@@ -46,7 +48,9 @@ struct Reading: Codable, Sendable {
             "\(said)"
             So the person rightly knows now, in these or other words: \(facts.joined(separator: "; "))
             """, of: "This is what the assistant read:\n\(page)")
-        return Reading(facts: facts.joined(separator: "; "), reads: reads, why: String(found.1), likely: likely)
+        var reading = Reading(facts: facts.joined(separator: "; "), reads: reads, why: String(found.1), likely: likely)
+        (reading.ask, reading.said, reading.page) = (ask, said, page)
+        return reading
     }
 
     /// A wanted fact in words: "Highest on record of Cotter's Weir: 3.12 m".
