@@ -170,6 +170,21 @@ import Testing
         Self.report("small names", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
     }
 
+    /// The same beside somebody, in a file's name, spaced out, and of a month. Written before any model read them.
+    @Test func whatIsANameBesideSomebody() async throws {
+        let truth: [(line: String, word: String, isName: Bool)] = [
+            ("Bell Kasia", "Bell", true), ("BELL-KASIA-scan-05.jpg", "BELL", true), ("Passenger 1: WARD/KASIA MX", "WARD", true), ("LI-WEN-scan-09.jpg", "LI", true), ("LI-WEN-scan-09.jpg", "WEN", true), ("April & Kasia", "April", true),
+            ("June and Kasia", "June", true), ("April's birthday, 11 June", "April", true), ("May English's number is", "May", true), ("August Washington", "August", true), ("No results for “August”", "August", true),
+            ("de la Cruz, Per", "de la Cruz", true), ("van Dijk, Anouk", "van Dijk", true), ("Write to J. de la Cruz", "de la Cruz", true), ("Kasia D'Angelo", "D'Angelo", true), ("M e i", "Mei", true), ("M i n a", "Mina", true),
+            ("The O household", "O", true), ("“Best in town” – G. Stone", "Stone", true), ("Winslow Price", "Price", true), ("11:30 April & Kasia with Dr Ford", "April", true),
+            ("S a l e", "Sale", false), ("SPF-PA-sunscreen", "SPF", false), ("CD-ROM drive", "CD", false), ("AC/DC adapter", "AC", false), ("April's offers", "April", false), ("May Day opening hours", "May", false), ("June Sale", "June", false),
+            ("August's specials", "August", false), ("Contact Kasia", "Contact", false), ("Friend Kasia", "Friend", false), ("Guest Kasia", "Guest", false), ("Seat Kasia", "Seat", false), ("The X factor", "X", false), ("The T junction", "T", false),
+            ("L'Oréal shampoo", "L'Oréal", false), ("PDF-KASIA.pdf", "PDF", false), ("Invoice-Kasia.pdf", "Invoice", false), ("Crème de la Mer", "de la Mer", false), ("Room Kasia", "Room", false), ("Reminder: April Fools", "April", false), ("O p e n", "Open", false),
+        ]
+        let likely = try await Self.clef.likely(.isName, of: truth.map { "\"\($0.word)\" in the line: \($0.line)" })
+        Self.report("names beside", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
+    }
+
     /// What somebody wrote, a "+" before each part an errand can't do without and a "-" before each it can. "?" is either way.
     static let written: [(ask: String, site: String, note: String)] = [
         ("Swap my Friday late with somebody", "The staff rota of Fenwright Kettles", "+I need Friday evening free -for an interview with another firm, -and nobody at work knows."),

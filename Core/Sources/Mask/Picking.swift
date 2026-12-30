@@ -24,7 +24,7 @@ public struct Question: Sendable {
     public init(kind: Kind, context: String, each: String, least: Double) { (self.kind, self.context, self.each, self.least) = (kind, context, each, least) }
 
     static let isName = Question(kind: .isName, context: "These lines stand on a page of a website, or in what somebody asked their assistant.",
-                                 each: "Is this word here the name of a person, a pet, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.3)
+                                 each: "Is this word here the name of a person, a pet, a town or a street, and not a language, a colour, a holiday, a brand, what a firm does or another ordinary word?", least: 0.2)
 
     /// The same of a word that what to do could begin with.
     static let isSomebody = Question(kind: .isName, context: "Somebody asked their assistant this, and wrote it in a hurry.", each: "Is this word there the first name of somebody who is, has or does what's said next? It isn't if it's what the assistant is to do.", least: 0.5)

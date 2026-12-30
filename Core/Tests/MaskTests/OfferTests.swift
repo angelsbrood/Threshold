@@ -158,7 +158,7 @@ struct OfferTests {
 
     /// Names with a number or a comma, their price in the same line, and a word of one that stands in the site's own words too.
     @Test func aNameIsOneThingHoweverItsWritten() async throws {
-        let offered = ["Swing Mooring 12, $20.00", "Row C, end, $25.00", "Full licence paper, $12.50", "The flood of 1953, $20.00", "Weekend workshop, $40.00"]
+        let offered = ["Swing Mooring 12, $20.00", "Row C, end, $25.00", "Full licence paper, large print, $12.50", "The flood of 1953, $20.00", "Weekend workshop, $40.00"]
         let menu = page("What we have", [(.heading, "Choose one")] + offered.map { (.link, $0) } + [(.link, "Contact")])
         var reads: [[String]] = []
         for one in offered.indices {
@@ -175,7 +175,17 @@ struct OfferTests {
             reads.append(said)
         }
         #expect(reads.allSatisfy { $0 == reads[0] } && reads[0].contains("Full name"), "\(Set(reads))")
-        #expect(!reads[0].contains { read in ["mooring", "row", "licence", "flood", "weekend", "workshop", "12", "1953"].contains(where: read.has) }, "\(reads[0])")
+        #expect(!reads[0].contains { read in ["mooring", "row", "licence", "print", "flood", "weekend", "workshop", "12", "1953"].contains(where: read.has) }, "\(reads[0])")
+    }
+
+    /// A time that the site has for something else too is still the one that was picked.
+    @Test func aTimeIsHiddenThoughTheSiteHasItElsewhere() async throws {
+        let list = page("Choose a time", [(.heading, "Choose a time"), (.button, "10:00"), (.button, "14:30"), (.button, "16:15"), (.text, "We're open from 10:00")])
+        let key = Key(Errand(ask: "Book me in on Friday", site: "Lindmere Baths", today: .now), picker: Scripted(isPrivate: ["none"]))
+        _ = try await key.told(); _ = try await key.shown(list)
+        await key.picked([list.lines[1]], among: [[list.lines[2]], [list.lines[3]]])
+        let shown = try await key.shown(page("Your visit", [(.text, "See you at 10:00"), (.button, "Book 10:00")])).texts
+        #expect(!shown.contains { $0.contains("10") } && shown[1].hasPrefix("See you at ["), "\(shown)")
     }
 
     /// "You may also like" the two others: labels for them too, or the one that's missing is the one.

@@ -127,6 +127,9 @@ import Testing
         let family = key("What time do they open on Saturday?", site: "de la Cruz Pharmacy", Knowing(names: ["de"]))
         let its = try await shown(family, ["de la Cruz Pharmacy", "de la Cruz, Kasia", "Write to J. de la Cruz"])
         #expect(its[0] == "de la Cruz Pharmacy" && !its[1...].joined().contains("Cruz"), "\(its)")
+        // With no model to ask, it's the site.
+        let alone = Key(Errand(ask: "Swap my Tuesday with Hye-jin's Friday.", site: "Hye-jin & Co Pharmacy", today: .now), draw: Seeded(5))
+        #expect(try await alone.told().hasPrefix("Swap my Tuesday with Hye-jin's Friday."))
         #expect(try await read([]).told.hasPrefix("Swap my Tuesday with Hye-jin's Friday."))
     }
 
@@ -153,8 +156,10 @@ import Testing
         try await isLike("芳M", /\[initials \d+\]/)
         try await isLike("5 stars from Kasia b.", /5 stars from \[name \d+\] \[initial \d+\]\./)
         try await isLike("Lead guest: Oskar Lindqvist (OL)", /Lead guest: \[name \d+\] \[name \d+\] \(\[initials \d+\]\)/)
+        try await isLike("Lead guest: Oskar Lindqvist (XT)", /Lead guest: \[name \d+\] \[name \d+\] \(XT\)/)
+        #expect(try await shown(key, ["Paris Nowak", "NP"])[1].wholeMatch(of: /\[initials \d+\]/) != nil)
         try await isLike("Kasia I can't eat nuts", /\[name \d+\] I can't eat nuts/)
-        let open = ["Open until 5 P.M.", "Ships to the U.S.", "Size M.", "XS", "Boston, M.A.", "I can't eat nuts", "Plan A."]
+        let open = ["Open until 5 P.M.", "Ships to the U.S.", "Size M.", "XS", "Boston, M.A.", "I can't eat nuts", "Plan A.", "Sizes, S.M. and L"]
         #expect(try await shown(key, open) == open)
     }
 
@@ -172,11 +177,20 @@ import Testing
         try await isAll(["D a w n", "S e o - y e o n", "B o h d a n", "Dawn", "Ji-ho", "min-jun"], Regex(/\[name \d+\]/))
         try await isAll(["pål liked this", "ji-ho liked this"], Regex(/\[name \d+\] liked this/))
         try await isAll(["?user=%C3%89ric&page=2"], Regex(/\?user=\[other handle \d+\]&page=2/))
+        try await isAll(["%C3%89ric_scan.pdf", "%C3%89ric.pdf"], Regex(/\[(?:name|other handle) \d+\]\.pdf/))
         try await isAll(["https://pages.test/u/ase-lindqvist"], Regex(/https:\/\/pages\.test\/u\/\[other handle \d+\]/))
         try await isAll(["Á n h"], Regex(/\[name \d+\]/))
         let theirs = ["A B C", "X y z", "S m a l l", "100%25 wool"]
         #expect(try await shown(key, theirs) == theirs)
         #expect(try await key.real(shown(key, ["D a w n"])[0], for: nil) == "D a w n")
+    }
+
+    /// The person's own code, which is one only beside its town.
+    @Test func aCodeOfAnyCountryIsTheirs() async throws {
+        let key = key("What time do they open on Saturday?", details: ["address-level2": "Kraków", "postal-code": "31-147"])
+        _ = try await key.told()
+        let its = try await shown(key, ["31-147 Kraków", "Your postcode: 31-147"])
+        #expect(its == ["[postcode] [town]", "Your postcode: [postcode]"], "\(its)")
     }
 
     /// A word that's the site's in one line is somebody's in a list of names; and letters over a name are theirs either way round.

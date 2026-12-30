@@ -298,7 +298,9 @@ struct State: Sendable {
             let stands = match[0]!, name = Table.key(stands.contains("%") ? stands.removingPercentEncoding ?? "" : stands.filter { $0 != " " })
             // "S M L" are sizes, and "Á n h" is somebody.
             let mayBe = name.count == 1 && (name[0].count > 3 || name[0].count == 3 && stands.lowercased() != stands.folded) && !stands.contains("%") && stands.dropFirst().allSatisfy { !$0.isUppercase } && stands.first!.isUppercase && !Lexicon.isOrdinary(name[0])
-            return mayBe || name.joined().count > 1 && (table.pair(name)?.kind == .name || name.allSatisfy { table.pair([$0])?.kind == .name })
+            // And one word of "%C3%89ric_scan" is enough.
+            let its = name.count { table.pair([$0])?.kind == .name }
+            return mayBe || name.joined().count > 1 && (table.pair(name)?.kind == .name || its == name.count || its > 0 && stands.contains("%"))
         }.map(\.range)
     }
     private static let spaced = Pattern(#"(?<![\p{L}\p{N}] )(?<![\p{L}\p{N}])\p{L}\p{M}*(?:(?: - | )\p{L}\p{M}*)+(?![\p{L}\p{N}\p{M}]|['’]\p{L})"#), encoded = Pattern(#"(?:[\p{L}\p{N}_-]*(?:%[0-9A-Fa-f]{2})+[\p{L}\p{N}_-]*)+"#)
@@ -748,6 +750,8 @@ struct State: Sendable {
         if at.count == 1, Lexicon.isDay(first.folded), words.indices.contains(at.upperBound), case let next = words[at.upperBound], next.text.count == 4, next.text.allSatisfy(\.isNumber), after == " " { return false }
         // A name has a label wherever it has a capital: that costs little.
         if pair.kind == .name, first.isCapitalized { return true }
+        // And so has a town that's called like nothing else.
+        if pair.kind == .place, first.isCapitalized, !Lexicon.isOrdinary(first.folded) || first.text.lowercased() != first.folded && !Lexicon.isSpelled(first.text.lowercased()) { return true }
         func isName(_ pair: Pair?) -> Bool { pair.map { [.name, .place].contains($0.kind) } == true }
         let isAfter = at.lowerBound > 0 && isName(table.pair([words[at.lowerBound - 1].folded])) && Table.isJoined(words[(at.lowerBound - 1)...at.lowerBound], in: text)
         let isBefore = at.upperBound < words.count && isName(table.longestMatch(words, from: at.upperBound, in: text)?.0) && Table.isJoined(words[(at.upperBound - 1)...at.upperBound], in: text)
