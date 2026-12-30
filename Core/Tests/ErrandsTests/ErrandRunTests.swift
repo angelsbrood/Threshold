@@ -374,6 +374,48 @@ struct ErrandRunTests {
         #expect(!closed.contains("tell them why") && closed.contains("- pick") && closed.contains("Threshold checks that itself") && order(Talk.tool))
     }
 
+    /// The home model's time is the person's: it counts what it's asked, each page's buttons by the page's title.
+    @MainActor private final class Counting: Judging {
+        var finals: [String] = [], looks = 0, fails = 0, hangs = false
+        func final(_ lines: [Line], on page: Page) async throws -> Set<Int> {
+            guard !lines.contains(where: { $0.kind == .link }) else { return [] }
+            if hangs { try await Task.sleep(for: .seconds(60)) }
+            guard !lines.isEmpty else { return [] }
+            finals.append(page.title)
+            guard fails == 0 else { fails -= 1; throw CocoaError(.featureUnsupported) }
+            return Set(lines.filter { $0.words == "Send" }.map(\.place))
+        }
+        func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
+        func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { looks += 1; return [0] }
+        func signsIn(_ box: Line, on page: Page) async throws -> Bool { false }
+    }
+
+    /// Pressing a link waits for nobody who's still reading the buttons.
+    @Test func aLinkDoesntWaitForTheButtons() async throws {
+        let record = try Record(folder), judge = Counting(), claude = Script([Answer(steps: [.init(.press, 11)], note: "Leaving"), Answer(note: "", done: "Left.")]), start = ContinuousClock.now
+        judge.hangs = true
+        let ending = try await ErrandRun(Errand(ask: "Leave the club", site: "Club", today: Date()), site: "club.test", mask: Swap(), page: Club(isPlain: true), claude: claude, person: Yes(), judge: judge, record: record).run()
+        #expect(ending == .done("Left.") && start.duration(to: .now) < .seconds(20), "\(ending)")
+    }
+
+    /// Filling a page in, box by box, doesn't make its buttons do anything else. Where home couldn't say, it's asked again on the next turn.
+    @Test(arguments: [0, 1]) func aPageIsJudgedOnce(fails: Int) async throws {
+        let record = try Record(folder), judge = Counting(), person = Yes(), page = Messenger(record)
+        judge.fails = fails
+        let claude = Script([Self.whole[0], Answer(steps: [.init(.write, 12, words: "Just")], note: "Began"), Answer(steps: [.init(.write, 12, words: "Just left.")], note: "Wrote"), Answer(steps: [.init(.press, 13)], note: "On"), Self.whole[2], Self.whole[3]])
+        let ending = try await ErrandRun(Errand(ask: "Let Hettie know", site: "Chat", today: Date()), site: "chat.test", mask: Swap(), page: page, claude: claude, person: person, judge: judge, record: record).run()
+        #expect(ending == .done("Hettie has your message.") && judge.finals == Array(repeating: "Hettie Calloway", count: 1 + fails) + ["Review"] && person.sheets.map(\.press) == ["Send"], "\(judge.finals)")
+    }
+
+    /// The very same last page is read once, also where Claude presses again after a reminder. One that changed is read again.
+    @Test(arguments: [false, true]) func theSameLastPageIsReadOnce(changes: Bool) async throws {
+        let record = try Record(folder), judge = Counting(), page = Messenger(record), claude = Script(Self.whole.dropLast() + (changes ? [Self.whole[2]] : []) + [Self.whole[2], Self.whole[3]]), person = Yes()
+        // What changes while Claude thinks holds that press back, and it sees the page again.
+        claude.meanwhile = { [unowned claude] in if changes, claude.heard.count == 4 { page.says = "Free" } }
+        let ending = try await ErrandRun(Errand(ask: "Let Hettie know", notes: ["Hettie wants it short."], site: "Chat", today: Date()), site: "chat.test", mask: Swap(), page: page, claude: claude, person: person, judge: judge, record: record).run()
+        #expect(judge.looks == (changes ? 2 : 1) && person.sheets.count == 1 && claude.heard[3].contains("wants it short"), "\(ending) \(judge.looks)")
+    }
+
     /// A page may send only a while after its press, and be held up when the deed seemed over: Claude hears of that as of any other.
     @Test func whatIsHeldUpLateDoesntEndTheErrand() async throws {
         let record = try Record(folder), page = Late(record), claude = Script(Self.whole.dropLast() + [Self.whole[2], Self.whole[3]]), person = Yes(), errand = Errand(ask: "Let Hettie know", notes: ["Hettie wants it short."], site: "Chat", today: Date())
@@ -426,6 +468,11 @@ struct ErrandRunTests {
         #expect(claude.heard[1].contains(Talk.saidAlready(["Robin wants it short., they answered"])) && !claude.heard.contains { $0.contains("Hettie") })
         #expect(claude.heard[2].contains("the person answered: \"Short.") && person.inquiries.count == 1)
         #expect(ending == .done("Hettie has your message.") && check.isClean)
+    }
+
+    @Test func withNobodyAtHomeTheRecordDoesntSayThatSomebodyLooked() async throws {
+        _ = try await run(Swap(), [Answer(note: "Asking", ask: "How long may it be?")] + Self.whole, reply: .words("Short."), judge: nil)
+        #expect(try JSONDecoder().decode(Record.Asked.self, from: Data(contentsOf: folder.appending(path: "questions/001.json"))).home == .init(hasLooked: false, found: []))
     }
 
     /// They chose Morwen, and Claude goes on with Hettie: nothing goes out before Claude has heard of it, and then they see both.

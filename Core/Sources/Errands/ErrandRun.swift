@@ -161,6 +161,28 @@ public final class ErrandRun {
     private struct NothingSuits: Error { let words: [String] }
     /// Which presses can't be undone, by what home says; nil when nobody can say.
     private typealias Finals = Task<Set<Int>?, any Error>
+    /// What can't be undone on a page. Links by themselves: the quick model has long been done with them when the careful one still reads the buttons.
+    private struct Ahead { let page: Page, links: Finals, buttons: Finals; func cancel() { links.cancel(); buttons.cancel() } }
+    private var ahead: Ahead?
+
+    /// Judged once for a page, whatever its boxes hold by then: only what stands on it says what a press does. Where it couldn't be said, it's
+    /// asked again on the next turn.
+    @discardableResult
+    private func judged(_ page: Page) -> Ahead {
+        if let ahead, Self.isSame(ahead.page, page) { return ahead }
+        ahead?.cancel()
+        func finals(_ kind: Line.Kind) -> Finals {
+            Finals { [judge, weak self] in
+                do { return try await judge?.final(page.lines.filter { $0.kind == kind }, on: page) } catch {
+                    if self?.ahead?.page == page { self?.ahead = nil }
+                    throw error
+                }
+            }
+        }
+        let its = Ahead(page: page, links: finals(.link), buttons: finals(.button))
+        ahead = its
+        return its
+    }
 
     private var today: String { errand.today.formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: .gmt).weekday(.wide).day().month(.wide).year()) }
 
@@ -187,13 +209,13 @@ public final class ErrandRun {
     }
 
     private func turns() async throws -> Ending {
+        defer { ahead?.cancel() }
         var told: String?, lookAt: Int?, wasLate = false, wasUnsaid = false, hadNoStep = false
         for turn in 1...mostTurns {
             let real = try await signedIn(), its = try await decoy?.read()
             if told == nil { told = try await record.timing("mask") { try await self.told(at: real) } }
-            // Judged while Claude thinks.
-            let finals = Finals { [judge] in try await judge?.final(real.lines.filter { [.link, .button].contains($0.kind) }, on: real) }
-            defer { finals.cancel() }
+            // While Claude thinks.
+            judged(real)
             let shown = try await record.timing("mask") { try await shown(its ?? real, isDecoy: its != nil) }
             try record.page(real, shown: shown, decoy: its, turn: turn)
             if let mask = mask as? any Filling { try record.tellings(mask.tellings()) }
@@ -215,7 +237,7 @@ public final class ErrandRun {
             hadNoStep = false
             try record.answered(answer, turn: turn)
             if let ask = answer.ask {
-                soFar.append(Talk.Done(note: answer.note, went: try await asked(ask, among: answer.among ?? [], of: shown, on: real, finals)))
+                soFar.append(Talk.Done(note: answer.note, went: try await asked(ask, among: answer.among ?? [], of: shown, on: real)))
                 continue
             }
             if let done = answer.done, answer.steps.isEmpty {
@@ -247,7 +269,7 @@ public final class ErrandRun {
                 if let late { went.append(Talk.went(index, of: answer.steps.count, late)); break }
                 // The page Claude looked at has to be the one that's there: only what these steps did to its boxes may differ.
                 guard Self.isSame(before, real) else { went.append(Talk.went(index, of: answer.steps.count, Talk.leftOver)); break }
-                if let why = try await take(step, on: before, shown: shown, finals) { went.append(Talk.went(index, of: answer.steps.count, why)); break }
+                if let why = try await take(step, on: before, shown: shown) { went.append(Talk.went(index, of: answer.steps.count, why)); break }
                 if step.kind == .pick { went.append(Talk.picked) }
             }
             soFar.append(Talk.Done(note: answer.note, went: went.isEmpty ? nil : went.joined(separator: "; ")))
@@ -256,17 +278,17 @@ public final class ErrandRun {
     }
 
     /// Does one step on the real page. Returns why not, in Threshold's own words, where it couldn't.
-    private func take(_ step: Answer.Step, on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
+    private func take(_ step: Answer.Step, on real: Page, shown: Page) async throws -> String? {
         do {
             if step.kind == .back { try await both(.back, .back); return nil }
-            if step.kind == .pick { return try await pick(step.order ?? [], on: real, shown: shown, finals) }
+            if step.kind == .pick { return try await pick(step.order ?? [], on: real, shown: shown) }
             guard let line = step.number.flatMap(shown.line) else { return Talk.noSuchLine }
             let place = decoy == nil ? line.place : try await match(line, on: real)
             guard let own = real.lines.first(where: { $0.place == place }) else { return Talk.noSuchLine }
             switch (step.kind, own.kind) {
             case (.press, .link), (.press, .button):
                 if own.kind == .button, real.lines.contains(where: OwnSteps.isCard) {
-                    let isFinal = step.canUndo == false ? true : try await isFinal(own, finals)
+                    let isFinal = step.canUndo == false ? true : await isFinal(own, judged(real).buttons)
                     if isFinal != false { return try await pay(own, on: real) }
                 }
                 // A link whose words the key exchanged with another's is a private choice: the other's page is what Claude expects.
@@ -274,7 +296,7 @@ public final class ErrandRun {
                     decoy = try await page.beside(place: other.place)
                     isFresh = true
                 }
-                try await both(.press(place: place), .press(place: line.place), mayLeave: asked(about: own, on: real, finals, isForGood: step.canUndo == false))
+                try await both(.press(place: place), .press(place: line.place), mayLeave: asked(about: own, on: real, isPress: true, isForGood: step.canUndo == false))
             case (.choose, .choice) where mask is any Filling && Named.isOne(step.words):
                 let list = real.list(of: own)
                 guard let pick = try await answer(step.words!, for: line, in: list) else { return Talk.noSuchAnswer }
@@ -322,18 +344,18 @@ public final class ErrandRun {
 
     /// Whether what a deed sends may leave: at once where home clearly says that it can be undone, and otherwise after the person's yes. That
     /// holds for all of the deed, as a no does, whoever says it. `isForGood`: Claude says that it can't be, and then they're asked too.
-    /// An answer or a box, which has no `finals`, is only judged where it does send something of itself.
-    private func asked(about own: Line, on real: Page, _ finals: Finals? = nil, isForGood: Bool = false) -> MayLeave {
+    /// An answer or a box, which isn't pressed, is only judged where it does send something of itself.
+    private func asked(about own: Line, on real: Page, isPress: Bool = false, isForGood: Bool = false) -> MayLeave {
         var isAgreed: Bool?, isFree: Set<Bool> = []
         return { isPlainRead in
-            if finals == nil && isPlainRead || isFree.contains(isPlainRead) { return true }
+            if !isPress && isPlainRead || isFree.contains(isPlainRead) { return true }
             if let isAgreed { return isAgreed }
             // A link that sends something is looked at as a button is.
             var line = own
             if own.kind == .link, !isPlainRead { line.kind = .button }
-            let its = (line == own ? finals : nil) ?? Finals { [judge = self.judge, line] in try await judge?.final([line], on: real) }
+            let its = isPress && line == own ? (own.kind == .link ? self.judged(real).links : self.judged(real).buttons) : Finals { [judge = self.judge, line] in try await judge?.final([line], on: real) }
             // Nobody can say: then whatever sends something is asked about.
-            let isFinal = isForGood ? true : (try? await self.isFinal(own, its)) ?? (line.kind == .button || !isPlainRead)
+            let isFinal = isForGood ? true : await self.isFinal(own, its) ?? (line.kind == .button || !isPlainRead)
             if !isFinal { isFree.insert(isPlainRead); return true }
             let agrees = (try? await self.agrees(to: own, on: real)) ?? false
             isAgreed = agrees
@@ -345,7 +367,7 @@ public final class ErrandRun {
 
     /// Takes the first of the things in Claude's `order` that by the person's own words would be wrong for nobody. Claude hears the same
     /// whichever that is. Where home isn't sure, or none is right, the person says, and Claude hears nothing of that either.
-    private func pick(_ order: [Answer.Thing], on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
+    private func pick(_ order: [Answer.Thing], on real: Page, shown: Page) async throws -> String? {
         var things: [(number: Int, own: Line)] = [], its = HomePick(things: [])
         guard isOpen == nil else { return Talk.noSuchLine }
         for thing in order where !things.contains(where: { $0.number == thing.number }) {
@@ -389,16 +411,16 @@ public final class ErrandRun {
         // Whether the last page names it is only looked at where another one would have been wrong.
         var pick = Picked(taken, of: things.map { real.named($0.own) }, shown: nil, said: its.things[taken].words, asked: Talk.pickedFor(passed.map { ($0.words.components(separatedBy: " | ")[0], notes([$0])) }))
         pick.isHeld = passed.isEmpty && !its.wasAsked
-        return try await take(pick, thing, among: things.map(\.own), on: real, shown: shown, finals)
+        return try await take(pick, thing, among: things.map(\.own), on: real, shown: shown)
     }
 
     /// Takes what home has found to be the right one of `all`, so that no page tells Claude which it was.
-    private func take(_ pick: Picked, _ thing: (number: Int, own: Line), among all: [Line], on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
+    private func take(_ pick: Picked, _ thing: (number: Int, own: Line), among all: [Line], on real: Page, shown: Page) async throws -> String? {
         picks.removeAll { $0.isAbout(theSameAs: pick) }
         picks.append(pick)
         if let mask = mask as? any PickMasking { await record.timing("mask") { await mask.picked(real.block(of: thing.own), among: all.filter { $0 != thing.own }.map(real.block)) } }
         if thing.own.kind == .choice { filled[real.list(of: thing.own).asList] = Talk.pickedHere }
-        return try await take(.init(thing.own.kind == .choice ? .choose : .press, thing.number), on: real, shown: shown, finals)
+        return try await take(.init(thing.own.kind == .choice ? .choose : .press, thing.number), on: real, shown: shown)
     }
 
     /// Which of the person's own words speak against `thing`, by the cases Claude gave with it and by home's own.
@@ -426,7 +448,7 @@ public final class ErrandRun {
 
     /// Puts Claude's question to the person, in their real words and the real page's, and says what came of it in words Claude may have. What
     /// their own words say already they're never asked.
-    private func asked(_ words: String, among numbers: [Int], of shown: Page, on real: Page, _ finals: Finals) async throws -> String {
+    private func asked(_ words: String, among numbers: [Int], of shown: Page, on real: Page) async throws -> String {
         guard numbers.count != 1 else { return Talk.onlyOne }
         var lines: [Line] = [], reals: [Line] = [], choices: [String] = [], owns: [Line] = []
         for number in numbers {
@@ -446,7 +468,7 @@ public final class ErrandRun {
             let its = try await record.timing("home") { try await judge?.settled(inquiry.words, among: choices, by: said, for: errand.ask, at: errand.site, today: today) }
             home = .init(hasLooked: judge != nil, found: its?.by.map { said[$0] } ?? [])
             // Asked the same again, what home found wasn't it.
-            if let its, foundAlready.insert(its).inserted, let went = try await settled(its, inquiry, home, lines, owns, reals, on: real, shown: shown, finals) { return went }
+            if let its, foundAlready.insert(its).inserted, let went = try await settled(its, inquiry, home, lines, owns, reals, on: real, shown: shown) { return went }
         } catch let stop as CancellationError { throw stop } catch where !home.hasLooked {}
         guard questions < Self.mostQuestions else { return Talk.askedEnough }
         questions += 1
@@ -469,7 +491,7 @@ public final class ErrandRun {
 
     /// What home does with an answer that the person's own words gave: one of the page's things it takes itself, and Claude hears nothing of
     /// which. An answer in words Claude gets as if they had said it now, with labels over what's private.
-    private func settled(_ its: Settled, _ inquiry: Inquiry, _ home: Record.Home, _ lines: [Line], _ owns: [Line], _ reals: [Line], on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
+    private func settled(_ its: Settled, _ inquiry: Inquiry, _ home: Record.Home, _ lines: [Line], _ owns: [Line], _ reals: [Line], on real: Page, shown: Page) async throws -> String? {
         guard let choice = its.choice else {
             var told: [String] = []
             for words in home.found { guard let its = try? await record.timing("mask", { try await mask.told(words, isAnswer: true) }) else { return nil }; told.append(its) }
@@ -480,7 +502,7 @@ public final class ErrandRun {
         let pick = Picked(choice, of: reals, shown: nil, said: inquiry.choices[choice], asked: Talk.settled(home.found))
         // What can't be taken, such as a line of text, Claude hears as if they had said it.
         guard owns.allSatisfy({ [.link, .button, .choice].contains($0.kind) }), let number = lines[choice].number else { picks.append(pick); return Talk.chose(lines[choice]) }
-        return try await take(pick, (number, owns[choice]), among: owns, on: real, shown: shown, finals) ?? Talk.picked
+        return try await take(pick, (number, owns[choice]), among: owns, on: real, shown: shown) ?? Talk.picked
     }
 
     // MARK: - Where the ways part
@@ -552,7 +574,10 @@ public final class ErrandRun {
     }
 
     /// Whether a press can't be undone; nil when nobody can say.
-    private func isFinal(_ line: Line, _ finals: Finals) async throws -> Bool? { try await record.timing("home") { try? await finals.value }?.contains(line.place) }
+    private func isFinal(_ line: Line, _ finals: Finals) async -> Bool? { await record.timing("home") { try? await finals.value }?.contains(line.place) }
+
+    private struct Look: Equatable { let page: Page, place: Int, words: [String] }
+    private var looked: (Look, (Set<Int>?, Set<Int>?))?
 
     /// Home reads the person's own words against the real page once more, and then the person sees it, and says yes or no to this press.
     private func agrees(to line: Line, on real: Page, pays: String? = nil) async throws -> Bool {
@@ -566,17 +591,20 @@ public final class ErrandRun {
         if let judge {
             // What they said in this errand is part of what they ask for, and goes before what they noted some time ago.
             let ask = ([errand.ask] + answers).joined(separator: "\n"), words = [ask] + errand.notes, its = OwnSteps.without(real), isReminding = mask is any Reminding
-            let (wrong, missed) = await record.timing("home") {
+            // The same press on the very same page, as after a reminder that changed nothing there, has been looked at.
+            let look = Look(page: its, place: line.place, words: words)
+            let (wrong, missed) = if let looked, looked.0 == look { looked.1 } else { await record.timing("home") {
                 async let wrong = judge.against(words, pressing: line, on: its)
                 // Two questions at once take the model longer, so this one isn't asked where nothing can come of it.
                 async let missed = isReminding ? judge.missed(errand.notes, asked: ask, pressing: line, on: its) : []
-                return (try? await wrong, (try? await missed) ?? [])
-            }
+                return (try? await wrong, try? await missed)
+            } }
+            looked = wrong == nil || missed == nil ? nil : (look, (wrong, missed))
             // It's wrong too often to stop anything by itself, so the person reads it beside the page.
             let noted = wrong.map { $0.sorted().filter(words.indices.contains).map { $0 == 0 ? Talk.asked(ask) : Talk.noted(words[$0]) } } ?? [Talk.notCompared]
             sheet.noted = noted.isEmpty ? nil : noted
             // Claude may not have known, or not have seen that it belongs here. It hears of each once, and after that the person's yes decides.
-            let left = missed.sorted().map { $0 + 1 }.filter(words.indices.contains).map { words[$0] }.filter { !reminded.contains($0) }
+            let left = (missed ?? []).sorted().map { $0 + 1 }.filter(words.indices.contains).map { words[$0] }.filter { !reminded.contains($0) }
             reminded.formUnion(left)
             reminder = await remind(of: left, on: real, judge)
             if reminder != nil {

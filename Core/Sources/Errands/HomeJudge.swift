@@ -60,10 +60,10 @@ public struct HomeJudge: Judging {
         // Links are many, and the quick one is right about them. Of a button it once was sure and wrong, and a pension was moved without a yes:
         // so only the careful one's clear no lets that go.
         let sending = named.filter { $0.kind != .link }
-        async let careful = (try? those(careful, carefully(question), among: sending)) ?? sending
+        async let careful = those(careful, carefully(question), among: sending)
         let quick = try await those(picker, question, among: named.filter { $0.kind == .link })
         // One without words can't be judged by them.
-        return Set((quick + (await careful)).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
+        return Set((quick + (try await careful)).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
     }
 
     /// On made-up last pages the quick one found as many wrong ones as the careful one, and half as many that weren't.

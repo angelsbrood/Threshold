@@ -43,7 +43,7 @@ struct HomeJudgeTests {
     @Test func aloneTheQuickOneIsAskedLower() async throws {
         let likely = ["Make this change": 0.26, "Send": 0.1, "Home": 0.26]
         #expect(try await HomeJudge(Likely(likely: likely), careful: nil).final(page.lines.filter { $0.kind != .text }, on: page) == [2])
-        #expect(try await HomeJudge(Mute(), careful: nil).final(page.lines.filter { $0.kind == .button }, on: page) == [2, 3])
+        await #expect(throws: (any Error).self) { try await HomeJudge(Mute(), careful: nil).final(page.lines.filter { $0.kind == .button }, on: page) }
     }
     /// The bars it has alone are those a kept question is asked by afterwards, and there are some for all that the careful one is asked.
     @Test func aloneItHasABarForEachQuestion() async throws {
@@ -59,5 +59,6 @@ struct HomeJudgeTests {
     private struct Bar: Picking { let least: Double; func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.least == least ? Set(things.indices) : [] } }
     private struct Mute: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { throw CocoaError(.featureUnsupported) } }
 
-    @Test func whereTheCarefulOneCantSayEveryButtonIsAskedAbout() async throws { #expect(try await finals([:], Careful(nil)) == [2, 3]) }
+    /// It says so, and then whatever sends something is asked about.
+    @Test func whereTheCarefulOneCantSayItIsntAsIfItHadSaidNo() async throws { await #expect(throws: (any Error).self) { try await finals([:], Careful(nil)) } }
 }
