@@ -56,7 +56,7 @@ struct MatchingTests {
     @Test func whereTheQuickOneIsntSureTheCarefulOneSays() async throws {
         let notes = ["I'm allergic to nuts", "I sing in a choir", "I hate waiting", "My aunt can't have dairy", "I'm in Leeds on 19 January"], cases = ["people with a nut allergy", "people who avoid dairy"]
         /// How likely each is that nothing in it speaks against the thing, or how likely the yes is.
-        let quick = Weighed(["nuts": 0.58, "choir": 0.95, "waiting": 0.45, "dairy": 0.3], yes: [.isElses: ["dairy": 0.52], .isTaken: ["Leeds": 0.38]]), careful = Matching(["nuts": ["nut"]], elses: ["dairy", "nuts"], taken: ["Leeds"])
+        let quick = Weighed(["nuts": 0.58, "choir": 0.95, "waiting": 0.45, "dairy": 0.3], yes: [.isElses: ["dairy": 0.66], .isTaken: ["Leeds": 0.38]]), careful = Matching(["nuts": ["nut"]], elses: ["dairy", "nuts"], taken: ["Leeds"])
         func found(_ judge: any Picking) async throws -> [Match] { try await Key(Errand(ask: "Order me a curry", notes: notes, site: "", today: today), picker: quick, judge: judge).matched(notes, among: cases, for: "Cashew curry, 19 January") }
         #expect(try await found(quick) == [.unsure, .none, .wrong(cases[0]), .wrong(cases[0]), .none])
         #expect(try await found(TwoModels(quick, careful, .unsure(within: 0.15))) == [.wrong(cases[0]), .none, .none, .none, .wrong("can't come on 19 January")])

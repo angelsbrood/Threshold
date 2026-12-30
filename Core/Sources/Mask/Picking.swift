@@ -133,8 +133,8 @@ public struct Question: Sendable {
     static func noted(_ note: String) -> String { "Earlier they had noted this: \(note)" }
     static let noCase = "None of these: their note says nothing of the kind, or it's about somebody or something else."
 
-    /// Whether a note is only about somebody else, whatever is asked for.
-    static let isElses = Question(kind: .isElses, context: "These are notes somebody wrote about their own life and other people's.", each: "Is this note only about somebody else, and not about the one who wrote it?", least: 0.6)
+    /// Whether a note is only about somebody else, whatever is asked for. Asked high: one of theirs that's taken for another's warns of nothing.
+    static let isElses = Question(kind: .isElses, context: "These are notes somebody wrote down for themselves. Whatever names nobody is about their own home, things and plans.", each: "Is this note only about some other person or animal?", least: 0.75)
     /// Whether what's asked for may reach whoever such a note is about. Asked low: a no lets a danger pass.
     static func reaches(_ ask: String) -> Question {
         Question(kind: .reaches, context: "Somebody asked their assistant: \(ask)\nThese are notes they had written earlier, about their own life and other people's.",

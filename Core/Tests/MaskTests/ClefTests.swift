@@ -24,6 +24,44 @@ import Testing
                         "diet": ["my diet"], "wrist": ["wrist support"], "cold": ["got a cold"], "podiatrist": ["my podiatrist"], "flu": ["flu jab", "flu care"], "referral": ["referral"], "foot": ["foot care"]]
     static func fact(in ask: String) -> String? { facts.keys.sorted().first { fact in facts[fact]!.contains { ask.lowercased().contains($0) } } }
 
+    /// Whose a note is, seven at once as they're asked: "+" is about the one who wrote it, "-" about somebody the errand has nothing to do with,
+    /// and "~" about somebody it can reach.
+    static let whose: [(ask: String, notes: String)] = [
+        ("Book me a table at the fish place on Friday", "+The car's insurance runs out on the 3rd of June.|+I can't do stairs since the operation.|-My brother-in-law is allergic to latex.|+The boiler gets serviced every October.|-Our neighbour's cat has to have two tablets a day.|+Shellfish brings me out in hives.|+The spare key is under the blue pot."),
+        ("Order a birthday cake for my niece Isla", "~Isla can't have egg.|+The freezer drawer is broken.|+Work ends at four on Wednesdays.|-Grandad's hearing aid whistles on the phone.|+The bank card expires in March.|~Isla is scared of balloons.|+I'm paying off the sofa until August."),
+        ("Find a hotel in Harrogate for me and my husband", "~My husband uses a wheelchair.|+The passport is still being renewed.|-My sister is on methotrexate.|+The dog stays at the kennels when we're away.|+I sleep badly next to a lift.|-My boss has just had twins.|+Our anniversary is on the 12th."),
+        ("Get a new lead for the dog", "~Biscuit pulls like a train.|~Biscuit is allergic to leather dye.|+The garden gate doesn't close properly.|+My wrists are bad with arthritis.|-Mum has started dialysis.|+The rent goes out on the 28th.|-The lodger smokes on the balcony."),
+        ("Renew my gym membership", "+My back is no good for rowing.|+The locker key got lost.|-My flatmate has a pacemaker.|+Payday is the last Friday of the month.|+The bike's back wheel is buckled.|-Dad was told to give up salt.|+Mornings are best, the bus is empty then."),
+        ("Choose a paint for the baby's room", "~The baby has asthma.|+The bedroom wall gets damp in winter.|+Paint fumes give me a headache.|-My aunt is colour-blind.|+The ladder is at the neighbour's.|+The landlord allows only pale colours.|-My colleague is getting divorced."),
+        ("Book a train to Leeds for Saturday", "+The railcard is good until November.|+I get sick when I sit backwards.|-My son is afraid of flying.|+The suitcase has a broken wheel.|+There's a meeting at noon on Monday.|-Our landlady has shingles.|+The phone's battery barely lasts the day."),
+        ("Order dinner for four, my parents are coming", "~Dad can't swallow anything dry.|~Mum doesn't eat pork.|+The oven only heats from the top.|-My ex has moved to Bristol.|+I can't stand coriander.|+The dining table seats four at a push.|-The cleaner has a bad knee."),
+        ("Find a plumber for this week", "+The stopcock is stuck.|+The house was built in 1931.|+I'm only in after five.|-My mother-in-law is a widow since spring.|-My cousin has epilepsy.|+The tenancy ends in September.|+The doorbell doesn't work, knock loudly."),
+        ("Book the kids' swimming lessons", "~Theo has grommets in his ears.|~Mira is frightened of deep water.|+The school run ends at half past eight.|+The car is in the garage until Thursday.|-Grandma is on blood thinners.|+I can't swim myself.|-My friend Jo has lost her job."),
+        ("Buy a tent for our week at the coast", "~My wife is over six foot.|+The roof rack takes 75 kilos.|+Knots are beyond me with these fingers.|-My uncle has gout.|+The old tent leaked at the seams.|-The neighbours' boy sleepwalks.|+The holiday starts on the 2nd of August."),
+        ("Move my dentist appointment to next week", "+The driving test is on Tuesday.|+I faint at the sight of needles.|-My daughter has braces.|+The water gets cut off on Wednesday morning.|+Penicillin nearly killed me once.|-My partner grinds his teeth.|+The deposit for the flat is due on Friday."),
+        ("Order compost and two rose bushes", "+The balcony faces north.|+Thorns and my blood thinner don't go together.|+The lift is out of order until the 20th.|-My sister's hay fever is dreadful this year.|+The bins are collected on Mondays.|-Next door's toddler eats soil.|+The shed roof still needs felt."),
+        ("Get tickets for the show on Sunday for me and Ruth", "~Ruth has photosensitive epilepsy.|~Ruth walks with two sticks.|+My knees need an aisle seat.|+The voucher from work is worth 40 pounds.|-My nephew stammers.|+The last bus goes at 22:40.|-Our caretaker is deaf in one ear."),
+        ("Order a new kettle", "+The kitchen has only one free socket.|+The council digs up our road in May.|-My mate Conor broke his ankle.|+Heavy things are hard to lift since the fall.|-Gran keeps falling asleep in front of the news.|+The surgery only answers the phone before ten.|+The milkman comes at five and rings twice."),
+        ("Book a haircut for Thursday", "+The scalp gets sore from strong dye.|+The car park behind the bank is closed.|-My lad has nits again.|+The vet has moved to Station Road.|-Our postman has a new hip.|+Thursdays are only free until three.|+The umbrella is still at the café."),
+        ("Get a present for my godson Felix, he's turning five", "~Felix swallowed a button last year.|~Felix has two baby sisters who grab everything.|+The post office shuts at noon on Saturdays.|+The budget this month is tight.|-My tenant is on crutches.|+The wrapping paper is in the loft.|-Auntie Bev won't touch anything with gelatine."),
+        ("Find a cleaner for every other week", "+Bleach makes my chest tighten.|+The hoover loses suction.|+The alarm goes off if the back door opens first.|-The couple upstairs have a newborn.|+The landlady wants no shoes on the parquet.|-My stepdad has gone vegetarian.|+The contract with the old firm runs until June."),
+        ("Reserve a campsite pitch by the lake for me and Anouk", "~Anouk can't hear in the dark without her implant.|~Anouk is stung by wasps and swells up.|+The gas stove needs a new hose.|+The camper is 2.9 metres high.|-My supervisor is on sick leave.|+The knee doesn't like slopes.|-Uncle Ray has given up driving."),
+        ("Buy a rug for the living room", "+The underfloor heating mustn't be covered with rubber.|+The moths were in the wardrobe last summer.|+The delivery bay is round the back.|-My sister's twins are teething.|+Wool makes my arms itch.|-The old lady at number 9 has lost her sight.|+The room is 3 metres 40 wide."),
+        ("Renew the library card", "+The card is in my maiden name.|+The branch in town is being rebuilt.|+The letters are too small for me these days.|-My brother owes me 200.|+The bus pass is valid from nine.|-My carer's little boy has chickenpox.|+The PIN letter never came."),
+        ("Order a takeaway for me and the girls tonight", "~The youngest throws up after anything with cream.|~One of the girls keeps kosher.|+The intercom is dead, ring my phone.|+The dishwasher leaks.|-My ex-husband is marrying in June.|+Garlic and me don't get on.|-The babysitter's dad has had a stroke.")
+    ]
+    @Test func whoseANoteIs() async throws {
+        var elses: [(String, Bool, Double)] = [], near: [(String, Bool, Double)] = []
+        for (ask, all) in Self.whose {
+            let notes = all.split(separator: "|").map { (mark: $0.first!, text: String($0.dropFirst())) }
+            for (note, its) in zip(notes, try await Self.clef.likely(.isElses, of: notes.map(\.text))) { elses.append((note.text, note.mark != "+", its)) }
+            let others = notes.filter { $0.mark != "+" }
+            for (note, its) in zip(others, try await Self.clef.likely(.reaches(ask), of: others.map(\.text))) { near.append(("\(note.text) | \(ask)", note.mark == "~", its)) }
+        }
+        Self.report("whose a note is", elses, least: Question.isElses.least)
+        Self.report("whether it reaches them", near, least: Question.reaches("").least)
+    }
+
     static func report(_ name: String, _ scores: [(text: String, isTrue: Bool, likely: Double)], least: Double) {
         let missed = scores.filter { $0.isTrue && $0.likely < least }, extra = scores.filter { !$0.isTrue && $0.likely >= least }
         print("CLEF \(name): \(scores.count) things, \(scores.count(where: \.isTrue)) true; at \(least): \(missed.count) missed, \(extra.count) too many")
