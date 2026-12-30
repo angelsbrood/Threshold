@@ -129,6 +129,9 @@ import Testing
         let family = key("What time do they open on Saturday?", site: "de la Cruz Pharmacy", Knowing(names: ["de"]))
         let its = try await shown(family, ["de la Cruz Pharmacy", "de la Cruz, Kasia", "Write to J. de la Cruz"])
         #expect(its[0] == "de la Cruz Pharmacy" && !its[1...].joined().contains("Cruz"), "\(its)")
+        // "Goff" is a word too, and "Le Goff" two of the three in the site's name.
+        let short = key("What time do they open on Saturday?", site: "Le Goff Dental", Knowing(names: ["rosa", "le"])), open = try await shown(short, ["Le Goff Dental", "Rosa Le Goff", "Le Goff, Rosa", "Order for Rosa Le Goff"])
+        #expect(open[0] == "Le Goff Dental" && !open[1...].joined().contains("Goff"), "\(open)")
         // With no model to ask, it's the site.
         let alone = Key(Errand(ask: "Swap my Tuesday with Hye-jin's Friday.", site: "Hye-jin & Co Pharmacy", today: .now), draw: Seeded(5))
         _ = try await alone.told()

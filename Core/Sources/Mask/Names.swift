@@ -19,6 +19,8 @@ enum People {
     private static let particles: Set<String> = ["van", "von", "der", "den", "de", "da", "di", "del", "della", "la", "le", "bin", "bint", "ibn", "al", "el", "ter", "ten", "dos", "du", "of"]
     /// Those that are no words of a line by themselves.
     static let leading = particles.subtracting(["den", "bin", "ten", "of", "al", "el", "le"])
+    /// And those that begin a surname in the name of a site: "Le Goff Dental".
+    static let beginning = leading.union(["al", "el", "le"])
 
     /// The names in `text`, a word each, but a surname with its "van der" as one. `isKnown`: a word already
     /// in the key. `isOwn`: a word of the site's own name. `isSmall`: a word that stands somewhere in small

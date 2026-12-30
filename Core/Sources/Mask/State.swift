@@ -521,7 +521,7 @@ struct State: Sendable {
         while index < words.count {
             let long = zip(site, words[index...]).prefix { $0 == $1.folded }.count, range = words[index].range.lowerBound..<words[index + max(long, 1) - 1].range.upperBound
             // "Rosa & Co" of "Rosa & Co Florist", but not "Abu Bakr" of "Abu Bakr Garage".
-            if long > 1, long == site.count { names.append(range) } else if long > 1, text[range].contains(" "), !People.leading.contains(site[0]), let last = site[..<long].last(where: { $0 != "s" }), Lexicon.isOrdinary(last), !Lexicon.given.contains(last) { names.append(range) }
+            if long > 1, long == site.count { names.append(range) } else if long > 1, text[range].contains(" "), !People.beginning.contains(site[0]), let last = site[..<long].last(where: { $0 != "s" }), Lexicon.isOrdinary(last), !Lexicon.given.contains(last) { names.append(range) }
             index += max(long, 1)
         }
         return names
@@ -535,7 +535,7 @@ struct State: Sendable {
         while index < words.count {
             var end = index + 1
             // "De la Cruz", at de la Cruz Dental.
-            while People.leading.contains(words[end - 1].folded), isJoined(end, by: " ") { end += 1 }
+            while People.beginning.contains(words[end - 1].folded), isJoined(end, by: " ") { end += 1 }
             let isSurname = end > index + 1
             while isJoined(end, by: "-") { end += 1 }
             let its = words[index..<end], range = its.first!.range.lowerBound..<its.last!.range.upperBound
