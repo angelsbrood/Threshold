@@ -12,10 +12,13 @@ enum Way: String, ExpressibleByArgument, CaseIterable, Codable {
     /// As it is: Clef, and Inkling where it's about what can't be taken back.
     case both
 
+    /// By its name, or by its letter in the comparison.
+    init?(argument: String) { guard let its = ["a": .claude, "b": .both, "c": .clef][argument] ?? Way(rawValue: argument) else { return nil }; self = its }
+
     private static func file(_ folder: URL) -> URL { folder.appending(path: "way.txt") }
     func keep(in folder: URL) throws { try Data(rawValue.utf8).write(to: Self.file(folder)) }
     /// Nil for a record from before there were three.
-    static func of(_ folder: URL) -> Way? { (try? String(contentsOf: file(folder), encoding: .utf8)).flatMap(Way.init) }
+    static func of(_ folder: URL) -> Way? { (try? String(contentsOf: file(folder), encoding: .utf8)).flatMap { Way(rawValue: $0) } }
 }
 
 /// The key switched off: Claude gets the ask, every note, the person's details and the pages as they are. The people are made up and the sites
