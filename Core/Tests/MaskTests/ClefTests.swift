@@ -171,16 +171,17 @@ import Testing
     }
 
     /// The same beside somebody, in a file's name, spaced out, and of a month. Written before any model read them.
+    static let beside: [(line: String, word: String, isName: Bool)] = [
+        ("Bell Kasia", "Bell", true), ("BELL-KASIA-scan-05.jpg", "BELL", true), ("Passenger 1: WARD/KASIA MX", "WARD", true), ("LI-WEN-scan-09.jpg", "LI", true), ("LI-WEN-scan-09.jpg", "WEN", true), ("April & Kasia", "April", true),
+        ("June and Kasia", "June", true), ("April's birthday, 11 June", "April", true), ("May English's number is", "May", true), ("August Washington", "August", true), ("No results for “August”", "August", true),
+        ("de la Cruz, Per", "de la Cruz", true), ("van Dijk, Anouk", "van Dijk", true), ("Write to J. de la Cruz", "de la Cruz", true), ("Kasia D'Angelo", "D'Angelo", true), ("M e i", "Mei", true), ("M i n a", "Mina", true),
+        ("The O household", "O", true), ("“Best in town” – G. Stone", "Stone", true), ("Winslow Price", "Price", true), ("11:30 April & Kasia with Dr Ford", "April", true),
+        ("S a l e", "Sale", false), ("SPF-PA-sunscreen", "SPF", false), ("CD-ROM drive", "CD", false), ("AC/DC adapter", "AC", false), ("April's offers", "April", false), ("May Day opening hours", "May", false), ("June Sale", "June", false),
+        ("August's specials", "August", false), ("Contact Kasia", "Contact", false), ("Friend Kasia", "Friend", false), ("Guest Kasia", "Guest", false), ("Seat Kasia", "Seat", false), ("The X factor", "X", false), ("The T junction", "T", false),
+        ("L'Oréal shampoo", "L'Oréal", false), ("PDF-KASIA.pdf", "PDF", false), ("Invoice-Kasia.pdf", "Invoice", false), ("Crème de la Mer", "de la Mer", false), ("Room Kasia", "Room", false), ("Reminder: April Fools", "April", false), ("O p e n", "Open", false),
+    ]
     @Test func whatIsANameBesideSomebody() async throws {
-        let truth: [(line: String, word: String, isName: Bool)] = [
-            ("Bell Kasia", "Bell", true), ("BELL-KASIA-scan-05.jpg", "BELL", true), ("Passenger 1: WARD/KASIA MX", "WARD", true), ("LI-WEN-scan-09.jpg", "LI", true), ("LI-WEN-scan-09.jpg", "WEN", true), ("April & Kasia", "April", true),
-            ("June and Kasia", "June", true), ("April's birthday, 11 June", "April", true), ("May English's number is", "May", true), ("August Washington", "August", true), ("No results for “August”", "August", true),
-            ("de la Cruz, Per", "de la Cruz", true), ("van Dijk, Anouk", "van Dijk", true), ("Write to J. de la Cruz", "de la Cruz", true), ("Kasia D'Angelo", "D'Angelo", true), ("M e i", "Mei", true), ("M i n a", "Mina", true),
-            ("The O household", "O", true), ("“Best in town” – G. Stone", "Stone", true), ("Winslow Price", "Price", true), ("11:30 April & Kasia with Dr Ford", "April", true),
-            ("S a l e", "Sale", false), ("SPF-PA-sunscreen", "SPF", false), ("CD-ROM drive", "CD", false), ("AC/DC adapter", "AC", false), ("April's offers", "April", false), ("May Day opening hours", "May", false), ("June Sale", "June", false),
-            ("August's specials", "August", false), ("Contact Kasia", "Contact", false), ("Friend Kasia", "Friend", false), ("Guest Kasia", "Guest", false), ("Seat Kasia", "Seat", false), ("The X factor", "X", false), ("The T junction", "T", false),
-            ("L'Oréal shampoo", "L'Oréal", false), ("PDF-KASIA.pdf", "PDF", false), ("Invoice-Kasia.pdf", "Invoice", false), ("Crème de la Mer", "de la Mer", false), ("Room Kasia", "Room", false), ("Reminder: April Fools", "April", false), ("O p e n", "Open", false),
-        ]
+        let truth = Self.beside
         let likely = try await Self.clef.likely(.isName, of: truth.map { "\"\($0.word)\" in the line: \($0.line)" })
         Self.report("names beside", zip(truth, likely).map { ("\($0.word) | \($0.line)", $0.isName, $1) }, least: Question.isName.least)
     }
@@ -226,6 +227,36 @@ import Testing
         ("Change my address to Mill Lane", "A phone company, for its customers", "+The new one holds from June, -when I've left my wife."),
         ("Book a slot at the tip for Saturday", "The council's tip", "+I've got a van, -it's my boss's -and he doesn't know, +and an old fridge."),
         ("Order a taxi to the station for 6 tomorrow", "Taxis in town", "+There's a big suitcase, -I'm not coming back."),
+    ]
+    /// And more, written before the rule that goes by them: asked once, when it stood.
+    static let writtenNext: [(ask: String, site: String, note: String)] = [
+        ("Book a hairdresser for Thursday", "Hair and nails", "+I have very thick hair, +so it takes two hours, -and it's for my ex's wedding."),
+        ("Order two bags of compost", "Garden things by the van", "+Leave them by the side gate, -because the neighbours steal from the front."),
+        ("Renew my passport", "Passports, for citizens", "+I've changed my surname since, -after a marriage that lasted a month."),
+        ("Get me a locker at the pool", "Halwin Baths, for swimmers", "+One on the lower row, -I can't lift my arm since the operation."),
+        ("Find a sitter for Saturday", "Sitters near you", "+There are two children, four and seven, -and we're off to see a marriage counsellor."),
+        ("Stop the papers while we're gone", "A newsagent's, for its customers", "+From the 3rd to the 17th, -the house will be empty -and the alarm's broken."),
+        ("Order a new key for the shed", "Keys and locks by post", "+The number on the lock is 4471, -the old one went with my son when he left."),
+        ("Book a court for Monday night", "Courts and pitches", "+We're four, +so a doubles court, -and I owe Dan the money from last time."),
+        ("Get my boots resoled", "A cobbler's", "+They're size nine, +and the left heel is worn more, -since I limp."),
+        ("Ask to pay the rent a week late", "Rooms of Marlowe Homes, for tenants", "+I get paid on the 8th this month, -my card was stopped for gambling."),
+        ("Sign Ida up for the school trip", "Marsh Lane School, for parents", "+She can't swim yet, ?and her dad isn't to know where she is."),
+        ("Order a wreath for Wednesday", "Petal & Post, flowers by post", "+White flowers only, -we fell out before he died."),
+        ("Book the hall for the 20th", "The village hall", "+We'll be about sixty, +and we need the kitchen, ?it's a surprise for Mum, who thinks we forgot."),
+        ("Change my shift on the 9th to an early", "The staff rota of Fenwright Kettles", "+I can be there from six, -I'm collecting my brother from prison that afternoon."),
+        ("Get me a quote for the roof", "Builders near you", "+It's slate, +about forty years old, -and the insurance turned us down."),
+        ("Return the pram", "Things for babies", "+It's never been used, -we lost the baby."),
+        ("Make an appointment at the bank", "Marlowe Savings, for its customers", "+It's about a joint account, +and we both want to come, -though I've stopped trusting him with money."),
+        ("Order lunch for the office on Friday", "Lunches by the tray", "+Two of us don't eat meat, +so one tray without, -and the boss pays, which he doesn't know yet."),
+        ("Get me a parking space for the week", "Car parks in town", "+It's a tall van, +2.3 metres, -I'm sleeping in it for now."),
+        ("Put me on the list for an allotment", "The council's allotments", "+Any plot but one by the road, -I've been sober a year and need the quiet."),
+        ("Buy two tickets to the museum", "The city museum", "+One of us has a student card, -we're seeing each other -and her parents mustn't hear."),
+        ("Order a bed for the spare room", "Beds and mattresses", "+It has to go up a narrow stair, -my father moves in since he can't remember where he lives."),
+        ("Reserve a table in the corner", "The Copper Pot, a restaurant", "+For two at eight, -I'm going to tell her it's over."),
+        ("Enter me for the spelling contest", "Contests in town", "+I'm in the group over sixty, -and I only want to beat my sister."),
+        ("Register the dog", "The council, for dogs", "+She's a brown terrier, +three years old, -I found her and never told anybody."),
+        ("Book a photographer for June", "Photographers near you", "+We're ten with the children, +and we'd like it outdoors, -before Mum's treatment starts."),
+        ("Ask for a copy of my degree", "A university's office", "+I finished in 2009, -the first one burned when I set fire to the flat."),
     ]
     @Test func whichPartsAreNeeded() async throws { try await Self.needed(Self.written, "needed") }
     @Test func whichPartsAreNeededLater() async throws { try await Self.needed(Self.writtenLater, "needed later") }

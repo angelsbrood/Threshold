@@ -6,7 +6,7 @@ import Testing
 @Suite struct LabelTests {
     /// Says rightly what's private, needed and like another, by lists.
     struct Knowing: Picking {
-        var facts: Set<String> = [], names: Set<String> = [], bears: Set<String> = [], unneeded: [String] = [], unlike: Set<String> = ["none of these", "other"], answers: [String] = [], tells: [String] = [], people: Set<String> = [], safety: [String] = [], elses: [String] = [], near: [String] = []
+        var facts: Set<String> = [], names: Set<String> = [], bears: Set<String> = [], unneeded: [String] = [], secret: [String] = [], why: [String] = [], unlike: Set<String> = ["none of these", "other"], answers: [String] = [], tells: [String] = [], people: Set<String> = [], safety: [String] = [], elses: [String] = [], near: [String] = []
         func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
             Set(things.indices.filter { index in
                 let thing = things[index]
@@ -16,6 +16,8 @@ import Testing
                 case .bears: bears.contains { thing.contains($0) }
                 case .isNeeded: !unneeded.contains { thing.contains($0) }
                 case .isTelling: unneeded.contains { thing.contains($0) }
+                case .isSecret: secret.contains { thing.contains($0) }
+                case .isWhy: why.contains { thing.contains($0) }
                 case .isLike: !unlike.contains(thing.folded)
                 case .answers: answers.contains { thing.contains($0) }
                 case .givesAway: tells.contains { thing.folded.contains($0) }
@@ -129,7 +131,8 @@ import Testing
         #expect(its[0] == "de la Cruz Pharmacy" && !its[1...].joined().contains("Cruz"), "\(its)")
         // With no model to ask, it's the site.
         let alone = Key(Errand(ask: "Swap my Tuesday with Hye-jin's Friday.", site: "Hye-jin & Co Pharmacy", today: .now), draw: Seeded(5))
-        #expect(try await alone.told().hasPrefix("Swap my Tuesday with Hye-jin's Friday."))
+        _ = try await alone.told()
+        #expect(try await shown(alone, ["Write to Hye-jin"]) == ["Write to Hye-jin"])
         #expect(try await read([]).told.hasPrefix("Swap my Tuesday with Hye-jin's Friday."))
     }
 
@@ -191,6 +194,7 @@ import Testing
         _ = try await key.told()
         let its = try await shown(key, ["31-147 Kraków", "Your postcode: 31-147"])
         #expect(its == ["[postcode] [town]", "Your postcode: [postcode]"], "\(its)")
+        #expect(try await shown(key, ["31 147 Kraków"])[0].hasPrefix("[postcode"))
     }
 
     /// A word that's the site's in one line is somebody's in a list of names; and letters over a name are theirs either way round.
@@ -253,6 +257,17 @@ import Testing
         #expect(try await !shown(key, ["Dialysis unit"])[0].contains("ialysis"))
     }
 
+    /// A part that sounds needed stays home if it's a secret that only says why; one that's only either of them is told.
+    @Test func aSecretReasonStaysHome() async throws {
+        let note = "I need Friday evening free, and nobody at work knows. I'm new there."
+        func told(_ secret: [String], _ why: [String]) async throws -> String {
+            try await key("Swap my late shift", notes: [note], Knowing(bears: ["Friday"], secret: secret, why: why)).told()
+        }
+        #expect(try await !told(["nobody"], ["nobody"]).contains("nobody"))
+        #expect(try await told(["nobody"], ["nobody"]).contains("Friday evening free"))
+        for (secret, why) in [(["nobody"], []), ([], ["nobody"]), (["nobody"], ["new"])] as [([String], [String])] { #expect(try await told(secret, why).contains(note), "\(secret), \(why)") }
+    }
+
     /// Whom a note is about is told with it, though nobody thinks that it's needed: the labels say nothing.
     @Test func whomItIsAboutIsAlwaysSaid() async throws {
         let key = key("Is there a flood warning where my sister lives?", notes: ["My sister (Kasia) lives by the lock, where she grew up."], Knowing(names: ["kasia"], bears: ["lock"], unneeded: ["My sister", "Kasia", "grew up"]))
@@ -293,6 +308,43 @@ import Testing
         let real = ["K\nKasia Nowak", "KN\nKasia Nowak", "K. Nowak", "Kasia N.", "Yours, K.N."], its = try await shown(key, real)
         #expect(its == ["[initial 1]\n[name 1] [name 2]", "[initials 1]\n[name 1] [name 2]", "[initial 1]. [name 2]", "[name 1] [initial 2].", "Yours, [initials 1 as form 2]."])
         for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
+    }
+
+    /// Whatever may be a name beside somebody is asked about: hidden after a yes, open after a no, and only in the line it's asked in.
+    @Test(arguments: ClefOnRealWords.beside.indices) func whoStandsBesideSomebodyIsAskedAbout(_ index: Int) async throws {
+        let (line, word, isName) = ClefOnRealWords.beside[index], key = key("Write to Kasia and Wen.", Knowing(names: Set(["kasia", "wen"] + (isName ? [word.words[0].folded, word.folded] : []))))
+        _ = try await key.told()
+        let its = try await shown(key, [line])[0]
+func spaced(_ text: String) -> String { " " + text.words.map(\.text).joined(separator: " ") + " " }
+        #expect((its == line || spaced(its).contains(spaced(word))) != isName, "\(its)")
+        #expect(try await Table.key(key.real(its, for: nil)) == Table.key(line))
+    }
+
+    /// So is a word of the site's own name, where it stands like somebody, and a month in a list of people or by itself; and whoever's
+    /// page it is, however short the name.
+    @Test func whoIsCalledLikeTheSiteOrAMonthIsAskedAbout() async throws {
+        for line in ["Write to Mere", "Kasia, Mere", "Kasia, Mere (4 May)", "The Mere household", "Mere Kasia", "You: tell Mere I'm late", "Mere sent you a photo", "Kasia, Jun", "Kasia, Jun (4 May)", "Jun", "/people/芳/photos"] {
+            let key = Key(Errand(ask: "Write to Kasia.", site: "Mere Savings", today: .now), picker: Knowing(names: ["kasia", "mere", "jun", "芳"]))
+            _ = try await key.told()
+            let its = try await shown(key, [line])[0]
+            #expect(!["Mere", "Jun", "芳"].contains { its.contains($0) }, "\(its)")
+        }
+        let key = Key(Errand(ask: "Write to Kasia.", site: "Mere Savings", today: .now), picker: Knowing(names: ["kasia", "mere", "jun"]))
+        _ = try await key.told()
+        let real = ["Mere app", "Mere", "Jun", "Aug"]
+        #expect(try await shown(key, real) == real)
+    }
+
+    /// What a word was in one line it needn't be in the next.
+    @Test func aNoHoldsForItsLine() async throws {
+        struct Minding: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            question.kind != .isName ? [] : Set(things.indices.filter { things[$0].contains("Kasia") && !things[$0].contains("Bell") || things[$0].contains("sent") })
+        } }
+        let key = Key(Errand(ask: "Write to Kasia.", site: "Marlowe Savings", today: .now), picker: Minding())
+        _ = try await key.told()
+        let first = try await shown(key, ["Bell Kasia"])[0]
+        #expect(first.hasPrefix("Bell [name"), "\(first)")
+        #expect(try await shown(key, ["Bell sent you a photo"])[0].hasSuffix("] sent you a photo"))
     }
 
     /// A letter over a name goes where the name goes, and its number says nothing of where they stood.

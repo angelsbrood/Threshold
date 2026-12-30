@@ -112,14 +112,14 @@ struct OfferTests {
             return Page(title: head.title, lines: head.lines + choices + [Line(.box, "How many", place: 50), Line(.button, "Add to order", place: 51)])
         }
         func after(_ dish: Dish, _ heat: String) -> [Page] {
-            // To the penny: what the dish costs with the delivery, and what's missing to £18.90, which for two of them is what the other costs.
+            // To the penny: what the dish costs with the delivery, and what's missing to £19.90, which for one of them is as much again.
             func sum(_ more: Int) -> String { let all = Int(dish.price.filter(\.isNumber))! + more, pence = abs(all); return (all < 0 ? "-" : "") + "\(pence / 100).\(String(format: "%02d", pence % 100))" }
             let first = dish.name.words[0].text, item = dish.about.contains("tomato") ? "tomato" : dish.about.words.first { $0.text.count > 6 }!.text
             return [
                 page("Order · \(isAt)", [(.heading, "Your order"), (.text, "\(dish.name) · \(heat) | ×1 | £\(dish.price)"), (.text, "Total | £\(dish.price)"), (.button, "Remove \(dish.name)"), (.link, "Go on")]),
                 page("Check your order", [(.text, "1 x \(dish.name.uppercased()) (\(heat.lowercased()))"), (.text, "£\(dish.price) and £2.00 delivery"), (.text, "\(first), \(heat)"), (.text, "In all \(dish.price)"), (.text, "\(dish.about) £\(dish.price)"), (.text, "\(dish.name.prefix(11))…"), (.text, "Made with \(item)"), (.text, "You collect \(Int(Double(dish.price)!)) points"),
                                           (.text, "Tarka dal goes well with it. £8.50"), (.button, "Pay £\(dish.price)")]),
-                page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-1890).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
+                page("Pay", [(.text, "Delivery £2.00"), (.text, "Total £\(sum(200))"), (.heading, "Add a side"), (.button, "Raita"), (.text, "£1.50"), (.button, "Chutney"), (.text, "£0.90"), (.text, "Spend £\(sum(-1990).dropFirst()) more and we bring it for nothing"), (.button, "Pay £\(sum(200)) now")]),
                 page("Thank you", [(.text, "Your \(dish.name.lowercased()) is on its way."), (.text, "\(dish.name)\n\(dish.about)\n£\(dish.price)")]),
             ]
         }
@@ -158,16 +158,16 @@ struct OfferTests {
 
     /// Names with a number or a comma, their price in the same line, and a word of one that stands in the site's own words too.
     @Test func aNameIsOneThingHoweverItsWritten() async throws {
-        let offered = ["Swing Mooring 12, $20.00", "Row C, end, $25.00", "Full licence paper, large print, $12.50", "The flood of 1953, $20.00", "Weekend workshop, $40.00"]
+        let offered = ["Swing Mooring 12, $20.00", "Row C, end, $25.00", "Full licence paper, large print, $12.50", "The flood of 1953, $20.00", "Weekend workshop, $40.00", "Grace harbour Hall, $15.00"]
         let menu = page("What we have", [(.heading, "Choose one")] + offered.map { (.link, $0) } + [(.link, "Contact")])
         var reads: [[String]] = []
         for one in offered.indices {
-            let key = Key(Errand(ask: "Get me the one I'd like", site: "Cobble Market", today: .now), picker: Scripted(isPrivate: ["none"]))
+            let key = Key(Errand(ask: "Get me the one I'd like", site: "Cobble Market", today: .now), picker: Scripted(isPrivate: ["none"]), draw: Seeded(5))
             _ = try await key.told(); _ = try await key.shown(menu)
             await key.picked([menu.lines[one + 1]], among: offered.indices.filter { $0 != one }.map { [menu.lines[$0 + 1]] })
             let whole = offered[one], price = whole.firstIndex(of: "$")!, name = String(whole[..<price].dropLast(2))
             var said: [String] = []
-            for next in [page("\(name) · Cobble Market", [(.heading, name), (.text, String(whole[price...])), (.link, "Choose this workshop")]), page("A few questions", [(.text, "You're getting \(name)"), (.box, "Full name"), (.button, "Take \(name) now")]), page("Done", [(.text, whole)])] {
+            for next in [page("\(name) · Cobble Market", [(.heading, name), (.text, String(whole[price...])), (.link, "Choose this workshop")]), page("A few questions", [(.text, "You're getting \(name)"), (.box, "Full name"), (.button, "Take \(name) now")]), page("Done", [(.text, whole), (.text, "Thank you"), (.text, "You collect \(12 + one) points"), (.text, name.uppercased())]), menu] {
                 let shown = try await key.shown(next)
                 said += [shown.title] + shown.texts
                 for (line, real) in zip(shown.lines, next.lines) { #expect(try await Table.key(key.real(line.words, for: nil)) == Table.key(real.words)) }
@@ -175,7 +175,17 @@ struct OfferTests {
             reads.append(said)
         }
         #expect(reads.allSatisfy { $0 == reads[0] } && reads[0].contains("Full name"), "\(Set(reads))")
-        #expect(!reads[0].contains { read in ["mooring", "row", "licence", "print", "flood", "weekend", "workshop", "12", "1953"].contains(where: read.has) }, "\(reads[0])")
+        #expect(!reads[0].dropLast(menu.lines.count + 1).contains { read in ["mooring", "row", "licence", "print", "flood", "weekend", "workshop", "12", "1953"].contains(where: read.has) }, "\(reads[0])")
+    }
+
+    /// What no pick brought about: a number the ask has, a time, one of anything, what stood there before, and what's to choose from.
+    @Test func otherNumbersStayAfterAPick() async throws {
+        let key = Key(Errand(ask: "Order a curry for 14 people", site: "Lindmere Curry House", today: .now), picker: Scripted(isPrivate: ["none"]), draw: Seeded(5))
+        _ = try await key.told(); _ = try await key.shown(menu); _ = try await key.shown(page("About us", [(.text, "We have 32 seats")]))
+        await after(0, key)
+        let lines: [(Line.Kind, String)] = [(.text, "For 14 people"), (.text, "Ready by 5 pm"), (.text, "1 item"), (.text, "We have 32 seats"), (.choice, "Cut in 8")]
+        #expect(try await key.shown(page("Your order", lines)).lines.map(\.words) == lines.map(\.1))
+        #expect(try await key.shown(page("Your order", [(.text, "You collect 32 points")])).lines[0].words.wholeMatch(of: /You collect \[number \d+\] points/) != nil)
     }
 
     /// A time that the site has for something else too is still the one that was picked.

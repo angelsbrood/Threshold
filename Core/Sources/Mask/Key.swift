@@ -290,8 +290,15 @@ public final class Key: Masking {
         }
         let open = parts.filter { !($0.count == 1 && $0[0].isAsk) && !$0.allSatisfy(\.isErrand) }.joined().map(\.text)
         guard let picker, !open.isEmpty else { return texts }
-        guard let picks = try? await picker.picks(.isNeeded(for: errand.ask, on: errand.site + ": " + errand.purpose), from: open.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) else { throw Refusal.cantReadNotes }
-        var told = Set(picks.map { open[$0] })
+        func those(_ question: Question, among parts: [String]) async throws -> [String] {
+            guard !parts.isEmpty else { return [] }
+            guard let picks = try? await picker.picks(question, from: parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) else { throw Refusal.cantReadNotes }
+            return picks.sorted().map { parts[$0] }
+        }
+        let site = errand.site + ": " + errand.purpose, heard = try await those(.isNeeded(for: errand.ask, on: site), among: open)
+        // What sounds needed but is a secret, and only says why: "and nobody at work knows".
+        let all = texts.joined(separator: "\n"), secret = try await those(.isSecret(in: all, for: errand.ask, on: site), among: heard)
+        var told = Set(heard).subtracting(try await those(.isWhy(in: all, for: errand.ask, on: site), among: secret))
         // "And I'll pick": of the ask only what says something of somebody is hidden.
         let rest = parts.joined().filter { $0.isAsk && !$0.isErrand && !told.contains($0.text) }.map(\.text)
         if !rest.isEmpty, let telling = try? await picker.picks(.isTelling(in: errand.ask), from: rest) { told.formUnion(rest.indices.filter { !telling.contains($0) }.map { rest[$0] }) }

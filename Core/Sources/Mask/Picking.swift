@@ -12,7 +12,7 @@ public protocol Picking: Sendable {
 
 /// What it's asked: one sentence for every kind of errand. None names a site or an errand's kind.
 public struct Question: Sendable {
-    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses, reaches, isTaken }
+    public enum Kind: Sendable { case isName, isPrivate, bears, isLike, givesAway, isFinal, isAgainst, isMissed, fits, signsIn, guards, harms, isNeeded, isSecret, isWhy, isDanger, answers, isOrigin, isKind, matters, isRelation, isTelling, isTheSites, isSo, isElses, reaches, isTaken }
     public let kind: Kind
     /// What it reads first.
     public let context: String
@@ -63,6 +63,16 @@ public struct Question: Sendable {
             They don't if it only says why, or if the person wouldn't want it known there.
             """, least: 0.08)
     }
+
+    /// Of the parts of `text` that seem to be needed, which are a secret, and which only say why. One that's both stays home: "nobody at
+    /// work knows". Asked with all of it in sight, or "so nothing that says baby" reads as one, too.
+    static func isSecret(in text: String, for ask: String, on site: String) -> Question {
+        Question(kind: .isSecret, context: beside(text, ask, site), each: "Does this part say that somebody mustn't know of something or doesn't, or what the person would be sorry to have read by a stranger?", least: 0.5)
+    }
+    static func isWhy(in text: String, for ask: String, on site: String) -> Question {
+        Question(kind: .isWhy, context: beside(text, ask, site), each: "Does this part only say why they want it, or how things stand in their life, and not what to choose, enter or pass on?", least: 0.5)
+    }
+    private static func beside(_ text: String, _ ask: String, _ site: String) -> String { "Somebody asked: \(ask)\nAnd wrote this for whoever does it for them on a website (\(site)):\n\(text)" }
 
     /// Whether a part of the ask that the errand can do without says anything of somebody: "and I'll pick" doesn't, and covered it would
     /// only be missed. Asked low, since what isn't covered is told.

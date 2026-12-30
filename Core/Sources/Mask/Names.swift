@@ -52,7 +52,7 @@ enum People {
                     isKnown(word.folded) || found.contains { !$0.isUnsure && $0.words == word.text } || isLast && (tagged.people.contains(word.folded) || Lexicon.given.contains(word.folded) || !Lexicon.isOrdinary(word.folded) || run.count == words.count || run.upperBound == words.count && "–—-".contains(piece[..<words[run.lowerBound].range.lowerBound].last { $0 != " " } ?? " "))
                 })
             }
-            for word in open(words, piece, but: Set(names.flatMap { $0.words.words.map(\.folded) }), isKnown, isOwn, isPlain, isOfAName) { names.insert(Name(words: words.firstIndex { $0.range == word.word.range }.map(whole)!, isUnsure: true, isPlace: tagged.others.contains(word.word.folded) || tagged.hidden.contains(word.word.folded) ? true : nil, isHere: word.isHere, isBare: !word.isHere && !Lexicon.isMeaningless(word.word.folded))) }
+            for word in open(words, piece, but: Set(names.flatMap { $0.words.words.map(\.folded) }), isKnown, isOwn, isPlain, isOfAName) { names.insert(Name(words: words.firstIndex { $0.range == word.word.range }.map(whole)!, isUnsure: true, isPlace: tagged.others.contains(word.word.folded) || tagged.hidden.contains(word.word.folded) ? true : nil, isHere: word.isHere, isBare: isOwn(word.word.folded) || !word.isHere && !Lexicon.isMeaningless(word.word.folded))) }
             guard isAsk else { continue }
             for word in words where word.isLetters && !word.isCapitalized && !Lexicon.isOrdinary(word.folded) && !particles.contains(word.folded) {
                 let lifted = piece.replacingCharacters(in: word.range, with: word.text.capitalized)
@@ -77,16 +77,17 @@ enum People {
     }
 
     /// Every other word with a capital: no list has all names, so each is asked about, once. After a small word, "Order for Mere", and
-    /// before what somebody does, "Mere sent", it's asked about in that line too, whatever it was elsewhere.
+    /// before what somebody does, "Mere sent", it's asked about in that line too, whatever it was elsewhere. A word of the site's own name
+    /// is asked about only there.
     private static func open(_ words: [Word], _ text: String, but found: Set<String>, _ isKnown: (String) -> Bool, _ isOwn: (String) -> Bool, _ isPlain: (String) -> Bool, _ isOfAName: (String) -> Bool) -> [(word: Word, isHere: Bool)] {
         func isBeside(_ index: Int, _ next: Int) -> Bool { words.indices.contains(index) && words.indices.contains(next) && text[words[index].range.upperBound..<words[next].range.lowerBound] == " " }
         return words.indices.compactMap { index -> (word: Word, isHere: Bool)? in
             let word = words[index]
             // "Field, Dawn" and "Lincoln, June": the surname first, as in a list.
             func isListed(_ one: Int, _ other: Int) -> Bool { index == one && words.indices.contains(1) && words[other].isCapitalized && text[words[0].range.upperBound..<words[1].range.lowerBound] == ", " && (found.contains(words[other].folded) || isKnown(words[other].folded)) }
-            // "The O household".
-            let isLetter = word.isInitial && !["a", "i"].contains(word.folded) && isBeside(index - 1, index) && words[index - 1].folded == "the" && isBeside(index, index + 1) && words[index + 1].isLetters && !words[index + 1].isCapitalized
-            guard word.isLetters, !word.text.contains(where: { "'’".contains($0) }) || word.text.prefixMatch(of: #/\p{L}{1,2}['’]\p{Lu}/#) != nil, word.isCapitalized, word.text.count > 1 || isLetter || !Lexicon.isOrdinary(word.folded), !Regions.isWide(word.folded), !found.contains(word.folded), !isKnown(word.folded), !isOwn(word.folded), !Lexicon.titles.contains(word.folded), !Lexicon.isWeekday(word.folded), word.folded != "name" else { return nil }
+            // "The O household", and "The Mere household" at Mere Savings.
+            let isLetter = (word.isInitial && !["a", "i"].contains(word.folded) || isOwn(word.folded)) && isBeside(index - 1, index) && words[index - 1].folded == "the" && isBeside(index, index + 1) && words[index + 1].isLetters && !words[index + 1].isCapitalized
+            guard word.isLetters, !word.text.contains(where: { "'’".contains($0) }) || word.text.prefixMatch(of: #/\p{L}{1,2}['’]\p{Lu}/#) != nil, word.isCapitalized, word.text.count > 1 || isLetter || !Lexicon.isOrdinary(word.folded), !Regions.isWide(word.folded), !found.contains(word.folded), !isKnown(word.folded), !Lexicon.titles.contains(word.folded), !Lexicon.isWeekday(word.folded), word.folded != "name" else { return nil }
             let begins = index == 0 || text[words[index - 1].range.upperBound..<word.range.lowerBound].contains(where: ".!?:".contains), isActing = begins && isBeside(index, index + 1) && !words[index + 1].isCapitalized && Lexicon.isVerb(words[index + 1], in: text) && !Lexicon.isBetween(word, in: text)
             let isAfterSmall = isBeside(index - 1, index) && words[index - 1].isLetters && !words[index - 1].isCapitalized && !word.isUpper
             // "How shall we reach August?" is about somebody, or not; "3 August" and "August 2027" aren't.
@@ -98,6 +99,8 @@ enum People {
             if isLetter || isSomebody(index + 1) && words[index + 1].isCapitalized && stands(index, index + 1, " ", "/", "-", "_") && !(begins && Lexicon.isVerb(word, in: text) || Lexicon.isBetween(word, in: text)) { return (word, true) }
             // "April & Hettie", "April's birthday", "May English", "No results for “August”", and "June (my foster daughter)".
             let after = text[word.range.upperBound...]
+            // "Lo Presti, Jun".
+            if isSomebody(index - 1), words[index - 1].isCapitalized, stands(index - 1, index, ", ") { return (word, true) }
             if Lexicon.given.contains(word.folded) || Lexicon.isDay(word.folded) || Lexicon.isMeaningless(word.folded), isSomebody(index + 1) && stands(index, index + 1, " & ") || isSomebody(index + 2) && words[index + 1].folded == "and" || after.hasPrefix(" (my ") || "\"“‘".contains(text[..<word.range.lowerBound].last ?? " ") && "\"”’".contains(after.first ?? " ") { return (word, true) }
             if Lexicon.isDay(word.folded), Lexicon.given.contains(word.folded), String(after.prefix(3)).folded == "'s " || stands(index, index + 1, " ") && words[index + 1].isCapitalized { return (word, true) }
             if Lexicon.isDay(word.folded) { return isAfterSmall && word.text.count > 2 && !(isBeside(index, index + 1) && !words[index + 1].isLetters) || isActing || isAfterVerb || isListed(1, 0) ? (word, true) : nil }
@@ -105,7 +108,7 @@ enum People {
             // "XS" is nobody, and "LI-MEI-scan-09.jpg" is somebody's.
             if word.isUpper, word.text.count < 4 { return [(index - 1, index), (index, index + 1)].contains { one, next in stands(one, next, "-", "_", "/") && words[one].isUpper && words[next].isUpper } ? (word, true) : nil }
             return isPlain(word.folded) ? nil : (word, false)
-        }
+        }.filter { $0.isHere || !isOwn($0.word.folded) }
     }
 
     /// Words with a capital that stand side by side, and the "van der" between two of them.

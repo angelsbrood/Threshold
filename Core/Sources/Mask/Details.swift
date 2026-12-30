@@ -139,7 +139,7 @@ struct Day: Hashable, Sendable {
     private static let names = "(" + long.map { "\($0.prefix(3))(?:\($0.dropFirst(3)))?" }.joined(separator: "|") + ")"
     private static let yearFirst = Pattern(#"(?<![\w\-/])(\d{4})([\-/])(\d{1,2})[\-/](\d{1,2})(?![\w\-/])"#)
     private static let yearLast = Pattern(#"(?<![\w\-/.])(\d{1,2})([\-/. ])(\d{1,2})[\-/. ](\d{4})(?![\w\-/])"#)
-    private static let dayFirst = Pattern(#"(?i)(?<!\w)(\d{1,2})(st|nd|rd|th)? "# + names + #"\b(?:(,? )(\d{4}))?(?!\d)"#)
+    private static let dayFirst = Pattern(#"(?i)(?<!\w|\d[:.])(\d{1,2})(st|nd|rd|th)? "# + names + #"\b(?:(,? )(\d{4}))?(?!\d)"#)
     /// "25-Oct-2001".
     private static let dashed = Pattern(#"(?i)(?<![\w\-/])(\d{1,2})([\-/.])"# + names + #"[\-/.](\d{4})(?![\w\-/])"#)
     private static let monthFirst = Pattern(#"(?i)(?<!\w)"# + names + #"\.? (\d{1,2})(st|nd|rd|th)?(?:(,? )(\d{4}))?(?![\d:])"#)

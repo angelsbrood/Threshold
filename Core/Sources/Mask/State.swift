@@ -55,6 +55,9 @@ struct State: Sendable {
     private var latest: [String] = [], days: Set<Day> = []
     /// Its answers that are a list of countries or states: the site's own, whoever lives where.
     private var regions: Set<String> = []
+    /// How many different months stand on it by themselves.
+    private var months = 0
+    private static func month(_ line: String) -> String? { line.words.count == 1 && Lexicon.isDay(line.words[0].folded) ? line.words[0].text : nil }
     /// What home picked from, each time; where the lines stand that are as they were for each of them; and those of them, the newest
     /// first, that are hidden in the text that's being shown.
     private(set) var offers: [Offer] = [], open: [Set<Int>] = []
@@ -173,6 +176,7 @@ struct State: Sendable {
     mutating func learn(_ texts: [String]) {
         note(texts)
         days = Set(texts.flatMap { Day.found(in: $0) }.map(\.day).filter { $0.year == nil })
+        months = Set(texts.flatMap { $0.split(whereSeparator: \.isNewline).compactMap { Self.month(String($0)) } }).count
         regions = Regions.listed(in: texts.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) })
         for text in texts {
             learnNames(in: text)
@@ -246,6 +250,11 @@ struct State: Sendable {
             for match in Self.spaced.matches(in: line) where match[0]!.count > 4 && match[0]!.first!.isUppercase && !match[0]!.dropFirst().contains(where: \.isUppercase) {
                 let name = People.Name(words: match[0]!.filter { $0 != " " }, isUnsure: true, isHere: true, isBare: true)
                 if name.words.words.count == 1, table.pair([name.words.folded]) == nil, !settled.contains(Self.settling(name, line)) { unsure.append((name, line)) }
+            }
+            // "Jun" by itself, where no other month is.
+            if months < 2, let name = Self.month(line), Lexicon.given.contains(name.folded), table.pair([name.folded]) == nil {
+                let name = People.Name(words: name, isUnsure: true, isHere: true, isBare: true)
+                if !settled.contains(Self.settling(name, line)) { unsure.append((name, line)) }
             }
             for name in namesakes(in: line) where !settled.contains(Self.settling(name, line)) { unsure.append((name, line)) }
             // "Riverside is open on Sundays", where Riverside is a branch: whether it's that one here, too.
@@ -705,7 +714,7 @@ struct State: Sendable {
         }
         // "© 2026 Marsh Lane Pharmacy" is the site's own name.
         if found.could[0].kind == .street, details.name(of: found) == nil, String(text[found.range]).words.dropFirst().allSatisfy({ own.contains($0.folded) }) { return false }
-        return !(found.could[0].kind == .handle && found.could[0].key.dropFirst().allSatisfy(\.isNumber))
+        return !(found.could[0].kind == .handle && found.could[0].key.trimmingPrefix("@").allSatisfy(\.isNumber))
     }
 
     /// The sign for a detail with a form of its own: the same one however it's written.

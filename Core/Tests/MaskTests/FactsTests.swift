@@ -67,7 +67,7 @@ struct Scripted: Picking {
             case .answers: answers.contains { things[index].contains($0) }
             case .isOrigin: peoples.contains(things[index])
             case .isKind: kinds.contains { things[index].contains($0) }
-            case .isFinal, .isAgainst, .isMissed, .fits, .signsIn: false
+            case .isFinal, .isAgainst, .isMissed, .fits, .signsIn, .isSecret, .isWhy: false
             }
         })
     }
