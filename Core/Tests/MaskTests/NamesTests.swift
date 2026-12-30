@@ -245,7 +245,7 @@ private func messenger(_ one: (given: String, family: String), _ people: [(given
     }
 
     @Test(arguments: ["Lotte van der Berg", "Bram van Dijk", "Hettie de Winter", "Lotte van der Stone", "Oskar von Field"]) func aSurnameWithAParticleGoesWhole(name: String) async throws {
-        let shown = try await Key(errand("Put Oskar down for it"), picker: Scripted(plain: ["van", "der", "von", "de", "Berg", "Dijk", "Winter", "Stone", "Field"]), draw: Seeded(8)).shown(Page(title: "", lines: [Line(.text, "Posted by \(name) today", place: 0)])).lines[0].words
+        let shown = try await Key(errand("Put Oskar down for it"), picker: Scripted(plain: ["van", "der", "Berg", "Dijk", "van der Berg", "van Dijk", "de Winter", "van der Stone", "von Field"]), draw: Seeded(8)).shown(Page(title: "", lines: [Line(.text, "Posted by \(name) today", place: 0)])).lines[0].words
         #expect(!name.words.contains { shown.words.map(\.text).contains($0.text) }, "\(shown)")
     }
 

@@ -541,13 +541,10 @@ struct State: Sendable {
         var names: [People.Name] = [], index = 0
         while index < words.count {
             var end = index + 1
-            // "De la Cruz", at de la Cruz Dental.
-            while People.beginning.contains(words[end - 1].folded), isJoined(end, by: " ") { end += 1 }
-            let isSurname = end > index + 1
             while isJoined(end, by: "-") { end += 1 }
             let its = words[index..<end], range = its.first!.range.lowerBound..<its.last!.range.upperBound
             index = end
-            guard (isSurname ? its.last! : its.first!).isCapitalized, its.allSatisfy({ (isSurname ? Set(site) : own).contains($0.folded) }), isSurname || its.contains(where: { !Lexicon.isOrdinary($0.folded) || Lexicon.given.contains($0.folded) }), table.pair(its.map(\.folded)) == nil else { continue }
+            guard its.first!.isCapitalized, its.allSatisfy({ own.contains($0.folded) }), its.contains(where: { !Lexicon.isOrdinary($0.folded) || Lexicon.given.contains($0.folded) }), table.pair(its.map(\.folded)) == nil else { continue }
             names.append(People.Name(words: String(line[range]), isUnsure: true, isHere: true, isBare: true))
         }
         return names

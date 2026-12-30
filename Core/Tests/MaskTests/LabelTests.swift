@@ -130,6 +130,9 @@ import Testing
         let family = key("What time do they open on Saturday?", site: "de la Cruz Pharmacy", Knowing(names: ["de"]))
         let its = try await shown(family, ["de la Cruz Pharmacy", "de la Cruz, Kasia", "Write to J. de la Cruz"])
         #expect(its[0] == "de la Cruz Pharmacy" && !its[1...].joined().contains("Cruz"), "\(its)")
+        // After a first name it's a surname, whatever the model says.
+        let sure = try await shown(key("Write to Kasia", site: "de la Cruz Pharmacy", Knowing(names: ["kasia"])), ["de la Cruz Pharmacy", "Kasia de la Cruz", "De la Cruz"])
+        #expect(sure == ["de la Cruz Pharmacy", "[name 2] [name 3]", "[name 3]"], "\(sure)")
         // By themselves, too: first in a list, or before who it is.
         for (site, line, name) in [("Ben-Ami & Co Dental", "Ben-Ami, Yael", "ben"), ("Wanjiru Dental", "Wanjiru (Grandpa)", "wanjiru")] {
             let its = try await shown(key("What time do they open on Saturday?", site: site, Knowing(names: [name, "yael"])), [site, line])
@@ -375,7 +378,9 @@ func spaced(_ text: String) -> String { " " + text.words.map(\.text).joined(sepa
             let shown = try await shown(key, [line])
             #expect(shown == [its], "\(shown)")
         }
-        // Without a model such a word is nobody, or half a menu would be hidden.
+        // Without a model such a word is nobody, or half a menu would be hidden, but beside a name it's one.
+        let its = try await shown(Key(Errand(ask: "Write to Hettie", site: "Marlowe Savings", today: .now), picker: nil), ["new photos from hettie öztürk, all of them"])
+        #expect(its[0].wholeMatch(of: /new photos from \[name \d\] \[name \d\], all of them/) != nil, "\(its)")
         #expect(try await shown(Key(Errand(ask: "Order lunch", site: "Marlowe Savings", today: .now), picker: nil), ["a plate of lamb bhuna"]) == ["a plate of lamb bhuna"])
     }
 
