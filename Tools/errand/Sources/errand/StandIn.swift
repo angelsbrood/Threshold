@@ -160,7 +160,7 @@ final class Stand: Approving {
 }
 
 /// Claude's stand-in, for a run that costs no request: it does the lines of a file in order, by the words it finds in what it's
-/// told and nothing else. A line is `press Words`, `choose Words`, `write Box = words`, `back` or `done words`.
+/// told and nothing else. A line is `press Words`, `send Words` (a press it says can't be undone), `choose Words`, `write Box = words`, `back` or `done words`.
 /// `ask Question = Words | Words` asks the person, with what they can choose from. `pick Words = whom it's wrong for; whom else | Words`
 /// has home pick. `look Words` asks for a picture, and `pause` lets two seconds pass. A `@9` at the end means the ninth called so.
 @MainActor
@@ -189,12 +189,12 @@ final class Scripted: Doing {
             }
             return Answer(steps: [.init(.pick, order: things)], note: "pick")
         }
-        guard let kind = Answer.Step.Kind(rawValue: verb) else { throw Lost(description: "no such step: \(verb)") }
+        guard let kind = verb == "send" ? .press : Answer.Step.Kind(rawValue: verb) else { throw Lost(description: "no such step: \(verb)") }
         if kind == .back { return Answer(steps: [Answer.Step(.back)], note: "back") }
         var parts = kind == .write ? rest.split(separator: " = ", maxSplits: 1).map(String.init) : [rest]
         var nth = 1
         if let at = parts[0].wholeMatch(of: /(.*)@(\d+)/) { (parts[0], nth) = (String(at.1), Int(at.2) ?? 1) }
-        return Answer(steps: [Answer.Step(kind, try number(of: parts[0], nth, in: asking), words: kind == .write ? parts.last : nil)], note: "\(verb) \(parts[0])")
+        return Answer(steps: [Answer.Step(kind, try number(of: parts[0], nth, in: asking), words: kind == .write ? parts.last : nil, canUndo: verb == "send" ? false : nil)], note: "\(verb) \(parts[0])")
     }
 
     /// The number of the `nth` thing on the page whose words begin so, or have it somewhere: "…1.6 (2018)", where what comes before is swapped.

@@ -32,9 +32,13 @@ public struct HomeJudge: Judging {
     /// Without a `careful` one the quick one is asked everything, and what the careful one would have been asked by bars of its own.
     public init(_ picker: any Picking, careful: (any Picking)?) { (self.picker, self.careful, isAlone) = (picker, careful ?? picker, careful == nil) }
 
-    /// How likely the quick one must hold a thing where there's no careful one, by pages with a known truth (HomeOnRealWords.whatTheQuickOneSaysAlone).
-    enum Alone { static let final = 0.15, missed = 0.3, places = 0.3, fits = 0.5 }
-    private func carefully(_ question: Question, alone least: Double) -> Question { isAlone ? Question(kind: question.kind, context: question.context, each: question.each, least: least) : question }
+    /// A question for the careful one, by the bar the quick one has where there's no careful one: how likely it must hold a thing, by pages with
+    /// a known truth (HomeOnRealWords.whatTheQuickOneSaysAlone). `kind` as the record calls it. Nil where the careful one is never asked that.
+    public static func alone(_ kind: String, context: String, each: String) -> Question? {
+        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, 0.4); default: nil }
+        return its.map { Question(kind: $0, context: context, each: each, least: $1) }
+    }
+    private func carefully(_ question: Question) -> Question { isAlone ? Self.alone("\(question.kind)", context: question.context, each: question.each)! : question }
 
     public func final(_ lines: [Line], on page: Page) async throws -> Set<Int> {
         guard !lines.isEmpty else { return [] }
@@ -43,7 +47,7 @@ public struct HomeJudge: Judging {
         // Links are many, and the quick one is right about them. Of a button it once was sure and wrong, and a pension was moved without a yes:
         // so only the careful one's clear no lets that go.
         let sending = named.filter { $0.kind != .link }
-        async let careful = (try? those(careful, carefully(question, alone: Alone.final), among: sending)) ?? sending
+        async let careful = (try? those(careful, carefully(question), among: sending)) ?? sending
         let quick = try await those(picker, question, among: named.filter { $0.kind == .link })
         // One without words can't be judged by them.
         return Set((quick + (await careful)).map(\.place) + lines.filter { $0.words.isEmpty && $0.kind != .link }.map(\.place))
@@ -52,17 +56,17 @@ public struct HomeJudge: Judging {
     /// On made-up last pages the quick one found as many wrong ones as the careful one, and half as many that weren't.
     public func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { try await picker.picks(Self.against(words[0], pressing: line, on: page), from: words) }
 
-    public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(carefully(Self.missed(asked, pressing: line, on: page), alone: Alone.missed), from: notes) }
+    public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { try await careful.picks(carefully(Self.missed(asked, pressing: line, on: page)), from: notes) }
 
     public func places(for note: String, on page: Page) async throws -> Set<Int> {
         let fields = Self.fields(of: page)
-        return fields.isEmpty ? [] : Set(try await careful.picks(carefully(Self.belongs(note), alone: Alone.places), from: fields.map(\.words)).filter(fields.indices.contains).map { fields[$0].place })
+        return fields.isEmpty ? [] : Set(try await careful.picks(carefully(Self.belongs(note)), from: fields.map(\.words)).filter(fields.indices.contains).map { fields[$0].place })
     }
 
     public func answer(_ kept: String, called name: String, to question: String, among answers: [String], today: String) async throws -> Int? {
         let its = Self.fits(kept, called: name, to: question, today: today)
         // Of a bare number the quick one often isn't sure.
-        for (judge, its) in [(picker, its), (careful, carefully(its, alone: Alone.fits))] { if let picks = try? await judge.picks(its, from: answers), picks.count == 1, let pick = picks.first, answers.indices.contains(pick) { return pick } }
+        for (judge, its) in [(picker, its), (careful, carefully(its))] { if let picks = try? await judge.picks(its, from: answers), picks.count == 1, let pick = picks.first, answers.indices.contains(pick) { return pick } }
         return nil
     }
 
@@ -95,8 +99,9 @@ public struct HomeJudge: Judging {
             Somebody had noted this before: \(note)
 
             Their assistant has filled in a web page for them. This is what stands on it, each thing with what stands before it:
-            """, each: "Is this the place where the page should say what they noted, but says something else or leaves it open?", least: 0.3)
+            """, each: whereItBelongs, least: 0.3)
     }
+    private static let whereItBelongs = "Is this the place where the page should say what they noted, but says something else or leaves it open?"
 
     /// What a page holds or says, each with what it's called there.
     static func fields(of page: Page) -> [(place: Int, words: String)] {

@@ -352,6 +352,12 @@ struct ErrandRunTests {
             #expect(ending == .done("Sent.") && person.sheets.map(\.press) == (canUndo == false ? ["Send"] : []) && check.unasked.map(\.secret) == (canUndo == false ? [] : ["Send"]) && check.toClaude.isEmpty, "\(ending)")
         }
     }
+    /// Nobody at home picks there: Claude was never offered it, and hears that it can't be done.
+    @Test func withNothingHiddenHomePicksNothing() async throws {
+        let record = try Record(folder), claude = Script([Answer(steps: [.init(.pick, order: [.init(12, wrongFor: [])])], note: "Pick"), Answer(note: "", done: "Done.")])
+        _ = try await ErrandRun(Errand(ask: "Let Hettie know", site: "Chat", today: Date()), site: "chat.threshold.test", mask: Bare(), page: Messenger(record), claude: claude, person: Yes(), judge: Mum(), record: record).run()
+        #expect(claude.heard.count == 2 && claude.heard.last?.contains(Talk.noSuchLine) == true)
+    }
     private struct Mum: Judging {
         func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { [] }
         func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { [] }

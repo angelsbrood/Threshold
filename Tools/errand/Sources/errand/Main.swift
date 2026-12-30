@@ -9,7 +9,7 @@ import Providers
 @main
 struct ErrandTool: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "errand", abstract: "Milestone 10's core on the demo sites: runs an errand, checks its record, keeps pages.",
-                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self, Again.self, Answers.self, Read.self])
+                                                    subcommands: [Run.self, Check.self, Same.self, Ways.self, Pages.self, Count.self, Leaks.self, Again.self, Answers.self, Read.self, Beside.self])
 }
 
 /// Where Threshold keeps its things on this Mac.
@@ -99,6 +99,7 @@ struct Run: AsyncParsableCommand {
     @Flag(help: "The real key with a script too, and not its stand-in.") var labels = false
     @Option(help: "Where the local models are asked: by the \"key\", by the \"judge\" in place of the stand-in, or by \"both\". Go through model.py.") var local: String?
     @Option(help: "Who does the thinking: \"claude\" alone, with nothing hidden and no local model asked but by the person's stand-in; code with \"clef\" alone; or with \"both\" local models.") var way = Way.both
+    @Flag(help: "Keeps every question Inkling gets at home whole, with its answer, in the record. For made-up people only.") var keepsQuestions = false
     @Flag(help: "With all the person has noted, the household's too, and the site's own account.") var vault = false
     @Option(help: "Asks nothing once milestone 10's ledger stands here.") var until: Int?
     @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
@@ -115,8 +116,10 @@ struct Run: AsyncParsableCommand {
         let record = try Record(folder), stage = try await Stage.of(Count.Drawn.named(ask), scenes: URL(filePath: scenes), signIn: signIn, vault: vault, log: record.siteLog), errand = stage.errand
         try way.keep(in: folder)
         let timed = Timed.Log(folder.appending(path: "home.jsonl"))
+        // The scenes' people are made up, and it's never on where nobody asked for it.
+        let kept = keepsQuestions ? Kept(of: folder) : nil
         func asked(_ whom: String) -> (quick: any Picking, careful: any Picking) {
-            (Timed(whom: whom, model: "clef", picker: Clef(key: Local.key), log: timed), Timed(whom: whom, model: "inkling", picker: Inkling(key: Local.key), log: timed))
+            (Timed(whom: whom, model: "clef", picker: Clef(key: Local.key), log: timed), Timed(whom: whom, model: "inkling", picker: Inkling(key: Local.key), log: timed, kept: kept))
         }
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)

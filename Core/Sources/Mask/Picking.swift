@@ -181,7 +181,7 @@ public struct Clef: Picking {
     }
 
     /// How likely each thing is a yes.
-    func likely(_ question: Question, of things: [String]) async throws -> [Double] {
+    public func likely(_ question: Question, of things: [String]) async throws -> [Double] {
         try await asked(question.context, things.map { ["type": "noul", "instructions": "\(question.each)\n\($0)"] }).map { answer in
             guard let likely = (answer["noul"] as? NSNumber)?.doubleValue, 0...1 ~= likely else { throw Failure(description: "the local model left a question out") }
             return likely

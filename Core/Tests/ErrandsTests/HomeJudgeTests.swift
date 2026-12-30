@@ -45,6 +45,18 @@ struct HomeJudgeTests {
         #expect(try await HomeJudge(Likely(likely: likely), careful: nil).final(page.lines.filter { $0.kind != .text }, on: page) == [2])
         #expect(try await HomeJudge(Mute(), careful: nil).final(page.lines.filter { $0.kind == .button }, on: page) == [2, 3])
     }
+    /// The bars it has alone are those a kept question is asked by afterwards, and there are some for all that the careful one is asked.
+    @Test func aloneItHasABarForEachQuestion() async throws {
+        let box = Page(title: "", lines: [Line(.text, "Colour", place: 0), Line(.text, "Slate", place: 1)]), send = Line(.button, "Send", place: 0)
+        func alone(_ least: Double) -> HomeJudge { HomeJudge(Bar(least: least), careful: nil) }
+        #expect(try await alone(0.14).final([send], on: page) == [0])
+        #expect(try await alone(0.35).missed(["Wool"], asked: "", pressing: send, on: page) == [0])
+        #expect(try await !alone(0.65).places(for: "Moss", on: box).isEmpty)
+        #expect(try await alone(0.4).answer("1984", called: "[birthday]", to: "Year", among: ["1984"], today: "") == 0)
+        #expect(HomeJudge.alone("isName", context: "", each: "") == nil)
+    }
+    /// Says yes only where the bar is this one.
+    private struct Bar: Picking { let least: Double; func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.least == least ? Set(things.indices) : [] } }
     private struct Mute: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { throw CocoaError(.featureUnsupported) } }
 
     @Test func whereTheCarefulOneCantSayEveryButtonIsAskedAbout() async throws { #expect(try await finals([:], Careful(nil)) == [2, 3]) }
