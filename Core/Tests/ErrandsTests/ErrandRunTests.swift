@@ -470,6 +470,15 @@ struct ErrandRunTests {
         #expect(ending == .done("Hettie has your message.") && check.isClean)
     }
 
+    /// An address doesn't say that it's to go there, but a birthday says the year.
+    @Test(arguments: [("Rufus Moss", 1), ("Morwen Pask", 0)]) func aDetailAloneGivesOnlyWhatStandsInIt(detail: String, asked: Int) async throws {
+        let record = try Record(folder), page = Messenger(record), person = Yes(), claude = Script([Answer(note: "Asking", ask: "Who is it for?", among: [12, 13]), Answer(note: "", done: "Asked.")])
+        person.reply = .choice(1)
+        let errand = Errand(ask: "Let them know", notes: ["Keep it short."], details: ["friend": detail], site: "Chat", today: Date())
+        _ = try await ErrandRun(errand, site: "chat.test", mask: Swap(), page: page, claude: claude, person: person, judge: Judge(says: Settled(choice: 1, by: [2])), record: record).run()
+        #expect(person.inquiries.count == asked && FileManager.default.fileExists(atPath: folder.appending(path: "answered/001.json").path) == (asked == 0))
+    }
+
     @Test func withNobodyAtHomeTheRecordDoesntSayThatSomebodyLooked() async throws {
         _ = try await run(Swap(), [Answer(note: "Asking", ask: "How long may it be?")] + Self.whole, reply: .words("Short."), judge: nil)
         #expect(try JSONDecoder().decode(Record.Asked.self, from: Data(contentsOf: folder.appending(path: "questions/001.json"))).home == .init(hasLooked: false, found: []))

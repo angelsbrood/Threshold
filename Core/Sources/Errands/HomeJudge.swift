@@ -48,7 +48,7 @@ public struct HomeJudge: Judging {
     /// A question for the careful one, by the bar the quick one has where there's no careful one: how likely it must hold a thing, by pages with
     /// a known truth (HomeOnRealWords.whatTheQuickOneSaysAlone). `kind` as the record calls it. Nil where the careful one is never asked that.
     public static func alone(_ kind: String, context: String, each: String) -> Question? {
-        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, each == toChoose ? 0.4 : 0.5); default: nil }
+        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, [toChoose: 0.4, wouldAnswer: 0.7, saysIt: 0.6][each] ?? 0.5); default: nil }
         return its.map { Question(kind: $0, context: context, each: each, least: $1) }
     }
     private func carefully(_ question: Question) -> Question { isAlone ? Self.alone("\(question.kind)", context: question.context, each: question.each)! : question }
@@ -109,12 +109,13 @@ public struct HomeJudge: Judging {
             Now the assistant is about to ask them: \(question)
             """
         return (Question(kind: .fits, context: context + (choices.isEmpty ? "" : "\nThey could give one of these answers:"),
-                         each: "Is this what the person would answer, by what their lines say or plainly mean? Not if the lines leave open which it is, if they speak of somebody or something else, or if the person wants to choose it themselves.", least: 0.5),
-                { answer in Question(kind: .fits, context: context + (answer.map { "\nThe answer may be: \($0)" } ?? ""),
-                                     each: "Does this line give the answer to just that question, in what it says or plainly means? Not if it's about somebody or something else, or only near it, and never if the question asks for nothing in particular, such as whether there's anything more to say.", least: 0.5) })
+                         each: wouldAnswer, least: 0.5),
+                { answer in Question(kind: .fits, context: context + (answer.map { "\nThe answer may be: \($0)" } ?? ""), each: saysIt, least: 0.5) })
     }
 
     static func answered(_ choice: String) -> String { "They answer: \(choice)" }
+    private static let wouldAnswer = "Is this what the person would answer, by what their lines say or plainly mean? Not if the lines leave open which it is, if they speak of somebody or something else, or if the person wants to choose it themselves."
+    private static let saysIt = "Does this line give the answer to just that question, in what it says or plainly means? Not if it's about somebody or something else, or only near it, and never if the question asks for nothing in particular, such as whether there's anything more to say."
     private static let toChoose = "Is this the one to choose for them?"
     static func fits(_ kept: String, called name: String, to question: String, today: String) -> Question {
         Question(kind: .fits, context: "Today is \(today). Somebody fills in a form for a person. The person's \(name.trimmingCharacters(in: ["[", "]", " "])): \(kept)\nThe form has a list called \"\(question)\". These are its answers:", each: toChoose, least: 0.5)

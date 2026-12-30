@@ -53,6 +53,8 @@ struct HomeJudgeTests {
         #expect(try await alone(0.35).missed(["Wool"], asked: "", pressing: send, on: page) == [0])
         #expect(try await !alone(0.65).places(for: "Moss", on: box).isEmpty)
         #expect(try await alone(0.4).answer("1984", called: "[birthday]", to: "Year", among: ["1984"], today: "") == 0)
+        let asked = HomeJudge.settles("Where to?", among: ["Home"], by: ["Home, please."], for: "", at: "", today: "")
+        #expect([asked.answer, asked.says(nil), asked.says("Home")].map { HomeJudge.alone("fits", context: "", each: $0.each)?.least } == [0.7, 0.6, 0.6])
         #expect(HomeJudge.alone("isName", context: "", each: "") == nil)
     }
     /// Says yes only where the bar is this one.

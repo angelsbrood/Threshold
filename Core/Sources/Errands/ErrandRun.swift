@@ -462,13 +462,13 @@ public final class ErrandRun {
         }
         let inquiry: Inquiry
         do { inquiry = Inquiry(site: site, words: try await mask.real(words, for: nil), choices: choices) } catch let refusal as Key.Refusal where refusal != .cantReadNotes { return refusal.description }
-        let said = [errand.ask] + answers + errand.notes + errand.details.sorted { $0.key < $1.key }.map { "\($0.key.replacing("-", with: " ")): \($0.value)" }
+        let details = errand.details.sorted { $0.key < $1.key }, own = [errand.ask] + answers + errand.notes, said = own + details.map { "\($0.key.replacing("-", with: " ")): \($0.value)" }
         var home = Record.Home(hasLooked: false, found: [])
         do {
             let its = try await record.timing("home") { try await judge?.settled(inquiry.words, among: choices, by: said, for: errand.ask, at: errand.site, today: today) }
             home = .init(hasLooked: judge != nil, found: its?.by.map { said[$0] } ?? [])
             // Asked the same again, what home found wasn't it.
-            if let its, foundAlready.insert(its).inserted, let went = try await settled(its, inquiry, home, lines, owns, reals, on: real, shown: shown) { return went }
+            if let its, its.by.contains(where: { $0 < own.count }) || Self.stands(its.choice.map { choices[$0] }, in: its.by.map { details[$0 - own.count].value }), foundAlready.insert(its).inserted, let went = try await settled(its, inquiry, home, lines, owns, reals, on: real, shown: shown) { return went }
         } catch let stop as CancellationError { throw stop } catch where !home.hasLooked {}
         guard questions < Self.mostQuestions else { return Talk.askedEnough }
         questions += 1
@@ -487,6 +487,12 @@ public final class ErrandRun {
             return Talk.answered(told)
         default: return Talk.noAnswer
         }
+    }
+
+    /// That they have an address doesn't say that it's to be sent there. So details alone give a choice only where it stands in one, as a year does.
+    private static func stands(_ choice: String?, in details: [String]) -> Bool {
+        func words(_ text: String) -> Set<String> { Set(text.lowercased().components(separatedBy: .alphanumerics.inverted).filter { !$0.isEmpty }) }
+        return choice.map { choice in details.contains { words(choice).isSubset(of: words($0)) } } ?? true
     }
 
     /// What home does with an answer that the person's own words gave: one of the page's things it takes itself, and Claude hears nothing of
