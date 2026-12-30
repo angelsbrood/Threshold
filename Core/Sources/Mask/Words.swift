@@ -69,6 +69,9 @@ enum Lexicon {
 
     static let titles: Set<String> = ["dr", "prof", "mr", "mrs", "ms", "mx", "st"]
 
+    /// What a sentence may begin with and nobody is called. "Will", "May", "An", "My", "You", "Do", "Can" and "See" are somebody's names too.
+    static let openers = Set("what your how the from for with without when where which whose why this that these those there every each nothing please thank two three four five six seven eight nine ten".split(separator: " ").map(String.init))
+
     private static let known = Mutex<[String: Bool]>([:])
 
     /// A day's or a month's name, or its short form.

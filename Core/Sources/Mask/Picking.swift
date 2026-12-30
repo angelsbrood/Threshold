@@ -255,7 +255,14 @@ final class Remembering: Picking {
 
     func cases(_ question: Question, in notes: [Note]) async throws -> [Case] { try await model.cases(question, in: notes) }
 
-    func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+    func picks(_ question: Question, from all: [String]) async throws -> Set<Int> {
+        // "What time today" stands with each of the times there are, and is asked about once.
+        var seen: Set<String> = []
+        let things = all.filter { seen.insert($0).inserted }, picks = try await asked(question, things), picked = Set(picks.filter(things.indices.contains).map { things[$0] })
+        return Set(all.indices.filter { picked.contains(all[$0]) })
+    }
+
+    private func asked(_ question: Question, _ things: [String]) async throws -> Set<Int> {
         let key = ["\(question.kind)", "\(question.least)", question.context, question.each] + things
         let answer = answers.withLock { answers in
             if let one = answers[key] { return one }

@@ -1,5 +1,6 @@
 import Foundation
 @testable import Mask
+import Synchronization
 import Testing
 
 /// Where Claude gets a label for all that's hidden: each says nothing, stands for one thing everywhere, and comes back as what it was.
@@ -351,6 +352,25 @@ func spaced(_ text: String) -> String { " " + text.words.map(\.text).joined(sepa
             let its = try await shown(key, [line])[0]
             #expect(!["ward", "angelo"].contains { its.folded.contains($0) }, "\(its)")
         }
+    }
+
+    /// Each question once, however many times stand under it; and none about what only begins a sentence. Beside somebody or before what they did it's asked about.
+    @Test func nothingIsAskedInVain() async throws {
+        final class Listening: Picking {
+            let asked = Mutex<[[String]]>([])
+            func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+                guard question.kind == .isName else { return [] }
+                asked.withLock { $0.append(things) }
+                return Set(things.indices.filter { things[$0].contains("Pickle") || things[$0].hasPrefix("\"How\"") || things[$0].hasPrefix("\"The\"") })
+            }
+        }
+        let listening = Listening(), key = Key(Errand(ask: "Order lunch", site: "Marlowe Savings", today: .now), picker: listening)
+        let times = ["10:00", "11:00", "12:00"].enumerated().map { Line(.choice, $1, question: "Pickle comes today", place: $0) }
+        let shown = try await key.shown(Page(title: "", lines: times + [Line(.text, "Pickle comes at noon", place: 4), Line(.text, "What time today", place: 5), Line(.text, "Your order", place: 6), Line(.text, "How sent you a photo", place: 7), Line(.text, "Write to How", place: 8), Line(.text, "The is ill today", place: 9)]))
+        let asked = listening.asked.withLock { Array($0.joined()) }
+        #expect(Set(asked).count == asked.count && asked.contains { $0.contains("Pickle comes today") } && !asked.contains { $0.contains("\"What\"") || $0.contains("\"Your\"") }, "\(asked)")
+        // Whatever stands more than once is hidden everywhere.
+        #expect(!shown.texts.contains { $0.contains("Pickle") || $0.contains("How") || $0.contains("The") } && shown.lines.compactMap(\.question).count == 3, "\(shown.texts)")
     }
 
     /// The letter after a name that's a town's, too, and a surname with a mark in it isn't a name spaced out.

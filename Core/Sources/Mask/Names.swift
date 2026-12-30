@@ -109,6 +109,8 @@ enum People {
             if isAfterSmall || isActing || isListed(0, 1) || isSomebody(index - 1) && stands(index - 1, index, " ", "/", "-", "_") { return (word, true) }
             // "XS" is nobody, and "LI-MEI-scan-09.jpg" is somebody's.
             if word.isUpper, word.text.count < 4 { return [(index - 1, index), (index, index + 1)].contains { one, next in stands(one, next, "-", "_", "/") && words[one].isUpper && words[next].isUpper } ? (word, true) : nil }
+            // "Your order", but not "The Nguyen", nor "How sent you a photo" or "The is ill today".
+            if begins, Lexicon.openers.contains(word.folded), isBeside(index, index + 1), words[index + 1].isLetters, !words[index + 1].isCapitalized, !Lexicon.isVerb(words[index + 1], in: text) { return nil }
             return isPlain(word.folded) ? nil : (word, false)
         }.filter { $0.isHere || !isOwn($0.word.folded) }
     }
