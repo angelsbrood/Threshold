@@ -96,6 +96,8 @@ func scene(_ seed: UInt64, pages: Int = 6) -> (Household, Asked, [Leaf]) {
         #expect(try await knowing.picks(question, from: [asked("Whitlocks", 0), asked("party", 0), asked("AprilWhitlock", 1), asked("秀张", 2), asked("Lead", 2), asked("I", 3), asked("is", 3), asked("as", 3)]) == [0, 2, 3])
         let both = Leaf("another", "Another", [Put(.text, "The \(Secret("Oyelaran-Smith", .name))s, party of 5")])
         #expect(try await Knowing(home, Asked("What time do they open?", []), on: [both]).picks(question, from: ["\"Smiths\" in the line: The Oyelaran-Smiths, party of 5", "\"party\" in the line: The Oyelaran-Smiths, party of 5"]) == [0])
+        let spaced = Leaf("a third", "A third", [Put(.text, "\(Secret("M e i", .name))"), Put(.text, "Mei is a month in some languages")])
+        #expect(try await Knowing(home, Asked("What time do they open?", []), on: [spaced]).picks(question, from: ["\"Mei\" in the line: M e i", "\"Mei\" in the line: Mei is a month in some languages"]) == [0])
         // A line from which the key has taken something is still that line.
         #expect(try await knowing.picks(question, from: ["\"Whitlocks\" in the line: The Whitlocks, of 5", "\"Whitlocks\" in the line: Whitlocks sell shoes"]) == [0])
     }

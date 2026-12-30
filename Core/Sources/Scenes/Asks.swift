@@ -60,7 +60,8 @@ public final class Knowing: Picking {
         var names: [String: Set<String>] = [:], hints: Set<String> = []
         // Which lines each name stands in; an ordinary word is one nowhere else.
         for words in asked.notes.map(\.words) + [asked.ask] + leaves.flatMap({ [$0.title] + $0.puts.flatMap(\.all) }) {
-            for secret in words.secrets where [.name, .place, .family].contains(secret.kind) { for word in Self.words(secret.text) { names[word, default: []].insert(Aligned.plain(words.text)) } }
+            // One that's spaced out, "M e i", is asked about in one piece.
+            for secret in words.secrets where [.name, .place, .family].contains(secret.kind) { let its = Self.words(secret.text); for word in its + (its.count > 1 && its.allSatisfy { $0.count == 1 } ? [its.joined()] : []) { names[word, default: []].insert(Aligned.plain(words.text)) } }
             // A word made of nothing but names and their first letters is one too, with an s for all of a family. A letter alone isn't: "I" would go with it.
             for word in words.text.split(whereSeparator: { !$0.isLetter }) where !(word.count == 1 && word.first!.isASCII) && Self.isMade(String(word), of: words.secrets) { names[Aligned.plain(String(word)), default: []].insert(Aligned.plain(words.text)) }
         }
