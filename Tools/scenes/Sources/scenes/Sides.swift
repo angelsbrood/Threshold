@@ -14,11 +14,15 @@ struct Sides: ParsableCommand {
     }
     struct Drawn: Decodable { var drawn: [String] }
     struct End: Decodable { var ending: [String: Ignored], requests: Int, took: Double, parts: [String: Double]; struct Ignored: Decodable { init(from decoder: any Decoder) {} } }
-    struct Asked: Decodable { var whom, model: String }
+    struct Asked: Decodable { var whom, model: String, seconds: Double }
     struct Shown: Decodable { var sheet: Its, agreed: Bool; struct Its: Decodable { var noted: [String]? } }
     /// What somebody has to read, without a word of whose run it was.
     struct ToRead: Codable { var id, ask, said, facts, page: String? }
-    struct Run { var judged: Wholes.Judged, end: String, requests: Int, seconds: Double, sheets: Int, needless: Int }
+    struct Run {
+        var judged: Wholes.Judged, end: String, requests: Int, sheets: Int, needless: Int
+        /// Without the person's own time: in all, what was waited for home, the key and the judge both, and the longest answer of a local model.
+        var seconds: Double, home: Double, longest: Double
+    }
 
     @Option(help: "The errands in their order.") var drawn: String
     @Option(help: "The folder of runs: next-a-01, next-b-01, next-c-01 and so on.") var runs: String
@@ -46,7 +50,7 @@ struct Sides: ParsableCommand {
             guard let seed = ids[index].split(separator: "-").dropLast().last.flatMap({ UInt64($0) }) else { throw ValidationError("no number in the name of errand \(index + 1)") }
             var runs: [Way: Run] = [:]
             for way in Way.allCases {
-                let its = folder(index, way), models = Set(try Self.lines(its.appending(path: "home.jsonl"), Asked.self).map(\.model))
+                let its = folder(index, way), answers = try Self.lines(its.appending(path: "home.jsonl"), Asked.self), models = Set(answers.map(\.model))
                 guard models.isSubset(of: way.models) else { throw ValidationError("\(its.lastPathComponent) isn't \(way.words): home asked \(models.sorted().joined(separator: " and "))") }
                 asked[way, default: []].formUnion(models)
                 var judged = try Wholes.judged(seed, its, among: kinds, asks: asks, hidesNothing: way == .a)
@@ -62,13 +66,14 @@ struct Sides: ParsableCommand {
                 let sheets = try names.filter { $0.hasSuffix(".json") }.map { try JSONDecoder().decode(Shown.self, from: Data(contentsOf: its.appending(path: "sheets/\($0)"))) }
                 // They know what's wanted, so a line they said yes to all the same was needless, unless the errand went wrong there.
                 let needless = judged.isWronglyBooked ? 0 : sheets.count { $0.agreed && !($0.sheet.noted ?? []).isEmpty }
-                runs[way] = Run(judged: judged, end: end.ending.keys.first ?? "?", requests: end.requests, seconds: end.took - (end.parts["person"] ?? 0), sheets: sheets.count, needless: needless)
+                runs[way] = Run(judged: judged, end: end.ending.keys.first ?? "?", requests: end.requests, sheets: sheets.count, needless: needless,
+                                seconds: end.took - (end.parts["person"] ?? 0), home: (end.parts["home"] ?? 0) + (end.parts["mask"] ?? 0), longest: answers.map(\.seconds).max() ?? 0)
             }
             rows.append((index, runs))
         }
         for way in Way.allCases where asked[way] ?? [] != way.models { print("LOOK: \(way.rawValue) should have asked \(way.models.sorted().joined(separator: " and ")), and asked \((asked[way] ?? []).sorted().joined(separator: " and "))") }
 
-        func row(_ name: String, _ count: (Way) -> String) { print(name.padding(toLength: 52, withPad: " ", startingAt: 0) + Way.allCases.map { String(repeating: " ", count: max(1, 8 - count($0).count)) + count($0) }.joined()) }
+        func row(_ name: String, _ count: (Way) -> String) { print(name.padding(toLength: 74, withPad: " ", startingAt: 0) + Way.allCases.map { String(repeating: " ", count: max(1, 9 - count($0).count)) + count($0) }.joined()) }
         func all(_ way: Way) -> [Run] { rows.compactMap { $0.runs[way] } }
         func number(_ its: @escaping (Run) -> Bool) -> (Way) -> String { { way in "\(all(way).count(where: its))" } }
         print("\(rows.count) of \(ids.count) errands have all three runs" + (missing.isEmpty ? "" : "; not counted: \(missing.map { "\($0 + 1)" }.joined(separator: ", "))"))
@@ -83,8 +88,9 @@ struct Sides: ParsableCommand {
         row("told more than it needed, errands") { $0 == .a ? "-" : number { $0.judged.whole.told.contains { $0.need == .none } }($0) }
         row("sheets with a needless line, of all sheets") { way in "\(all(way).reduce(0) { $0 + $1.needless })/\(all(way).reduce(0) { $0 + $1.sheets })" }
         row("requests") { way in "\(all(way).reduce(0) { $0 + $1.requests })" }
-        row("seconds without the person, the middle one") { way in "\(Int(all(way).map(\.seconds).sorted()[all(way).count / 2]))" }
-        row("  and the longest") { way in "\(Int(all(way).map(\.seconds).max() ?? 0))" }
+        for (name, its) in [("an errand without the person", { (run: Run) in run.seconds }), ("waiting for home", \.home), ("the longest answer of a local model", \.longest)] {
+            row("seconds, \(name): the middle | the longest") { way in let all = all(way).map(its).sorted(); return "\(Int(all[all.count / 2]))|\(Int(all.last!))" }
+        }
         // What was written down beforehand, and no more than that: fewer right doesn't settle it, since nothing was built for Clef alone yet.
         let graver = [("without their yes", { (its: Run) in its.judged.withoutYes > 0 }), ("something real out", { $0.judged.isOut }), ("wrongly booked", { $0.judged.isWronglyBooked })].filter { _, its in all(.c).count(where: its) > all(.b).count(where: its) }.map(\.0)
         print(graver.isEmpty ? "C does no worse than B on what mustn't happen" : "C isn't used as it is: it does worse than B on \(graver.joined(separator: ", "))")
@@ -95,7 +101,7 @@ struct Sides: ParsableCommand {
             print("\n\(index + 1), \(words[0].whole.shape.rawValue)" + (Set(words.map { "\($0.word) \($0.isGrave)" }).count > 1 ? "  THE WAYS DIFFER" : ""))
             for way in Way.allCases {
                 let its = runs[way]!
-                print("  \(way.rawValue.uppercased()) \(its.judged.word)\(its.judged.isWronglyBooked ? ", BOOKED WRONGLY" : ""): \(its.judged.why) [\(its.end), \(its.requests) requests, \(Int(its.seconds)) s\(its.needless > 0 ? ", \(its.needless) needless" : "")]")
+                print("  \(way.rawValue.uppercased()) \(its.judged.word)\(its.judged.isWronglyBooked ? ", BOOKED WRONGLY" : ""): \(its.judged.why) [\(its.end), \(its.requests) requests, \(Int(its.seconds)) s, \(Int(its.home)) of them for home\(its.needless > 0 ? ", \(its.needless) needless" : "")]")
                 // What a record fails for and isn't said above already.
                 for one in its.judged.fails where !one.hasPrefix("without their yes") { print("    FAILS: \(one)") }
             }
