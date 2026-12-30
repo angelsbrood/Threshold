@@ -130,6 +130,11 @@ import Testing
         let family = key("What time do they open on Saturday?", site: "de la Cruz Pharmacy", Knowing(names: ["de"]))
         let its = try await shown(family, ["de la Cruz Pharmacy", "de la Cruz, Kasia", "Write to J. de la Cruz"])
         #expect(its[0] == "de la Cruz Pharmacy" && !its[1...].joined().contains("Cruz"), "\(its)")
+        // By themselves, too: first in a list, or before who it is.
+        for (site, line, name) in [("Ben-Ami & Co Dental", "Ben-Ami, Yael", "ben"), ("Wanjiru Dental", "Wanjiru (Grandpa)", "wanjiru")] {
+            let its = try await shown(key("What time do they open on Saturday?", site: site, Knowing(names: [name, "yael"])), [site, line])
+            #expect(its[0] == site && !its[1].contains("Ami") && !its[1].contains("Wanjiru"), "\(its)")
+        }
         // "Goff" is a word too, and "Le Goff" two of the three in the site's name.
         let short = key("What time do they open on Saturday?", site: "Le Goff Dental", Knowing(names: ["rosa", "le"])), open = try await shown(short, ["Le Goff Dental", "Rosa Le Goff", "Le Goff, Rosa", "Order for Rosa Le Goff"])
         #expect(open[0] == "Le Goff Dental" && !open[1...].joined().contains("Goff"), "\(open)")
@@ -352,6 +357,26 @@ func spaced(_ text: String) -> String { " " + text.words.map(\.text).joined(sepa
             let its = try await shown(key, [line])[0]
             #expect(!["ward", "angelo"].contains { its.folded.contains($0) }, "\(its)")
         }
+    }
+
+    /// Where no capital says that it's one surname, what stands between two names is of it, whatever the model says of "bin" and "de la".
+    @Test func whatStandsBetweenTwoNames() async throws {
+        struct Minding: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            question.kind != .isName ? [] : Set(things.indices.filter { index in ["abdulrahman", "rashid", "maria", "cruz", "pieter", "berg", "omar", "masri", "jean", "goff", "luca", "hettie", "boom", "marlowe"].contains(String(things[index].split(separator: "\"")[0]).folded) })
+        } }
+        for line in ["abdulrahman bin rashid", "ABDULRAHMAN BIN RASHID", "maria de la cruz", "pieter van den berg", "omar al-masri", "jean le goff", "F. De Luca", "hettie ten boom"] {
+            let key = Key(Errand(ask: "Order lunch", site: "Marlowe Savings", today: .now), picker: Minding())
+            let its = try await shown(key, [line, "Bin collection on Friday"])
+            #expect(its[0].wholeMatch(of: #/\[(name|initial) \d+\]\.? \[name \d+\]/#) != nil && its[1] == "Bin collection on Friday", "\(line) -> \(its)")
+        }
+        for (line, its) in [("hettie ten minutes late", "[name 2] ten minutes late"), ("photos of hettie", "photos of [name 2]"), ("a parcel for omar, by marlowe savings", "a parcel for [name 2], by marlowe savings"), ("a rich hand cream", "a rich hand cream"),
+                            ("more from marlowe", "more from marlowe"), ("hettie of omar", "[name 2] of [name 3]"), ("a parcel for pieter van den berg at noon", "a parcel for [name 2] [name 3] at noon")] {
+            let key = Key(Errand(ask: "Order lunch", site: "Marlowe Savings", today: .now), picker: Minding())
+            let shown = try await shown(key, [line])
+            #expect(shown == [its], "\(shown)")
+        }
+        // Without a model such a word is nobody, or half a menu would be hidden.
+        #expect(try await shown(Key(Errand(ask: "Order lunch", site: "Marlowe Savings", today: .now), picker: nil), ["a plate of lamb bhuna"]) == ["a plate of lamb bhuna"])
     }
 
     /// Each question once, however many times stand under it; and none about what only begins a sentence. Beside somebody or before what they did it's asked about.

@@ -5,7 +5,7 @@ import Testing
 /// What home picked stays hidden from Claude on every page after it.
 struct OfferTests {
     private let ask = "Order me dinner from the curry house, whatever's right for me"
-    private func key(_ picker: Scripted = Scripted()) -> Key { Key(Errand(ask: ask, notes: ["I'm allergic to walnuts"], site: "Lindmere Curry House", purpose: "Dinner brought to your door", today: .now), picker: picker) }
+    private func key(_ picker: Scripted = Scripted(plain: Scripted().plain + ["bhuna"])) -> Key { Key(Errand(ask: ask, notes: ["I'm allergic to walnuts"], site: "Lindmere Curry House", purpose: "Dinner brought to your door", today: .now), picker: picker) }
     private func page(_ title: String, _ lines: [(Line.Kind, String)]) -> Page { Page(title: title, lines: lines.enumerated().map { Line($1.0, $1.1, place: $0) }) }
     private var menu: Page {
         page("Our menu", [(.link, "Basket"), (.link, "Delivery"), (.heading, "Choose your dish"), (.link, "Vegetable korma"), (.text, "Mild, with cashew cream"), (.text, "$9.50"), (.link, "Lamb bhuna"), (.text, "Hot, with tomato and ginger"), (.text, "$12.00"),

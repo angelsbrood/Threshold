@@ -17,6 +17,8 @@ enum People {
     }
 
     private static let particles: Set<String> = ["van", "von", "der", "den", "de", "da", "di", "del", "della", "la", "le", "bin", "bint", "ibn", "al", "el", "ter", "ten", "dos", "du", "of"]
+    /// Those that begin a surname after a first name: "Hettie of Bath" isn't called "of Bath".
+    private static let joining = particles.subtracting(["of"])
     /// Those that are no words of a line by themselves.
     static let leading = particles.subtracting(["den", "bin", "ten", "of", "al", "el", "le"])
     /// And those that begin a surname in the name of a site: "Le Goff Dental".
@@ -30,7 +32,11 @@ enum People {
         var names: Set<Name> = []
         for piece in text.split(whereSeparator: { "\n·|•".contains($0) }).map(String.init) {
             let words = piece.words
-            if !isAsk { for index in small(words, piece, isKnown) { names.insert(Name(words: words[index].text, isUnsure: true, isHere: true)) } }
+            if !isAsk { for (index, isBare) in small(words, piece, isKnown, isOwn) { names.insert(Name(words: words[index].text, isUnsure: true, isHere: true, isBare: isBare)) } }
+            // "abdulrahman bin rashid" and "F. De Luca": what stands between is of the surname, whatever a model says of it.
+            for index in words.indices where isKnown(words[index].folded) {
+                if let from = surname(words, piece, endingAt: index), isKnown(words[from - 1].folded) || words[from - 1].isInitial && words[from - 1].isCapitalized { names.insert(Name(words: String(piece[words[from].range.lowerBound..<words[index].range.upperBound]))) }
+            }
             guard words.contains(where: { $0.isLetters && ($0.isCapitalized || isAsk) }) else { continue }
             let (people, others) = Lexicon.names(in: piece), tagged = (people: people, others: hidesPlaces || isAsk ? [] : others, hidden: hidesPlaces || isAsk ? others : [])
             // "Seo-yeon" and "al-Masri": with the other half of a name. "Kelowna-based" has none.
@@ -64,17 +70,26 @@ enum People {
         return names
     }
 
-    /// The words in small letters that may be somebody all the same: who's greeted, "hi bo, all ok?", what stands beside a name,
-    /// "leilani öztürk", and a line of nothing but such words, "jean-luc choi".
-    private static func small(_ words: [Word], _ text: String, _ isKnown: (String) -> Bool) -> [Int] {
+    /// Where a surname that ends at `index` begins, if small words lead up to it and some word stands before: at "bin" in "abdulrahman bin rashid".
+    private static func surname(_ words: [Word], _ text: String, endingAt index: Int) -> Int? {
+        var from = index
+        while from > 0, from == index || joining.contains(words[from].folded), [" ", "-", ". "].contains(text[words[from - 1].range.upperBound..<words[from].range.lowerBound]) { from -= 1 }
+        return from + 1 < index && !joining.contains(words[index].folded) ? from + 1 : nil
+    }
+
+    /// The words in small letters that may be somebody all the same: a first name or what's in no dictionary, "a parcel for leilani", who's
+    /// greeted, "hi bo, all ok?", what stands beside a name, "leilani öztürk", and a line of nothing but such words, "jean-luc choi".
+    private static func small(_ words: [Word], _ text: String, _ isKnown: (String) -> Bool, _ isOwn: (String) -> Bool) -> [(Int, isBare: Bool)] {
         func isStrange(_ word: Word) -> Bool { word.isLetters && word.text.count > 1 && (!Lexicon.isOrdinary(word.folded) || word.text.lowercased() != word.folded || Lexicon.given.contains(word.folded)) }
         func isBeside(_ one: Int, _ next: Int) -> Bool { words.indices.contains(one) && words.indices.contains(next) && [" ", "-"].contains(text[words[one].range.upperBound..<words[next].range.lowerBound]) }
         let isAll = 2...4 ~= words.count && words.contains(where: isStrange) && words.allSatisfy { $0.isLetters && !$0.isCapitalized && (isStrange($0) || !Lexicon.isBetween($0, in: text)) }
-        return words.indices.filter { index in
+        return words.indices.compactMap { index in
             let word = words[index]
-            guard word.isLetters, word.text.count > 1, !word.isCapitalized, !isKnown(word.folded) else { return false }
-            if isAll || isStrange(word) && (isBeside(index - 1, index) && isKnown(words[index - 1].folded) || isBeside(index, index + 1) && isKnown(words[index + 1].folded)) { return true }
-            return index == 1 && isBeside(0, 1) && text[word.range.upperBound...].first.map { ",.!".contains($0) } != false && Lexicon.isGreeting(words[0], in: text) && (Lexicon.isMeaningless(word.folded) || !Lexicon.isBetween(word, in: text))
+            guard word.isLetters, word.text.count > 1, !word.isCapitalized, !isKnown(word.folded) else { return nil }
+            let isBesideSomebody = isBeside(index - 1, index) && isKnown(words[index - 1].folded) || isBeside(index, index + 1) && isKnown(words[index + 1].folded)
+            if isAll || isStrange(word) && isBesideSomebody || surname(words, text, endingAt: index).map({ isKnown(words[$0 - 1].folded) }) == true { return (index, false) }
+            if index == 1, isBeside(0, 1), text[word.range.upperBound...].first.map({ ",.!".contains($0) }) != false, Lexicon.isGreeting(words[0], in: text), Lexicon.isMeaningless(word.folded) || !Lexicon.isBetween(word, in: text) { return (index, false) }
+            return isStrange(word) && !isOwn(word.folded) && !(Lexicon.isOrdinary(word.folded) && Lexicon.isBetween(word, in: text)) ? (index, true) : nil
         }
     }
 
