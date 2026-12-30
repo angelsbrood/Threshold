@@ -122,6 +122,10 @@ struct Offer: Sendable {
         return number.matches(in: text).filter { one in one[0] != "1" && !one[0]!.contains(":") && !amounts.contains { $0.overlaps(one.range) } && one[0]!.last!.isNumber }.map(\.range)
     }
 
+    /// The yes or no that `text` is, or that stands at its end after what it answers.
+    static func answer(in text: String) -> Range<String.Index>? { yesOrNo.matches(in: text).first?.ranges[1] }
+    private static let yesOrNo = Pattern(#"(?i)(?:^\s*|:\s+)((?:yes|no|none)[.!]?|[✓✔✗✘])\s*$"#)
+
     /// An amount of money, and the number in it.
     private static let money = Pattern(#"\p{Sc}\s?(\d+(?:[.,]\d+)*)"#)
 

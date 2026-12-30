@@ -64,6 +64,8 @@ struct State: Sendable {
     private var hiding: [Offer] = []
     /// Where the lines of the page stand that are a list of further things with their prices.
     private var priced: Set<Int> = [], isPriced = false
+    /// What Claude has been asked on a page, and for each line that's only a yes or no what it answers.
+    private var questions: Set<String> = [], answering: [Int: String] = [:], answered = ""
     /// What's being shown.
     private var kind: Line.Kind?
     private var draw: Draw
@@ -447,6 +449,8 @@ struct State: Sendable {
                 return its.filter { one in its.count { $0.at == one.at } > 1 }.map { page.lines[$0.line].place }
             }
         })
+        for line in page.lines where [.box, .tick, .choice].contains(line.kind) { questions.formUnion([line.words, line.question].compactMap { $0.map(Self.question) }) }
+        answering = Dictionary(zip(page.lines, page.lines.dropFirst()).map { ($1.place, $0.words) }) { one, _ in one }
         return offers.reduce(page) { page, offer in
             let again = offer.again(page)
             open.append(Set(again.open.map { page.lines[$0].place }))
@@ -454,10 +458,13 @@ struct State: Sendable {
         }
     }
 
+    private static func question(_ text: String) -> String { text.folded.trimmingCharacters(in: CharacterSet(charactersIn: " :?*\n")) }
+
     /// `text` of a page, of its `line` or of its title.
     mutating func shown(_ text: String, in line: Line?) -> String {
         hiding = zip(offers, open).filter { _, open in line.map { !open.contains($0.place) } ?? true }.map(\.0).reversed()
         isPriced = line.map { priced.contains($0.place) } ?? false
+        answered = line.flatMap { answering[$0.place] } ?? ""
         kind = line?.kind
         defer { hiding = [] }
         return shown(text)
@@ -573,6 +580,10 @@ struct State: Sendable {
         if let pick = hiding.first?.pick, !isPriced {
             let new = Offer.amounts(in: piece).filter { one in !said.contains { said in Offer.amounts(in: said).contains { said[$0] == piece[one] } } } + (kind == .choice || hiding.contains { $0.hasSeen(piece) } ? [] : Offer.counts(in: piece).filter { one in !said.contains { said in Offer.counts(in: said).contains { said[$0] == piece[one] } } })
             for one in new { add(one, labels.sign("number", String(piece[one]), after: pick, in: new.sorted { $0.lowerBound > $1.lowerBound }.reduce(into: piece) { $0.replaceSubrange($1, with: "\($1 == one)") })) }
+        }
+        // "Contains nuts: yes" says which it is to whoever knows what's in it. What Claude answered itself it may read again.
+        if let pick = hiding.first?.pick, kind == .text, let one = Offer.answer(in: piece), case let its = Self.question(one.lowerBound == piece.startIndex ? answered : String(piece[..<one.lowerBound])), !questions.contains(its) {
+            add(one, labels.sign("text", String(piece[one]), after: pick, in: its))
         }
         // A box that asks for the "Full name" doesn't speak of the full licence paper.
         for (range, pair) in hiding.flatMap({ $0.places(in: piece) }) where !(kind == .box && pair.kind == .fact && Lexicon.isOfAKind(String(piece[range]), in: piece)) { add(range, pair.sign) }

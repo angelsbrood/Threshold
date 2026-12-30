@@ -188,6 +188,27 @@ struct OfferTests {
         #expect(try await key.shown(page("Your order", [(.text, "You collect 32 points")])).lines[0].words.wholeMatch(of: /You collect \[number \d+\] points/) != nil)
     }
 
+    /// "Contains nuts: yes" on a page about the picked one says which it is to whoever knows what's in it, and hiding only that one would too. So
+    /// no yes or no stands there, but for what Claude was asked itself and sees again.
+    @Test func whatIsSoOfItIsntToBeRead() async throws {
+        var read: [[String]] = []
+        for (picked, its) in [["yes", "No"], ["no", "Yes."], ["None", "no"]].enumerated() {
+            let key = key()
+            _ = try await key.told(); _ = try await key.shown(menu)
+            _ = try await key.shown(page("How you eat", [(.tick, "Cutlery"), (.box, "Access needs")]))
+            await after(picked, key)
+            let name = ["Vegetable korma", "Lamb bhuna", "Vegetable jalfrezi"][picked]
+            let shown = try await key.shown(page(name, [(.heading, name), (.text, "Contains nuts"), (.text, its[0]), (.text, "Contains milk"), (.text, its[1]), (.text, "Can be frozen: \(its[0])"), (.text, "Cutlery"), (.text, "no"), (.text, "Access needs: none"), (.button, "Yes"), (.text, "No refunds")]))
+            read.append(Array(shown.lines.map(\.words).dropFirst()))
+            // Each is one by itself, or two that are the same would say so.
+            #expect(Set([2, 4, 5].compactMap { shown.lines[$0].words.firstMatch(of: /\[.+\]/)?.output }).count == 3)
+            #expect(try await key.real(shown.lines[4].words, for: nil) == its[1])
+            #expect(try await key.real(shown.lines[5].words, for: nil) == "Can be frozen: \(its[0])")
+        }
+        #expect(read[0] == read[1] && read[1] == read[2], "\(read)")
+        #expect(read[2].suffix(5) == ["Cutlery", "no", "Access needs: none", "Yes", "No refunds"] && read[2][4].hasPrefix("Can be frozen: ["), "\(read[2])")
+    }
+
     /// A time that the site has for something else too is still the one that was picked.
     @Test func aTimeIsHiddenThoughTheSiteHasItElsewhere() async throws {
         let list = page("Choose a time", [(.heading, "Choose a time"), (.button, "10:00"), (.button, "14:30"), (.button, "16:15"), (.text, "We're open from 10:00")])
