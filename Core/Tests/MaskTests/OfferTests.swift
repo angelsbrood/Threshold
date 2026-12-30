@@ -198,6 +198,33 @@ struct OfferTests {
         #expect(!shown.contains { $0.contains("10") } && shown[1].hasPrefix("See you at ["), "\(shown)")
     }
 
+    /// And so is one with "pm" beside it, that's said of what was picked.
+    @Test func whatIsSaidOfItIsHiddenThoughTheSiteSaysItToo() async throws {
+        let list = page("Choose an evening", [(.heading, "Choose an evening"), (.link, "Quiz"), (.text, "Doors at 5 pm"), (.link, "Choir"), (.text, "Doors at 7 pm"), (.text, "The café closes at 5 pm")])
+        let key = Key(Errand(ask: "Get me a ticket for Friday", site: "Lindmere Hall", today: .now), picker: Scripted(isPrivate: ["none"]))
+        _ = try await key.told(); _ = try await key.shown(list)
+        await key.picked(Array(list.lines[1...2]), among: [Array(list.lines[3...4])])
+        let shown = try await key.shown(page("Your evening", [(.text, "Be there by 5 pm")])).texts
+        #expect(!shown[1].contains("5"), "\(shown)")
+    }
+
+    /// Whether what was picked stands in the order of the alphabet, with the others it stands among, says how it begins.
+    @Test func whereItStandsInTheAlphabetIsntToBeRead() async throws {
+        let people = ["Beata", "Kasia", "Oksana", "Wen", "Yusuf"]
+        for count in [3, 5] {
+            let reads = [try await classes(0, people.prefix(count)), try await classes(1, people.prefix(count))]
+            #expect(reads[0] == reads[1] && !reads[0].joined().contains("Kasia"), "\(reads)")
+        }
+    }
+    private func classes(_ picked: Int, _ people: ArraySlice<String>) async throws -> [String] {
+        let offered = ["Archery", "Zither"], list = page("Classes", [(.heading, "Choose a class")] + offered.map { (.link, $0) })
+        let key = Key(Errand(ask: "Sign us up for the class", site: "Lindmere Hall", today: .now), picker: Naming(), draw: Seeded(5))
+        _ = try await key.told(); _ = try await key.shown(list)
+        await key.picked([list.lines[1 + picked]], among: [[list.lines[2 - picked]]])
+        return try await key.shown(page("Who's coming", [(.text, offered[picked])] + people.map { (.text, $0) })).texts
+    }
+    private struct Naming: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.kind == .isName ? Set(things.indices.filter { index in ["Beata", "Kasia", "Oksana", "Wen", "Yusuf"].contains { things[index].contains("\"\($0)\"") } }) : [] } }
+
     /// "You may also like" the two others: labels for them too, or the one that's missing is the one.
     @Test func theOthersDontSayItEither() async throws {
         let key = key()

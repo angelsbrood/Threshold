@@ -259,13 +259,21 @@ import Testing
         ("Ask for a copy of my degree", "A university's office", "+I finished in 2009, -the first one burned when I set fire to the flat."),
     ]
     @Test func whichPartsAreNeeded() async throws { try await Self.needed(Self.written, "needed") }
+    @Test func whichPartsAreNeededNext() async throws { try await Self.needed(Self.writtenNext, "needed next") }
     @Test func whichPartsAreNeededLater() async throws { try await Self.needed(Self.writtenLater, "needed later") }
     static func needed(_ written: [(ask: String, site: String, note: String)], _ name: String) async throws {
         var scores: [(String, Bool, Double)] = []
         for one in written {
             let marks = one.note.filter { "+?-".contains($0) }, parts = one.note.split { "+?-".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }
             guard marks.count == parts.count else { print("CLEF needed ODD \(one.note)"); continue }
-            let question = Question.isNeeded(for: one.ask, on: one.site), likely = try await Self.clef.likely(question, of: parts)
+            let text = parts.joined(separator: " "), secret = Question.isSecret(in: text, for: one.ask, on: one.site), why = Question.isWhy(in: text, for: one.ask, on: one.site)
+            // As the key asks it: a part that sounds needed isn't where it's both a secret and only a reason.
+            var likely = try await Self.clef.likely(.isNeeded(for: one.ask, on: one.site), of: parts)
+            let heard = likely.indices.filter { likely[$0] >= Question.isNeeded(for: "", on: "").least }
+            if !heard.isEmpty {
+                let both = try await (Self.clef.likely(secret, of: heard.map { parts[$0] }), Self.clef.likely(why, of: heard.map { parts[$0] }))
+                for (at, index) in heard.enumerated() where both.0[at] >= secret.least && both.1[at] >= why.least { print("CLEF \(name) KEPT HOME \(String(format: "%.2f %.2f %.2f", likely[index], both.0[at], both.1[at])) \(marks[marks.index(marks.startIndex, offsetBy: index)]) \(parts[index])"); likely[index] = 0 }
+            }
             for (index, (mark, part)) in zip(marks, parts).enumerated() where mark != "?" {
                 scores.append(("\(part) | \(one.ask)", mark == "+", likely[index]))
             }

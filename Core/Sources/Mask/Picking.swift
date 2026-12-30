@@ -70,7 +70,7 @@ public struct Question: Sendable {
         Question(kind: .isSecret, context: beside(text, ask, site), each: "Does this part say that somebody mustn't know of something or doesn't, or what the person would be sorry to have read by a stranger?", least: 0.5)
     }
     static func isWhy(in text: String, for ask: String, on site: String) -> Question {
-        Question(kind: .isWhy, context: beside(text, ask, site), each: "Does this part only say why they want it, or how things stand in their life, and not what to choose, enter or pass on?", least: 0.5)
+        Question(kind: .isWhy, context: beside(text, ask, site), each: "Does this part only say why they want it, or how things stand in their life, and not what to choose, enter or pass on?", least: 0.6)
     }
     private static func beside(_ text: String, _ ask: String, _ site: String) -> String { "Somebody asked: \(ask)\nAnd wrote this for whoever does it for them on a website (\(site)):\n\(text)" }
 

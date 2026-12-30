@@ -91,11 +91,11 @@ struct Offer: Sendable {
         return name.isEmpty ? text : name
     }
 
-    /// Words that say something, and numbers as they're written, "9.50" and "10:00".
+    /// Words that say something, and numbers as they're written, "9.50", "10:00" and "5 pm".
     private static func tokens(in text: String) -> [String] {
         text.words.filter { $0.isLetters && $0.folded.count > 2 && !Lexicon.isBetween($0, in: text) }.map(\.text) + number.matches(in: text).map { $0[0]! }.filter { $0.count > 1 }
     }
-    private static let number = Pattern(#"(?<![\p{L}\p{N}.,:])\d+(?:[.,:]\d+)*(?![\p{L}\p{N}]|[.,:]\d)"#)
+    private static let number = Pattern(#"(?<![\p{L}\p{N}.,:])\d+(?:[.,:]\d+)*(?i: ?[ap]\.?m\b)?(?![\p{L}\p{N}]|[.,:]\d)"#)
 
     /// Where in `text` something of them stands.
     func places(in text: String) -> [(range: Range<String.Index>, pair: Pair)] {
@@ -119,7 +119,7 @@ struct Offer: Sendable {
     static func amounts(in text: String) -> [Range<String.Index>] { money.matches(in: text).map { $0.ranges[1]! } }
     static func counts(in text: String) -> [Range<String.Index>] {
         let amounts = amounts(in: text)
-        return number.matches(in: text).filter { one in one[0] != "1" && !one[0]!.contains(":") && !amounts.contains { $0.overlaps(one.range) } && text[one.range.upperBound...].prefixMatch(of: #/ ?[ap]\.?m\b/#) == nil }.map(\.range)
+        return number.matches(in: text).filter { one in one[0] != "1" && !one[0]!.contains(":") && !amounts.contains { $0.overlaps(one.range) } && one[0]!.last!.isNumber }.map(\.range)
     }
 
     /// An amount of money, and the number in it.

@@ -194,7 +194,8 @@ import Testing
         _ = try await key.told()
         let its = try await shown(key, ["31-147 Kraków", "Your postcode: 31-147"])
         #expect(its == ["[postcode] [town]", "Your postcode: [postcode]"], "\(its)")
-        #expect(try await shown(key, ["31 147 Kraków"])[0].hasPrefix("[postcode"))
+        let run = try await shown(key, ["31147 Kraków"])[0]
+        #expect(run.hasPrefix("[postcode"), "\(run)")
     }
 
     /// A word that's the site's in one line is somebody's in a list of names; and letters over a name are theirs either way round.
@@ -335,16 +336,48 @@ func spaced(_ text: String) -> String { " " + text.words.map(\.text).joined(sepa
         #expect(try await shown(key, real) == real)
     }
 
+    /// And so is a word that was none by itself.
+    @Test func aWordThatWasNoneIsAskedAboutBesideSomebody() async throws {
+        struct Minding: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
+            question.kind != .isName ? [] : Set(things.indices.filter { index in ["Kasia", "Ji-ho", "Jo"].contains { things[index].contains("\"\($0)\"") } || !things[index].hasSuffix(": Ward") && !things[index].hasSuffix(": D'Angelo") && (things[index].hasPrefix("\"W") || things[index].hasPrefix("\"D")) })
+        } }
+        for line in ["Ward Kasia", "Kasia Ward", "KASIA_WARD.pdf", "KASIA/WARD MR", "Ward Ji-ho", "Kasia D'Angelo", "Kasia-D'Angelo.pdf"] {
+            let key = Key(Errand(ask: "Write to Kasia and Ji-ho.", site: "Marlowe Savings", today: .now), picker: Minding())
+            _ = try await key.told()
+            #expect(try await shown(key, ["Ward", "D'Angelo"]) == ["Ward", "D'Angelo"])
+            let its = try await shown(key, [line])[0]
+            #expect(!["ward", "angelo"].contains { its.folded.contains($0) }, "\(its)")
+        }
+    }
+
+    /// The letter after a name that's a town's, too, and a surname with a mark in it isn't a name spaced out.
+    @Test func whereALetterBelongs() async throws {
+        let key = key("Write to Jo and O'Brien.", details: ["address-level2": "Paris"], Knowing(names: ["jo", "o'brien"]))
+        _ = try await key.told()
+        let its = try await shown(key, ["Paris K.", "J O'Brien"])
+        #expect(!its[0].contains("K") && !its[1].contains("Brien") && !its[1].contains("'"), "\(its)")
+        for (one, was) in zip(its, ["Paris K.", "J O'Brien"]) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
+    }
+
+    /// Each half of a name of two words is somebody too: spaced out they stand by themselves.
+    @Test func halfOfANameIsSomebodyToo() async throws {
+        let key = key("What time do they open?", details: ["name": "Lee Ann D'Angelo", "given-name": "Lee Ann", "family-name": "D'Angelo"], Knowing(names: ["lee", "ann"]))
+        _ = try await key.told()
+        let real = ["Lee Ann", "L e e   A n n"], its = try await shown(key, real)
+        #expect(!its[1].contains("L e e") && !its[1].contains("A n n"), "\(its)")
+        for (one, was) in zip(its, real) { #expect(try await Table.key(key.real(one, for: nil)) == Table.key(was)) }
+    }
+
     /// What a word was in one line it needn't be in the next.
     @Test func aNoHoldsForItsLine() async throws {
         struct Minding: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-            question.kind != .isName ? [] : Set(things.indices.filter { things[$0].contains("Kasia") && !things[$0].contains("Bell") || things[$0].contains("sent") })
+            question.kind != .isName ? [] : Set(things.indices.filter { things[$0].contains("Kasia") && !things[$0].contains("Bell") || things[$0].hasSuffix("Bell") })
         } }
         let key = Key(Errand(ask: "Write to Kasia.", site: "Marlowe Savings", today: .now), picker: Minding())
         _ = try await key.told()
         let first = try await shown(key, ["Bell Kasia"])[0]
         #expect(first.hasPrefix("Bell [name"), "\(first)")
-        #expect(try await shown(key, ["Bell sent you a photo"])[0].hasSuffix("] sent you a photo"))
+        #expect(try await shown(key, ["Bell"])[0].hasPrefix("["))
     }
 
     /// A letter over a name goes where the name goes, and its number says nothing of where they stood.

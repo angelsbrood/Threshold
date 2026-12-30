@@ -30,8 +30,8 @@ enum Order {
         var runs: [[Range<Int>]] = [], start = 0
         while start < names.count {
             var end = start + 1
-            // Two of one name stand beside each other.
-            while end < names.count, !sorts(names[end], names[end - 1]) { end += 1 }
+            // Two of one name stand beside each other, and what home picked, a sign here, is in no order.
+            while end < names.count, !names[start...end].contains(where: { $0.hasPrefix("\u{E000}") }), !sorts(names[end], names[end - 1]) { end += 1 }
             // Three in order by chance are nothing rare, unless they're the whole list.
             if end - start > 3 || end - start == names.count && names.count > 2 { runs.append(Array(blocks[start..<end])) }
             start = end

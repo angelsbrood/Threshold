@@ -157,8 +157,6 @@ struct State: Sendable {
     private mutating func call(_ value: String, _ name: String) {
         // One with a form of its own is found by it, on a page as here.
         if let found = Details.found(in: value).first, found.could[0].key.first != "?", found.range == value.startIndex..<value.endIndex { details.call(found, name) }
-        // And a code that's one only beside its town.
-        else if name == "postcode", let code = Details.found(in: "A House, A Village, \(value) Town").last, code.could[0].kind == .postcode { details.call(code, name) }
         table.add(Pair(kind: .exact, real: value, sign: labels.sign(name, value)))
     }
 
@@ -663,14 +661,17 @@ struct State: Sendable {
 
     /// Gives what stands in alphabetical order its numbers in another one: numbered as they stand, they'd say who comes first.
     mutating func number(_ lines: [Line]) {
-        // Whether what was picked stands in that order would say how it begins.
-        let read = offers.isEmpty ? lines : lines.map { line in
+        for run in Order.sorted(in: unpicked(lines)) { for index in run.shuffled(using: &draw) { _ = words(of: lines[index]) } }
+    }
+
+    /// `lines` without what was picked: whether that stands in the order of the alphabet would say how it begins.
+    func unpicked(_ lines: [Line]) -> [Line] {
+        offers.isEmpty ? lines : lines.map { line in
             var line = line, its = offers.flatMap { $0.places(in: line.words).map(\.range) } + Offer.amounts(in: line.words) + Offer.counts(in: line.words)
             its.sort { $0.lowerBound < $1.lowerBound }
             line.words = Self.hidden(its, in: line.words).replacing(#/[\u{E000}-\u{E7FF}]/#, with: "\u{E000}")
             return line
         }
-        for run in Order.sorted(in: read) { for index in run.shuffled(using: &draw) { _ = words(of: lines[index]) } }
     }
 
     /// Whether `line` is one of a list of all countries or states.

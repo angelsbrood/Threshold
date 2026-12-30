@@ -196,7 +196,7 @@ public final class Key: Masking {
                 shown.lines[index].holds = line.holds.map { state.shown(holds: $0, of: line, called: shown.lines[index].words) }
             }
             let signed = shown.lines
-            shown.lines = Order.mended(signed, of: page.lines)
+            shown.lines = Order.mended(signed, of: state.unpicked(page.lines))
             // "H" goes with the name it stands over, and is numbered there: in its old place it would say how the list was ordered.
             let letters = Dictionary(page.lines.indices.filter { Order.isLetter(page.lines, $0) }.map { (page.lines[$0 + 1].place, $0) }) { one, _ in one }
             shown.lines = shown.lines.flatMap { line in
