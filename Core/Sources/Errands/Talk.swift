@@ -173,6 +173,7 @@ enum Talk {
     /// their own words as the mask shows them.
     static func chose(_ line: Line) -> String { "the person chose " + (line.number.map { "number \($0), " } ?? "") + quoted([line.said]) }
     static func answered(_ words: String) -> String { "the person answered: \(quoted([words]))" }
+    static func saidAlready(_ words: [String]) -> String { "the person wasn't asked, since they've said it before: \(quoted(words))" }
     static let noAnswer = "the person gave no answer. Don't choose for them: go on only where it makes no difference, or end the errand and say what's still open"
     static let notTold = "the person answered, but not in words that can be told here. Go on without it, or end the errand and say what's still open"
     static let askedEnough = "the person wasn't asked again, since they've been asked enough. Go on with what you know, or end the errand and say what's still open"
@@ -200,6 +201,9 @@ enum Talk {
     static func pickedFor(_ passed: [(thing: String, notes: [String])]) -> String {
         "Picked for you" + passed.map { ", not \($0.thing), because you noted \(quoted($0.notes))" }.joined() + ":"
     }
+
+    /// The same where a question of Claude's was answered by their own words.
+    static func settled(_ words: [String]) -> String { "Picked for you, because you said \(quoted(words)):" }
 
     static func went(_ done: Int, of all: Int, _ why: String) -> String {
         all == 1 ? why : "\(done) of \(all) steps were done, then: \(why)"

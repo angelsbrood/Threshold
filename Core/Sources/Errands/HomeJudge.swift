@@ -16,11 +16,24 @@ public protocol Judging: Sendable {
     func places(for note: String, on page: Page) async throws -> Set<Int>
     /// Which of a list's `answers` to `question` is the right one for the person, by what's kept of them at home; nil where that isn't plain.
     func answer(_ kept: String, called name: String, to question: String, among answers: [String], today: String) async throws -> Int?
+    /// Whether the person's own `lines`, their ask, notes, answers and details, already say what Claude wants to ask them. Nil where it stands
+    /// nowhere, and then they're asked. Throws where it can't say.
+    func settled(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) async throws -> Settled?
     /// Whether `box`, the only one on `page` and not marked for what it's for, asks who is signing in. Where it can't say, Claude sees the page.
     func signsIn(_ box: Line, on page: Page) async throws -> Bool
 }
 
+/// What the person's own lines say to a question: which of its choices, or nothing where it has none, and which lines say so.
+public struct Settled: Sendable, Codable, Hashable {
+    public var choice: Int?
+    public var by: [Int]
+    public init(choice: Int? = nil, by: [Int]) { (self.choice, self.by) = (choice, by) }
+}
+/// Nobody at home looked.
+struct NotLooked: Error {}
+
 extension Judging {
+    public func settled(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) async throws -> Settled? { throw NotLooked() }
     public func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
     public func places(for note: String, on page: Page) async throws -> Set<Int> { [] }
     public func answer(_ kept: String, called name: String, to question: String, among answers: [String], today: String) async throws -> Int? { nil }
@@ -35,7 +48,7 @@ public struct HomeJudge: Judging {
     /// A question for the careful one, by the bar the quick one has where there's no careful one: how likely it must hold a thing, by pages with
     /// a known truth (HomeOnRealWords.whatTheQuickOneSaysAlone). `kind` as the record calls it. Nil where the careful one is never asked that.
     public static func alone(_ kind: String, context: String, each: String) -> Question? {
-        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, 0.4); default: nil }
+        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, each == toChoose ? 0.4 : 0.5); default: nil }
         return its.map { Question(kind: $0, context: context, each: each, least: $1) }
     }
     private func carefully(_ question: Question) -> Question { isAlone ? Self.alone("\(question.kind)", context: question.context, each: question.each)! : question }
@@ -70,10 +83,41 @@ public struct HomeJudge: Judging {
         return nil
     }
 
+    public func settled(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) async throws -> Settled? {
+        let (answer, says) = Self.settles(question, among: choices, by: lines, for: ask, at: site, today: today)
+        guard !choices.isEmpty else {
+            let by = try await careful.picks(carefully(says(nil)), from: lines).filter(lines.indices.contains).sorted()
+            return by.isEmpty ? nil : Settled(choice: nil, by: by)
+        }
+        // Which one, and then what says so. Where no line does, it was only the likeliest.
+        // Called by itself, "Yes" is taken for the answer to what's asked here.
+        let picks = try await careful.picks(carefully(answer), from: choices.map(Self.answered)).filter(choices.indices.contains)
+        guard picks.count == 1, let choice = picks.first else { return nil }
+        let by = try await careful.picks(carefully(says(choices[choice])), from: lines).filter(lines.indices.contains).sorted()
+        return by.isEmpty ? nil : Settled(choice: choice, by: by)
+    }
+
     public func signsIn(_ box: Line, on page: Page) async throws -> Bool { try await !picker.picks(Self.signsIn(on: page), from: [box.said]).isEmpty }
 
+    /// Which of the choices the person's lines give, and which of the lines give an answer.
+    static func settles(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) -> (answer: Question, says: (String?) -> Question) {
+        let context = """
+            Today is \(today). Somebody's assistant does this for them at the website \(site): \(ask)
+            The person had written these lines before, for this errand or for others:
+            \(lines.map { "- \($0)" }.joined(separator: "\n"))
+
+            Now the assistant is about to ask them: \(question)
+            """
+        return (Question(kind: .fits, context: context + (choices.isEmpty ? "" : "\nThey could give one of these answers:"),
+                         each: "Is this what the person would answer, by what their lines say or plainly mean? Not if the lines leave open which it is, if they speak of somebody or something else, or if the person wants to choose it themselves.", least: 0.5),
+                { answer in Question(kind: .fits, context: context + (answer.map { "\nThe answer may be: \($0)" } ?? ""),
+                                     each: "Does this line give the answer to just that question, in what it says or plainly means? Not if it's about somebody or something else, or only near it, and never if the question asks for nothing in particular, such as whether there's anything more to say.", least: 0.5) })
+    }
+
+    static func answered(_ choice: String) -> String { "They answer: \(choice)" }
+    private static let toChoose = "Is this the one to choose for them?"
     static func fits(_ kept: String, called name: String, to question: String, today: String) -> Question {
-        Question(kind: .fits, context: "Today is \(today). Somebody fills in a form for a person. The person's \(name.trimmingCharacters(in: ["[", "]", " "])): \(kept)\nThe form has a list called \"\(question)\". These are its answers:", each: "Is this the one to choose for them?", least: 0.5)
+        Question(kind: .fits, context: "Today is \(today). Somebody fills in a form for a person. The person's \(name.trimmingCharacters(in: ["[", "]", " "])): \(kept)\nThe form has a list called \"\(question)\". These are its answers:", each: toChoose, least: 0.5)
     }
 
     static func signsIn(on page: Page) -> Question {

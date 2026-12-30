@@ -37,12 +37,12 @@ public final class Record {
     private var parts: [String: Duration] = [:]
     private var within: Duration = .zero
     private var requests = 0
-    private var sheets = 0, stops = 0, inquiries = 0, picks = 0
+    private var sheets = 0, stops = 0, inquiries = 0, answered = 0, picks = 0
     private let began = ContinuousClock.now
 
     public init(_ folder: URL) throws {
         self.folder = folder
-        for name in ["claude", "pages", "sheets", "stopped", "questions", "picks"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        for name in ["claude", "pages", "sheets", "stopped", "questions", "answered", "picks"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
     }
 
     public func secrets(_ secrets: Secrets) throws { try write(secrets, "secrets.json") }
@@ -95,16 +95,22 @@ public final class Record {
         public var missed: [String]?
     }
 
-    /// What the person was asked, and what they said.
-    func question(_ inquiry: Inquiry, _ reply: Reply?) throws {
-        inquiries += 1
-        try write(Asked(inquiry: inquiry, reply: reply), "questions/\(Self.number(inquiries)).json")
+    /// What the person was asked, and what they said. What home answered by their own words, so that they weren't asked, stands apart from it.
+    func question(_ inquiry: Inquiry, _ reply: Reply?, home: Home, wasAsked: Bool = true) throws {
+        if wasAsked { inquiries += 1 } else { answered += 1 }
+        try write(Asked(inquiry: inquiry, reply: reply, home: home), wasAsked ? "questions/\(Self.number(inquiries)).json" : "answered/\(Self.number(answered)).json")
     }
 
     public struct Asked: Sendable, Codable, Equatable {
         public var inquiry: Inquiry
         public var reply: Reply?
+        /// Nil in older records.
+        public var home: Home?
     }
+
+    /// Whether home could look for the answer in the person's ask, notes, earlier answers and details before they were asked, and which of
+    /// these lines bear on it.
+    public struct Home: Sendable, Codable, Equatable { public var hasLooked: Bool, found: [String] }
 
     /// What home picked, and by which of the person's words.
     func pick(_ pick: HomePick) throws {

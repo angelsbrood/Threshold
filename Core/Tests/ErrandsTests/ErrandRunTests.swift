@@ -211,7 +211,10 @@ private struct Judge: Judging {
     private let asked = Swap.Counter()
     let read = Read()
     final class Read: @unchecked Sendable { var words: [String] = [] }
-    init(isBlind: Bool = false, wrong: Set<Int>? = [], times: Int = 99, leftOut: Set<Int> = []) { (self.isBlind, self.wrong, self.times, self.leftOut) = (isBlind, wrong, times, leftOut) }
+    /// What the person's own lines say to a question of Claude's.
+    var says: Settled?
+    init(isBlind: Bool = false, wrong: Set<Int>? = [], times: Int = 99, leftOut: Set<Int> = [], says: Settled? = nil) { (self.isBlind, self.wrong, self.times, self.leftOut, self.says) = (isBlind, wrong, times, leftOut, says) }
+    func settled(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) async throws -> Settled? { says }
     func missed(_ notes: [String], asked: String, pressing line: Line, on page: Page) async throws -> Set<Int> { read.words = [asked] + notes; return leftOut }
     func places(for note: String, on page: Page) async throws -> Set<Int> { [2] }
     func signsIn(_ box: Line, on page: Page) async throws -> Bool { page.title == "Sign in" }
@@ -414,6 +417,15 @@ struct ErrandRunTests {
         #expect(judge.read.words == ["Let Hettie know\n(Is it Hettie or somebody else? Hettie Calloway)", "Hettie wants it short."])
         #expect(ending == .done("Hettie has your message.") && check.isClean)
         #expect(FileManager.default.fileExists(atPath: folder.appending(path: "questions/001.json").path))
+    }
+
+    /// An open question that a note answers already: Claude hears the note as the key tells it. Asked the same again, it goes to the person.
+    @Test func anAnswerThatStandsInANoteIsToldFromThere() async throws {
+        let ask = Answer(note: "Asking", ask: "How long may it be?")
+        let (ending, _, claude, person, check) = try await run(Swap(), [ask, ask] + Self.whole, reply: .words("Short."), judge: Judge(says: Settled(by: [1])))
+        #expect(claude.heard[1].contains(Talk.saidAlready(["Robin wants it short., they answered"])) && !claude.heard.contains { $0.contains("Hettie") })
+        #expect(claude.heard[2].contains("the person answered: \"Short.") && person.inquiries.count == 1)
+        #expect(ending == .done("Hettie has your message.") && check.isClean)
     }
 
     /// They chose Morwen, and Claude goes on with Hettie: nothing goes out before Claude has heard of it, and then they see both.

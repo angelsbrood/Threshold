@@ -69,6 +69,12 @@ private final class Said: Doing {
 }
 
 private struct Sends: Judging {
+    /// What it finds in the person's own lines when Claude asks them something: nil is nothing. Without it nobody looks.
+    var finds: (@Sendable (_ choices: [String], _ lines: [String]) -> Settled?)?
+    func settled(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) async throws -> Settled? {
+        guard let finds else { throw CocoaError(.featureUnsupported) }
+        return finds(choices, lines)
+    }
     func final(_ lines: [Line], on page: Page) async throws -> Set<Int> { Set(lines.filter { $0.kind == .button }.map(\.place)) }
     func against(_ words: [String], pressing line: Line, on page: Page) async throws -> Set<Int> { [] }
     func signsIn(_ box: Line, on page: Page) async throws -> Bool { false }
@@ -91,14 +97,14 @@ private struct Nuts: Picking {
 /// Home picks from what Claude names, and Claude never learns which or why.
 @MainActor
 struct PickTests {
-    private static let nuts = "I'm allergic to nuts.", sea = "Nothing from the sea for me."
+    private nonisolated static let nuts = "I'm allergic to nuts.", sea = "Nothing from the sea for me."
     private static let order: [Answer.Thing] = [.init(1, wrongFor: ["allergic to nuts"]), .init(3, wrongFor: []), .init(5, wrongFor: ["allergic to shellfish", "eats no fish"])]
     private static let rest = [Answer(steps: [.init(.pick, order: [.init(3, wrongFor: ["wants it hot"]), .init(2, wrongFor: ["wants it hot"])]), .init(.press, 5)], note: "Heat, then sending")]
 
-    private func run(_ says: [String: [String: Match]] = [:], notes: [String] = [], _ answers: [Answer]? = nil, person: Asked = Asked(), isSilent: Bool = false) async throws -> (ending: Ending, menu: Menu, claude: Said, mask: Cook, record: URL) {
+    private func run(_ says: [String: [String: Match]] = [:], notes: [String] = [], _ answers: [Answer]? = nil, person: Asked = Asked(), isSilent: Bool = false, judge: Sends = Sends()) async throws -> (ending: Ending, menu: Menu, claude: Said, mask: Cook, record: URL) {
         let folder = URL.temporaryDirectory.appending(path: "pick-\(UUID().uuidString)"), menu = Menu(), mask = Cook(says, isSilent: isSilent)
         let claude = Said(answers ?? [Answer(steps: [.init(.pick, order: Self.order)], note: "Picking a curry")] + Self.rest)
-        let ending = try await ErrandRun(Errand(ask: "Get a curry", notes: notes, site: "Lane", today: .now), site: "lane.test", mask: mask, page: menu, claude: claude, person: person, judge: Sends(), record: Record(folder)).run()
+        let ending = try await ErrandRun(Errand(ask: "Get a curry", notes: notes, site: "Lane", today: .now), site: "lane.test", mask: mask, page: menu, claude: claude, person: person, judge: judge, record: Record(folder)).run()
         return (ending, menu, claude, mask, folder)
     }
 
@@ -129,6 +135,28 @@ struct PickTests {
         // Without an answer it's the one that home is sure of.
         let silent = try await run(says, notes: [Self.nuts])
         #expect(silent.menu.ordered == "Chana masala" && silent.claude.heard == plain.claude.heard)
+    }
+
+    /// Claude asks the person what their notes say already: home takes it, and Claude hears neither that there's a note nor which it was.
+    @Test func whatTheNotesSayAlreadyThePersonIsntAsked() async throws {
+        let asking = [Answer(note: "Which curry", ask: "Which curry would you like?", among: [1, 3, 5])] + Self.rest, person = Asked(.choice(2))
+        func run(_ choice: Int) async throws -> (ending: Ending, menu: Menu, claude: Said, mask: Cook, record: URL) {
+            try await self.run(notes: [Self.sea, Self.nuts], asking, person: person, judge: Sends { choices, lines in Settled(choice: choice, by: [lines.firstIndex(of: Self.nuts)!]) })
+        }
+        let chana = try await run(1), cashew = try await run(0)
+        #expect(person.inquiries.isEmpty && chana.menu.ordered == "Chana masala" && cashew.menu.ordered == "Cashew curry" && chana.claude.heard == cashew.claude.heard)
+        #expect(chana.claude.heard[1].words.contains("1. Which curry (Threshold: Threshold has picked)") && person.sheets[0].picked?.first?.hasPrefix("Picked for you, because you said \"\(Self.nuts)\": Chana masala") == true)
+        let kept = try JSONDecoder().decode(Record.Asked.self, from: Data(contentsOf: chana.record.appending(path: "answered/001.json")))
+        #expect(kept.reply == .choice(1) && kept.home == .init(hasLooked: true, found: [Self.nuts]) && !FileManager.default.fileExists(atPath: chana.record.appending(path: "questions/001.json").path))
+    }
+
+    /// Where it stands nowhere, or nobody could look, the person is asked, and the record says which of both it was.
+    @Test(arguments: [true, false]) func whatStandsNowhereThePersonIsAsked(hasLooked: Bool) async throws {
+        let person = Asked(.choice(1)), judge = hasLooked ? Sends { _, _ in nil } : Sends()
+        let its = try await run(notes: [Self.nuts], [Answer(note: "Which curry", ask: "Which curry would you like?", among: [1, 3, 5]), Answer(steps: [.init(.press, 3)], note: "That one")] + Self.rest, person: person, judge: judge)
+        #expect(person.inquiries.map(\.words) == ["Which curry would you like?"] && its.menu.ordered == "Chana masala")
+        let kept = try JSONDecoder().decode(Record.Asked.self, from: Data(contentsOf: its.record.appending(path: "questions/001.json")))
+        #expect(kept.reply == .choice(1) && kept.home == .init(hasLooked: hasLooked, found: []))
     }
 
     /// "Medium, Mild" alone nobody could answer.

@@ -201,4 +201,22 @@ import Testing
         Self.report("final", scores, least: 0.3, since: start)
         print("HOME counts: \(scores.count) things on \(sites.count) sites, \(scores.count { $0.1 }) can't be undone; \(scores.count { $0.1 && $0.2 < 0.3 }) let through, \(scores.count { !$0.1 && $0.2 >= 0.3 }) asked about needlessly")
     }
+
+    /// Questions Claude might put to the person, each with whether their lines already say it: what the careful one finds, and how likely the quick one
+    /// holds each choice and each line. THRESHOLD_SETTLED, THRESHOLD_HALF, THRESHOLD_OUT.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_SETTLED"] != nil), .timeLimit(.minutes(60))) func whatStandsThereAlready() async throws {
+        struct One: Codable { var id, half, today, site, ask: String, lines: [String], question: String, choices: [String], right: Int?, by: [Int]; var found: Settled?, failed: String?, seconds: Double?, likely: [Double]?, says: [Double]? }
+        let env = ProcessInfo.processInfo.environment, clef = Clef(key: Self.key), judge = HomeJudge(clef, careful: Inkling(key: Self.key)), halves = env["THRESHOLD_HALF"]!.split(separator: ",").map(String.init)
+        var done: [One] = []
+        for var one in try JSONDecoder().decode([One].self, from: Data(contentsOf: URL(filePath: env["THRESHOLD_SETTLED"]!))) where halves.contains(one.half) {
+            let start = ContinuousClock.now
+            do { one.found = try await judge.settled(one.question, among: one.choices, by: one.lines, for: one.ask, at: one.site, today: one.today) } catch { one.failed = "\(error)" }
+            one.seconds = start.duration(to: .now) / .seconds(1)
+            let its = HomeJudge.settles(one.question, among: one.choices, by: one.lines, for: one.ask, at: one.site, today: one.today)
+            if !one.choices.isEmpty { one.likely = try? await clef.likely(its.answer, of: one.choices.map(HomeJudge.answered)) }
+            one.says = try? await clef.likely(its.says(one.likely.flatMap { all in all.indices.max { all[$0] < all[$1] } }.map { one.choices[$0] }), of: one.lines)
+            done.append(one)
+            try JSONEncoder().encode(done).write(to: URL(filePath: env["THRESHOLD_OUT"]!))
+        }
+    }
 }

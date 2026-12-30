@@ -117,7 +117,7 @@ public final class ErrandRun {
     /// of that.
     private var reminded: Set<String> = [], reminder: String?
     /// What the person has answered, in their own words and the page's: the last look reads it with what they asked for. And how often they were asked.
-    private var answers: [String] = [], questions = 0
+    private var answers: [String] = [], questions = 0, foundAlready: Set<Settled> = []
     /// Those of the answers that they chose from a page.
     private var picks: [Picked] = []
     private static let mostQuestions = 3
@@ -215,7 +215,7 @@ public final class ErrandRun {
             hadNoStep = false
             try record.answered(answer, turn: turn)
             if let ask = answer.ask {
-                soFar.append(Talk.Done(note: answer.note, went: try await asked(ask, among: answer.among ?? [], of: shown, on: real)))
+                soFar.append(Talk.Done(note: answer.note, went: try await asked(ask, among: answer.among ?? [], of: shown, on: real, finals)))
                 continue
             }
             if let done = answer.done, answer.steps.isEmpty {
@@ -364,8 +364,9 @@ public final class ErrandRun {
         guard things.allSatisfy({ $0.own.kind == .choice ? list.contains($0.own) : first.own.kind != .choice }) else { return Talk.notOneQuestion }
         if order.contains(where: { $0.wrongFor == nil }), !wasAskedForWhom { wasAskedForWhom = true; return Talk.forWhom }
 
+        var hasLooked = true
         for index in things.indices {
-            its.things[index].against = await record.timing("home") { await against(its.things[index]) }
+            its.things[index].against = await record.timing("home") { await against(its.things[index], &hasLooked) }
             if its.things[index].suits { its.taken = index; break }
         }
         let open = things.indices.filter { its.things[$0].against?.isEmpty == false && !its.things[$0].isWrong }
@@ -374,7 +375,7 @@ public final class ErrandRun {
             let under = Set(offered.map { its.things[$0].under }), question = first.own.question ?? (under.count == 1 ? under.first! : nil)
             let inquiry = Inquiry(site: site, words: open.isEmpty ? Talk.noneSuits(notes, to: question) : Talk.whichSuits(notes, to: question), choices: offered.map { its.things[$0].words })
             let reply = try await record.timing("person") { try await person.answers(inquiry) }
-            try record.question(inquiry, reply)
+            try record.question(inquiry, reply, home: .init(hasLooked: hasLooked, found: notes))
             its.wasAsked = true
             if case .choice(let index)? = reply, offered.indices.contains(index) {
                 its.taken = offered[index]
@@ -388,22 +389,24 @@ public final class ErrandRun {
         // Whether the last page names it is only looked at where another one would have been wrong.
         var pick = Picked(taken, of: things.map { real.named($0.own) }, shown: nil, said: its.things[taken].words, asked: Talk.pickedFor(passed.map { ($0.words.components(separatedBy: " | ")[0], notes([$0])) }))
         pick.isHeld = passed.isEmpty && !its.wasAsked
+        return try await take(pick, thing, among: things.map(\.own), on: real, shown: shown, finals)
+    }
+
+    /// Takes what home has found to be the right one of `all`, so that no page tells Claude which it was.
+    private func take(_ pick: Picked, _ thing: (number: Int, own: Line), among all: [Line], on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
         picks.removeAll { $0.isAbout(theSameAs: pick) }
         picks.append(pick)
-        if let mask = mask as? any PickMasking {
-            let blocks = things.map { real.block(of: $0.own) }
-            await record.timing("mask") { await mask.picked(blocks[taken], among: blocks.indices.filter { $0 != taken }.map { blocks[$0] }) }
-        }
-        if thing.own.kind == .choice { filled[list.asList] = Talk.pickedHere }
+        if let mask = mask as? any PickMasking { await record.timing("mask") { await mask.picked(real.block(of: thing.own), among: all.filter { $0 != thing.own }.map(real.block)) } }
+        if thing.own.kind == .choice { filled[real.list(of: thing.own).asList] = Talk.pickedHere }
         return try await take(.init(thing.own.kind == .choice ? .choose : .press, thing.number), on: real, shown: shown, finals)
     }
 
     /// Which of the person's own words speak against `thing`, by the cases Claude gave with it and by home's own.
-    private func against(_ thing: HomePick.Thing) async -> [HomePick.Word] {
+    private func against(_ thing: HomePick.Thing, _ hasLooked: inout Bool) async -> [HomePick.Word] {
         let words = [errand.ask] + answers + errand.notes
         // Where nobody at home can tell, only the person can, unless there's nothing to tell.
         var matches = (try? await (mask as? any PickMasking)?.matched(words, among: thing.wrongFor, for: [thing.under, thing.words].compactMap(\.self).joined(separator: " | "))) ?? []
-        if matches.count != words.count { matches = words.map { _ in thing.wrongFor.isEmpty ? .none : .unsure } }
+        if matches.count != words.count { (matches, hasLooked) = (words.map { _ in thing.wrongFor.isEmpty ? .none : .unsure }, false) }
         return zip(words, matches).compactMap { note, match in
             switch match {
             case .none: nil
@@ -421,24 +424,34 @@ public final class ErrandRun {
 
     // MARK: - What the person is asked
 
-    /// Puts Claude's question to the person, in their real words and the real page's, and says what came of it in words Claude may have.
-    private func asked(_ words: String, among numbers: [Int], of shown: Page, on real: Page) async throws -> String {
-        guard questions < Self.mostQuestions else { return Talk.askedEnough }
+    /// Puts Claude's question to the person, in their real words and the real page's, and says what came of it in words Claude may have. What
+    /// their own words say already they're never asked.
+    private func asked(_ words: String, among numbers: [Int], of shown: Page, on real: Page, _ finals: Finals) async throws -> String {
         guard numbers.count != 1 else { return Talk.onlyOne }
-        var lines: [Line] = [], reals: [Line] = [], choices: [String] = []
+        var lines: [Line] = [], reals: [Line] = [], choices: [String] = [], owns: [Line] = []
         for number in numbers {
             guard let line = shown.line(number) else { return Talk.noSuchLine }
             let place = decoy == nil ? line.place : try await match(line, on: real)
             guard let own = real.lines.first(where: { $0.place == place }) else { return Talk.noSuchLine }
             lines.append(line)
+            owns.append(own)
             reals.append(real.named(own))
             choices.append(real.block(of: own).map(\.said).joined(separator: " | "))
         }
         let inquiry: Inquiry
         do { inquiry = Inquiry(site: site, words: try await mask.real(words, for: nil), choices: choices) } catch let refusal as Key.Refusal where refusal != .cantReadNotes { return refusal.description }
+        let said = [errand.ask] + answers + errand.notes + errand.details.sorted { $0.key < $1.key }.map { "\($0.key.replacing("-", with: " ")): \($0.value)" }
+        var home = Record.Home(hasLooked: false, found: [])
+        do {
+            let its = try await record.timing("home") { try await judge?.settled(inquiry.words, among: choices, by: said, for: errand.ask, at: errand.site, today: today) }
+            home = .init(hasLooked: judge != nil, found: its?.by.map { said[$0] } ?? [])
+            // Asked the same again, what home found wasn't it.
+            if let its, foundAlready.insert(its).inserted, let went = try await settled(its, inquiry, home, lines, owns, reals, on: real, shown: shown, finals) { return went }
+        } catch let stop as CancellationError { throw stop } catch where !home.hasLooked {}
+        guard questions < Self.mostQuestions else { return Talk.askedEnough }
         questions += 1
         let reply = try await record.timing("person") { try await person.answers(inquiry) }
-        try record.question(inquiry, reply)
+        try record.question(inquiry, reply, home: home)
         switch reply {
         case .choice(let index) where lines.indices.contains(index):
             answers.append("(\(inquiry.words) \(choices[index]))")
@@ -452,6 +465,22 @@ public final class ErrandRun {
             return Talk.answered(told)
         default: return Talk.noAnswer
         }
+    }
+
+    /// What home does with an answer that the person's own words gave: one of the page's things it takes itself, and Claude hears nothing of
+    /// which. An answer in words Claude gets as if they had said it now, with labels over what's private.
+    private func settled(_ its: Settled, _ inquiry: Inquiry, _ home: Record.Home, _ lines: [Line], _ owns: [Line], _ reals: [Line], on real: Page, shown: Page, _ finals: Finals) async throws -> String? {
+        guard let choice = its.choice else {
+            var told: [String] = []
+            for words in home.found { guard let its = try? await record.timing("mask", { try await mask.told(words, isAnswer: true) }) else { return nil }; told.append(its) }
+            try record.question(inquiry, .words(home.found.joined(separator: " ")), home: home, wasAsked: false)
+            return Talk.saidAlready(told)
+        }
+        try record.question(inquiry, .choice(choice), home: home, wasAsked: false)
+        let pick = Picked(choice, of: reals, shown: nil, said: inquiry.choices[choice], asked: Talk.settled(home.found))
+        // What can't be taken, such as a line of text, Claude hears as if they had said it.
+        guard owns.allSatisfy({ [.link, .button, .choice].contains($0.kind) }), let number = lines[choice].number else { picks.append(pick); return Talk.chose(lines[choice]) }
+        return try await take(pick, (number, owns[choice]), among: owns, on: real, shown: shown, finals) ?? Talk.picked
     }
 
     // MARK: - Where the ways part
