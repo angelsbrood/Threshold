@@ -470,6 +470,13 @@ struct ErrandRunTests {
         #expect(ending == .done("Hettie has your message.") && check.isClean)
     }
 
+    /// Two notes may both have to do with it, and Claude gets neither: which of them is the answer is the person's to say.
+    @Test func ofSeveralNotesHomeTellsNone() async throws {
+        let (_, _, claude, person, _) = try await run(Swap(), [Answer(note: "Asking", ask: "How long may it be?")] + Self.whole, reply: .words("Short."), notes: ["Hettie wants it short.", "Hettie reads slowly."], judge: Judge(says: Settled(by: [1, 2])))
+        #expect(person.inquiries.count == 1 && !claude.heard.contains { $0.contains("reads slowly") })
+        #expect(try JSONDecoder().decode(Record.Asked.self, from: Data(contentsOf: folder.appending(path: "questions/001.json"))).home?.found.count == 2)
+    }
+
     /// An address doesn't say that it's to go there, but a birthday says the year.
     @Test(arguments: [("Rufus Moss", 1), ("Morwen Pask", 0)]) func aDetailAloneGivesOnlyWhatStandsInIt(detail: String, asked: Int) async throws {
         let record = try Record(folder), page = Messenger(record), person = Yes(), claude = Script([Answer(note: "Asking", ask: "Who is it for?", among: [12, 13]), Answer(note: "", done: "Asked.")])

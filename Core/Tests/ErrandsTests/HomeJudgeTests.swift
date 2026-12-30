@@ -54,12 +54,26 @@ struct HomeJudgeTests {
         #expect(try await !alone(0.65).places(for: "Moss", on: box).isEmpty)
         #expect(try await alone(0.4).answer("1984", called: "[birthday]", to: "Year", among: ["1984"], today: "") == 0)
         let asked = HomeJudge.settles("Where to?", among: ["Home"], by: ["Home, please."], for: "", at: "", today: "")
-        #expect([asked.answer, asked.says(nil), asked.says("Home")].map { HomeJudge.alone("fits", context: "", each: $0.each)?.least } == [0.7, 0.6, 0.6])
+        #expect([asked.answer, asked.says(nil), asked.says("Home")].map { HomeJudge.alone("fits", context: "", each: $0.each)?.least } == [0.7, 0.6, 0.6] && HomeJudge.alone("fits", context: "", each: HomeJudge.isCertain.each)?.least == 0.8)
         #expect(HomeJudge.alone("isName", context: "", each: "") == nil)
     }
     /// Says yes only where the bar is this one.
     private struct Bar: Picking { let least: Double; func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { question.least == least ? Set(things.indices) : [] } }
     private struct Mute: Picking { func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { throw CocoaError(.featureUnsupported) } }
+
+    /// "Anything else?" isn't answered from their notes, and nobody is even asked which of them would do. It's the person's to say.
+    @Test(arguments: [true, false]) func aWideQuestionIsThePersons(isCertain: Bool) async throws {
+        let says = "The bell is broken.", careful = Says(isCertain ? [says, "Anything else?"] : [says]), judge = HomeJudge(Mute(), careful: careful)
+        #expect(try await judge.settled("Anything else?", among: [], by: ["Hello.", says], for: "", at: "", today: "") == (isCertain ? Settled(by: [1]) : nil) && careful.asked.contains(says) == isCertain)
+        // With answers to choose from it says itself what it's after.
+        #expect(try await judge.settled("Anything else?", among: ["Yes", "No"], by: [says], for: "", at: "", today: "") == nil && careful.asked.contains("They answer: Yes"))
+    }
+    private final class Says: Picking, @unchecked Sendable {
+        let those: Set<String>
+        var asked: [String] = []
+        init(_ those: Set<String>) { self.those = those }
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { asked += things; return Set(things.indices.filter { those.contains(things[$0]) }) }
+    }
 
     /// It says so, and then whatever sends something is asked about.
     @Test func whereTheCarefulOneCantSayItIsntAsIfItHadSaidNo() async throws { await #expect(throws: (any Error).self) { try await finals([:], Careful(nil)) } }

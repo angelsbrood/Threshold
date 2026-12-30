@@ -6,7 +6,7 @@ import Synchronization
 
 /// How long each question to a local model took, in the record's `home.jsonl`: which model, for whom, the question's kind and how many things.
 /// Never what was asked. Where there was no answer, why.
-struct Timed: Picking {
+struct Timed: Weighing {
     struct Line: Codable { var whom, model, kind: String, things: Int, start, seconds: Double, why: String? }
 
     let whom: String, model: String, picker: any Picking, log: Log
@@ -14,16 +14,47 @@ struct Timed: Picking {
     var kept: Kept?
 
     func picks(_ question: Question, from things: [String]) async throws -> Set<Int> {
-        let start = ContinuousClock.now
-        func note(_ why: String? = nil) { log.write(Line(whom: whom, model: model, kind: "\(question.kind)", things: things.count, start: log.started.duration(to: start) / .seconds(1), seconds: start.duration(to: .now) / .seconds(1), why: why)) }
         do {
-            let picks = try await picker.picks(question, from: things)
-            note()
+            let picks = try await timing(question, things.count) { try await picker.picks(question, from: things) }
             kept?.write(.init(whom: whom, model: model, question, things, picks))
             return picks
         } catch {
-            note("\(error)")
             kept?.write(.init(whom: whom, model: model, question, things, nil))
+            throw error
+        }
+    }
+
+    /// The quick one has a way of its own to hold a note against its cases. Another is asked of each note by itself, and that goes through `picks`.
+    func cases(_ question: Question, in notes: [Note]) async throws -> [Case] {
+        guard !(picker is any Weighing) else { return try await timing(question, notes.count) { try await picker.cases(question, in: notes) } }
+        var bare = self, found: [Case] = []
+        bare.kept = nil
+        for note in notes {
+            let its = try? await EachNote(picker: bare).cases(question, in: [note])
+            kept?.write(.init(whom: whom, model: model, question, note.cases, its.map { if case .one(let at) = $0[0] { [at] } else { [] } }, note: note.words))
+            guard let its else { throw CocoaError(.featureUnsupported) }
+            found += its
+        }
+        return found
+    }
+    private struct EachNote: Picking {
+        let picker: Timed
+        func picks(_ question: Question, from things: [String]) async throws -> Set<Int> { try await picker.picks(question, from: things) }
+    }
+
+    func likely(_ question: Question, of things: [String]) async throws -> [Double] { try await timing(question, things.count) { try await weighing().likely(question, of: things) } }
+    func likely(_ question: Question, in notes: [Note]) async throws -> [[Double]] { try await timing(question, notes.count) { try await weighing().likely(question, in: notes) } }
+    private func weighing() throws -> any Weighing { if let its = picker as? any Weighing { its } else { throw CocoaError(.featureUnsupported) } }
+
+    private func timing<Its>(_ question: Question, _ things: Int, _ ask: () async throws -> Its) async throws -> Its {
+        let start = ContinuousClock.now
+        func note(_ why: String? = nil) { log.write(Line(whom: whom, model: model, kind: "\(question.kind)", things: things, start: log.started.duration(to: start) / .seconds(1), seconds: start.duration(to: .now) / .seconds(1), why: why)) }
+        do {
+            let its = try await ask()
+            note()
+            return its
+        } catch {
+            note("\(error)")
             throw error
         }
     }
@@ -50,7 +81,10 @@ struct Timed: Picking {
 final class Kept: Sendable {
     struct Line: Codable {
         var whom, model, kind, context, each: String, least: Double, things: [String], picks: [Int]?
-        init(whom: String, model: String, _ question: Question, _ things: [String], _ picks: Set<Int>?) {
+        /// Where one of the person's own sentences is held against `things`, as cases of which at most one is so.
+        var note: String?
+        init(whom: String, model: String, _ question: Question, _ things: [String], _ picks: Set<Int>?, note: String? = nil) {
+            self.note = note
             (self.whom, self.model, kind, context, each, least, self.things, self.picks) = (whom, model, "\(question.kind)", question.context, question.each, question.least, things, picks?.sorted())
         }
     }
@@ -75,8 +109,8 @@ struct Beside: AsyncParsableCommand {
     @Option(help: "Where they go, one question a line; what's there already isn't asked again.") var out: String
 
     struct Both: Codable {
-        var record: String, number: Int, whom, kind, context, each: String, things: [String]
-        /// What the other one picked, nil where it gave no answer; how likely the quick one holds each thing, nil where it couldn't say; and what it would have picked by the bar it has where it's alone.
+        var record: String, number: Int, whom, kind, context, each: String, note: String?, things: [String]
+        /// What the other one picked, nil where it gave no answer; how likely the quick one holds each thing, nil where it couldn't say or, of a note, wasn't sure; and what it would have picked by the bar it has where it's alone.
         var inkling: [Int]?, likely: [Double]?, least: Double, clef: [Int]?
         var isSame: Bool { inkling != nil && inkling == clef }
     }
@@ -90,10 +124,19 @@ struct Beside: AsyncParsableCommand {
             let name = record.lastPathComponent, kept = Kept.file(of: record)
             guard FileManager.default.fileExists(atPath: kept.path) else { print("\(name): no kept questions"); continue }
             for (index, its) in try lines(kept, Kept.Line.self).enumerated() where its.model == "inkling" && !all.contains(where: { $0.record == name && $0.number == index + 1 }) {
-                guard let asked = HomeJudge.alone(its.kind, context: its.context, each: its.each) else { print("\(name) \(index + 1): a kind nobody knows, \(its.kind)"); continue }
-                let likely = try? await clef.likely(asked, of: its.things)
-                all.append(Both(record: name, number: index + 1, whom: its.whom, kind: its.kind, context: its.context, each: its.each, things: its.things, inkling: its.picks, likely: likely, least: asked.least,
-                                clef: likely.map { $0.indices.filter { index in likely![index] >= asked.least } }))
+                // The key's questions are Clef's own, by bars that they bring with them.
+                let asked = HomeJudge.alone(its.kind, context: its.context, each: its.each) ?? Question(kind: .isSo, context: its.context, each: its.each, least: its.least)
+                let likely: [Double]?, picks: [Int]?
+                if let words = its.note {
+                    // How likely it is that none is so stands last.
+                    let note = Note(words: words, cases: its.things)
+                    likely = try? await clef.likely(asked, in: [note]).first
+                    picks = try? await clef.cases(asked, in: [note]).first.flatMap { switch $0 { case .none: []; case .one(let at): [at]; case .unsure: nil } }
+                } else {
+                    likely = try? await clef.likely(asked, of: its.things)
+                    picks = likely.map { $0.indices.filter { index in likely![index] >= asked.least } }
+                }
+                all.append(Both(record: name, number: index + 1, whom: its.whom, kind: its.kind, context: its.context, each: its.each, note: its.note, things: its.things, inkling: its.picks, likely: likely, least: asked.least, clef: picks))
                 try all.map { try coder.encode($0) + Data("\n".utf8) }.reduce(Data(), +).write(to: file)
             }
         }

@@ -100,6 +100,7 @@ struct Run: AsyncParsableCommand {
     @Option(help: "Where the local models are asked: by the \"key\", by the \"judge\" in place of the stand-in, or by \"both\". Go through model.py.") var local: String?
     @Option(help: "Who does the thinking: \"claude\" alone, with nothing hidden and no local model asked but by the person's stand-in; code with \"clef\" alone; or with \"both\" local models.") var way = Way.both
     @Flag(help: "Keeps every question Inkling gets at home whole, with its answer, in the record. For made-up people only.") var keepsQuestions = false
+    @Option(help: "Way B only: whether a note speaks against a thing Inkling says where Clef is less than this from its bar. Clef alone says it without.") var within: Double?
     @Flag(help: "With all the person has noted, the household's too, and the site's own account.") var vault = false
     @Option(help: "Asks nothing once milestone 10's ledger stands here.") var until: Int?
     @Flag(help: "Nobody at home judges what can't be undone.") var unjudged = false
@@ -118,13 +119,13 @@ struct Run: AsyncParsableCommand {
         let timed = Timed.Log(folder.appending(path: "home.jsonl"))
         // The scenes' people are made up, and it's never on where nobody asked for it.
         let kept = keepsQuestions ? Kept(of: folder) : nil
-        func asked(_ whom: String) -> (quick: any Picking, careful: any Picking) {
+        func asked(_ whom: String) -> (quick: Timed, careful: Timed) {
             (Timed(whom: whom, model: "clef", picker: Clef(key: Local.key), log: timed), Timed(whom: whom, model: "inkling", picker: Inkling(key: Local.key), log: timed, kept: kept))
         }
         do {
             let table = FixedKey(ask: errand.ask, notes: errand.notes, details: stage.person.labelled, pairs: stage.person.pairs, fault: keyFault)
             let isAsked = ["key", "both"].contains(local)
-            let key: any Masking = if way == .claude { Open(ask: errand.ask, notes: errand.notes, details: stage.person.labelled) } else if fixed || keyFault != nil || !isAsked && !labels && (fault != nil || script != nil) { table } else { Key(errand, picker: isAsked ? asked("key").quick : nil) }
+            let key: any Masking = if way == .claude { Open(ask: errand.ask, notes: errand.notes, details: stage.person.labelled) } else if fixed || keyFault != nil || !isAsked && !labels && (fault != nil || script != nil) { table } else { Key(errand, picker: isAsked ? asked("key").quick : nil, judge: isAsked && way == .both ? within.map { TwoModels(asked("key").quick, asked("key").careful, .unsure(within: $0)) } : nil) }
             // The real words are whoever's made them up. The key makes up more with every page, so its list is only whole at the end, however that comes.
             // Where nothing is hidden, Claude still mustn't get what Threshold enters itself.
             func keepSecrets() throws { try record.secrets(way == .claude ? .init(real: stage.person.kept, madeUp: [], ordinary: [:], never: [], names: []) : .init(real: table.secrets.real + stage.person.kept, madeUp: (key as? Key)?.everyMadeUp ?? table.secrets.madeUp, ordinary: stage.person.ordinary, never: stage.never, names: stage.names)) }

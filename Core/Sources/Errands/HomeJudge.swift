@@ -48,7 +48,7 @@ public struct HomeJudge: Judging {
     /// A question for the careful one, by the bar the quick one has where there's no careful one: how likely it must hold a thing, by pages with
     /// a known truth (HomeOnRealWords.whatTheQuickOneSaysAlone). `kind` as the record calls it. Nil where the careful one is never asked that.
     public static func alone(_ kind: String, context: String, each: String) -> Question? {
-        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, [toChoose: 0.4, wouldAnswer: 0.7, saysIt: 0.6][each] ?? 0.5); default: nil }
+        let its: (Question.Kind, Double)? = switch kind { case "isFinal": (.isFinal, 0.14); case "isMissed": (.isMissed, each == whereItBelongs ? 0.65 : 0.35); case "fits": (.fits, [toChoose: 0.4, wouldAnswer: 0.7, saysIt: 0.6, isCertain.each: 0.8][each] ?? 0.5); default: nil }
         return its.map { Question(kind: $0, context: context, each: each, least: $1) }
     }
     private func carefully(_ question: Question) -> Question { isAlone ? Self.alone("\(question.kind)", context: question.context, each: question.each)! : question }
@@ -86,6 +86,8 @@ public struct HomeJudge: Judging {
     public func settled(_ question: String, among choices: [String], by lines: [String], for ask: String, at site: String, today: String) async throws -> Settled? {
         let (answer, says) = Self.settles(question, among: choices, by: lines, for: ask, at: site, today: today)
         guard !choices.isEmpty else {
+            // "Anything else?" would draw out whatever they noted, needed or not. What to say to that is the person's to choose.
+            guard try await !careful.picks(carefully(Self.isCertain), from: [question]).isEmpty else { return nil }
             let by = try await careful.picks(carefully(says(nil)), from: lines).filter(lines.indices.contains).sorted()
             return by.isEmpty ? nil : Settled(choice: nil, by: by)
         }
@@ -112,6 +114,9 @@ public struct HomeJudge: Judging {
                          each: wouldAnswer, least: 0.5),
                 { answer in Question(kind: .fits, context: context + (answer.map { "\nThe answer may be: \($0)" } ?? ""), each: saysIt, least: 0.5) })
     }
+
+    /// Asked of a question by itself, without anything the person wrote.
+    static let isCertain = Question(kind: .fits, context: "Somebody's assistant does something for them at a website, and has a question for them.", each: "Does this question ask for one certain thing? Not if it leaves open what to say, such as whether there's anything else, any wishes or any remarks.", least: 0.5)
 
     static func answered(_ choice: String) -> String { "They answer: \(choice)" }
     private static let wouldAnswer = "Is this what the person would answer, by what their lines say or plainly mean? Not if the lines leave open which it is, if they speak of somebody or something else, or if the person wants to choose it themselves."

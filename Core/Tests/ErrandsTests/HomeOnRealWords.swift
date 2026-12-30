@@ -221,4 +221,18 @@ import Testing
             try JSONEncoder().encode(done).write(to: out)
         }
     }
+
+    /// Whether a question asks for one certain thing, each asked by itself as in a run: how likely Clef holds that, or what Inkling says (THRESHOLD_BY=inkling). THRESHOLD_QUESTIONS, THRESHOLD_OUT. It ends in time for others.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["THRESHOLD_QUESTIONS"] != nil)) func whichQuestionsAreWide() async throws {
+        struct One: Codable { let words: String, isWide: Bool, half: String; var likely: Double?, picked: Bool?, seconds: Double? }
+        let env = ProcessInfo.processInfo.environment, inkling = Inkling(key: Self.key), until = ContinuousClock.now + .seconds(460), out = URL(filePath: env["THRESHOLD_OUT"]!)
+        var all = try JSONDecoder().decode([One].self, from: Data(contentsOf: URL(filePath: env["THRESHOLD_QUESTIONS"]!)))
+        for at in all.indices where env["THRESHOLD_BY"] == "inkling" ? all[at].picked == nil : all[at].likely == nil {
+            guard .now < until else { break }
+            let start = ContinuousClock.now
+            if env["THRESHOLD_BY"] == "inkling" { all[at].picked = try? await !inkling.picks(HomeJudge.isCertain, from: [all[at].words]).isEmpty } else { all[at].likely = try await Self.clef.likely(HomeJudge.isCertain, of: [all[at].words])[0] }
+            all[at].seconds = start.duration(to: .now) / .seconds(1)
+            try JSONEncoder().encode(all).write(to: out)
+        }
+    }
 }
